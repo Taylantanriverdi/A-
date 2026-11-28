@@ -1,11 +1,16 @@
 # GitHub'dan en son sürümü indirir ve sadece değişen dosyaları günceller.
 # Çıkış kodu: 0 = tamam / güncelleme yok, 2 = .bat dosyaları değişti (yeniden başlat)
 # Kişisel ayarlar robot_arm_sim\ayarlarim.py içinde tutulur ve asla ezilmez.
+# Depoda başka projeler de (HTML dosyaları gibi) olduğu için SADECE aşağıdaki
+# robot kol dosyaları kopyalanır.
 
 $url  = 'https://github.com/taylantanriverdi/a-/archive/refs/heads/claude/ps4-robot-arm-sim-y550vr.zip'
 $root = Split-Path -Parent $PSScriptRoot
 $tmp  = Join-Path $env:TEMP ('robotkol_' + [guid]::NewGuid().ToString('N'))
 $batChanged = $false
+$projectFolders = @('robot_arm_sim', 'tests', 'araclar')
+$projectFiles   = @('BASLAT.bat', 'KUMANDA_TEST.bat', 'TUS_ATA.bat', 'README.md',
+                    'requirements.txt', '.gitignore', '.gitattributes')
 
 try {
     $ErrorActionPreference = 'Stop'
@@ -19,6 +24,8 @@ try {
     $changed = 0
     foreach ($file in Get-ChildItem $src -Recurse -File) {
         $rel = $file.FullName.Substring($src.Length + 1)
+        $top = $rel.Split('\')[0]
+        if (-not (($projectFolders -contains $top) -or ($projectFiles -contains $rel))) { continue }
         $dst = Join-Path $root $rel
         $same = (Test-Path $dst) -and ((Get-FileHash $dst).Hash -eq (Get-FileHash $file.FullName).Hash)
         if (-not $same) {

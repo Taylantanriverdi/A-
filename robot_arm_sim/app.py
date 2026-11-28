@@ -56,6 +56,7 @@ def run(controller, sink, cfg, duration: float | None = None) -> None:
                 state.axes, state.buttons, n,
                 cfg.AXIS_TO_JOINT, cfg.BUTTONS_TO_JOINT,
                 cfg.DEADZONE, cfg.JOINT_SPEED,
+                getattr(cfg, "TRIGGERS_TO_JOINT", {}),
             )
             targets = mapping.update_targets(targets, velocities, limits, dt)
 

@@ -80,8 +80,25 @@ BUTTONS_TO_JOINT = {
     6: (13, 14),  # Sol / Sağ ok      -> eklem 6
 }
 
+# Tetik çifti -> eklem eşlemesi (L2/R2 gibi basınca -1'den +1'e giden eksenler).
+#   anahtar : eklem numarası
+#   değer   : (eksi yöne çeviren tetik ekseni, artı yöne çeviren tetik ekseni)
+# Örnek: {4: (4, 5)}  -> L2 / R2 ile eklem 4
+TRIGGERS_TO_JOINT = {}
+
 # Kolu başlangıç pozisyonuna döndüren buton (SDL2'de DS4 "Options" = 6).
 HOME_BUTTON = 6
+
+# Tuş atama aracında (TUS_ATA.bat) gösterilecek isimler — SDL2 DualShock 4 düzeni.
+AXIS_NAMES = {0: "Sol çubuk X", 1: "Sol çubuk Y", 2: "Sağ çubuk X",
+              3: "Sağ çubuk Y", 4: "L2", 5: "R2"}
+BUTTON_NAMES = {0: "Çarpı", 1: "Daire", 2: "Kare", 3: "Üçgen", 4: "Share",
+                5: "PS", 6: "Options", 7: "L3", 8: "R3", 9: "L1", 10: "R1",
+                11: "Yön Yukarı", 12: "Yön Aşağı", 13: "Yön Sol", 14: "Yön Sağ",
+                15: "Touchpad"}
+
+# Tuş atama aracında bir girdi beklerken kaç saniye sonra "atla" sayılacağı.
+WIZARD_TIMEOUT = 10.0
 
 # Programı kapatan buton (None = kapalı). Örn. PS tuşu için 5.
 QUIT_BUTTON = None

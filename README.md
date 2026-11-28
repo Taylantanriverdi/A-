@@ -19,7 +19,15 @@ Bu dosya her açılışta sırayla şunları yapar:
 - Eksik programları kurar (ilk seferde Microsoft C++ araçları ve PyBullet için 20-30 dakika sürebilir).
 - Simülasyonu açar.
 
+**`TUS_ATA.bat`**: hangi çubuk/buton/tetiğin hangi eklemi döndüreceğini seçersin.
+Her eklem için sırayla soru sorar; kumandada istediğin şeyi oynatman yeterli.
+Seçimler `robot_arm_sim\ayarlarim.py` dosyasına kaydedilir.
+
 **`KUMANDA_TEST.bat`**: kumandanın hangi tuşunun hangi numara olduğunu gösterir.
+
+> Not: Bu depo başka projelerini (HTML dosyaları) de içerdiği için ilk ZIP
+> indirmesinde onlar da gelir; robot kol için gerekli değiller, silebilirsin.
+> `BASLAT.bat` güncellerken sadece robot kol dosyalarını indirir.
 
 > Kendi ayarlarını `config.py` yerine `robot_arm_sim\ayarlarim.py` dosyasına yaz,
 > yoksa güncelleme onları siler. Ayrıntı için `config.py` dosyasının başına bak.
@@ -163,6 +171,7 @@ robot_arm_sim/
 ├── sink.py        # RobotSink arayüzü: "eklemlere şu açıları uygula"
 ├── simulator.py   # PyBullet simülasyonu (RobotSink'i uygular). Kumandadan habersiz.
 ├── joy_test.py    # Kumanda test aracı
+├── tus_ata.py     # Tuş atama sihirbazı (TUS_ATA.bat)
 └── utils.py       # clamp, deadzone, slew, log yardımcıları
 tests/             # Testler: python -m unittest discover tests
 ```

@@ -19,8 +19,9 @@ def joint_velocities(
     buttons_to_joint: Mapping[int, tuple],
     deadzone: float,
     joint_speed: float,
+    triggers_to_joint: Mapping[int, tuple] | None = None,
 ) -> list[float]:
-    """Eksen ve butonlardan her eklem için hız (rad/s) hesaplar."""
+    """Eksen, buton ve tetiklerden her eklem için hız (rad/s) hesaplar."""
     velocities = [0.0] * num_joints
 
     # Çubuk eksenleri
@@ -44,7 +45,21 @@ def joint_velocities(
             direction += 1.0
         velocities[joint] += direction * joint_speed
 
+    # Tetik çiftleri (L2/R2 gibi): boştayken -1, sonuna kadar basılıyken +1
+    for joint, (neg_axis, pos_axis) in (triggers_to_joint or {}).items():
+        if not 0 <= joint < num_joints:
+            continue
+        amount = trigger_value(axes, pos_axis, deadzone) - trigger_value(axes, neg_axis, deadzone)
+        velocities[joint] += amount * joint_speed
+
     return velocities
+
+
+def trigger_value(axes: Sequence[float], axis_index, deadzone: float) -> float:
+    """Tetik eksenini (-1..1) basılma miktarına (0..1) çevirir."""
+    if axis_index is None or axis_index >= len(axes):
+        return 0.0
+    return max(0.0, apply_deadzone((axes[axis_index] + 1.0) / 2.0, deadzone))
 
 
 def update_targets(

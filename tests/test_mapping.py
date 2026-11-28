@@ -101,5 +101,59 @@ class TestSimulation(unittest.TestCase):
             sink.close()
 
 
+class TestTriggers(unittest.TestCase):
+    def test_trigger_pair(self):
+        # L2 boşta (-1), R2 sonuna kadar (+1) -> eklem artı yönde tam hız
+        v = mapping.joint_velocities(
+            axes=[0, 0, 0, 0, -1.0, 1.0], buttons=[], num_joints=1,
+            axis_to_joint={}, buttons_to_joint={}, deadzone=0.15, joint_speed=1.0,
+            triggers_to_joint={0: (4, 5)},
+        )
+        self.assertAlmostEqual(v[0], 1.0)
+
+    def test_trigger_at_rest_does_not_move(self):
+        v = mapping.joint_velocities(
+            axes=[0, 0, 0, 0, -1.0, -1.0], buttons=[], num_joints=1,
+            axis_to_joint={}, buttons_to_joint={}, deadzone=0.15, joint_speed=1.0,
+            triggers_to_joint={0: (4, 5)},
+        )
+        self.assertEqual(v[0], 0.0)
+
+
+class TestWizard(unittest.TestCase):
+    def setUp(self):
+        from robot_arm_sim.controller import ControllerState
+        self.S = ControllerState
+
+    def test_detect_kinds(self):
+        from robot_arm_sim import tus_ata
+        rest = [0, 0, 0, 0, -1, -1]
+        st = self.S(axes=[0, -0.9, 0, 0, -1, -1], buttons=[False] * 15, hats=[])
+        self.assertEqual(tus_ata.detect_input(st, rest, set()), ("axis", 1, -1))
+        st = self.S(axes=[0, 0, 0, 0, -1, 0.5], buttons=[False] * 15, hats=[])
+        self.assertEqual(tus_ata.detect_input(st, rest, set()), ("trigger", 5))
+        st = self.S(axes=[0] * 4 + [-1, -1], buttons=[False] * 9 + [True] + [False] * 5, hats=[])
+        self.assertEqual(tus_ata.detect_input(st, rest, set()), ("button", 9))
+        self.assertIsNone(tus_ata.detect_input(st, rest, {("button", 9)}))
+
+    def test_save_settings_keeps_user_lines(self):
+        import os
+        import tempfile
+        from robot_arm_sim import tus_ata
+        path = os.path.join(tempfile.mkdtemp(), "ayarlarim.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("JOINT_SPEED = 0.5\n")
+        for home in (6, 7):  # iki kez yaz: eski blok değişmeli, kopyalanmamalı
+            block = tus_ata.render_block({1: {"joint": 0, "invert": True, "scale": 1.0}},
+                                         {4: (9, 10)}, {5: (4, 5)}, home)
+            tus_ata.save_settings(block, path)
+        ns = {}
+        exec(open(path, encoding="utf-8").read(), ns)
+        self.assertEqual(ns["JOINT_SPEED"], 0.5)
+        self.assertEqual(ns["HOME_BUTTON"], 7)
+        self.assertEqual(ns["TRIGGERS_TO_JOINT"], {5: (4, 5)})
+        self.assertEqual(open(path, encoding="utf-8").read().count(tus_ata.BEGIN_MARK), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
