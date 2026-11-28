@@ -11,19 +11,24 @@ birbirinden ayrı tutuldu.
 
 ## 1. Kurulum
 
-Gerekenler: **Python 3.10, 3.11 veya 3.12** (PyBullet'in hazır paketleri en
-sorunsuz bu sürümlerde kurulur).
+Gerekenler: **Python 3.10 veya üstü.**
 
 ### Windows
+PyBullet'in Windows için hazır paketi yok; kurulurken bilgisayarında derlenir.
+Bunun için önce **bir kereliğine** Microsoft C++ derleyicisini kur
+(yönetici olarak açılmış komut penceresinde):
 ```bat
-py -3.11 -m venv .venv
-.venv\Scripts\activate
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+(winget yoksa: [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+indir, "C++ ile masaüstü geliştirme" kutusunu işaretleyip kur.)
+
+Kurulum bitince komut penceresini kapatıp yeniden aç, proje klasöründe:
+```bat
 pip install -r requirements.txt
 ```
-> PyBullet kurulurken "Microsoft Visual C++ 14.0 is required" hatası alırsan
-> [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-> içinden "C++ ile masaüstü geliştirme" bileşenini kur, sonra tekrar dene.
-> Alternatif: `conda install -c conda-forge pybullet`.
+PyBullet'in derlenmesi 5-15 dakika sürebilir, normaldir.
+Alternatif: `conda install -c conda-forge pybullet`.
 
 ### Linux (Ubuntu/Debian)
 ```bash
