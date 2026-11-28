@@ -8,3 +8,6 @@ env/
 .idea/
 .vscode/
 .DS_Store
+
+# Kişisel ayarlar (BASLAT.bat güncellemesi ezmesin diye repoda yok)
+robot_arm_sim/ayarlarim.py

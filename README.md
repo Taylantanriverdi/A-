@@ -9,7 +9,22 @@ birbirinden ayrı tutuldu.
 
 ---
 
-## 1. Kurulum
+## En kolay yol (Windows): tek tık
+
+1. Kumandayı USB kabloyla tak.
+2. Klasördeki **`BASLAT.bat`** dosyasına çift tıkla.
+
+Bu dosya her açılışta sırayla şunları yapar:
+- GitHub'dan en son sürümü indirir (internet yoksa bu adımı atlar).
+- Eksik programları kurar (ilk seferde Microsoft C++ araçları ve PyBullet için 20-30 dakika sürebilir).
+- Simülasyonu açar.
+
+**`KUMANDA_TEST.bat`**: kumandanın hangi tuşunun hangi numara olduğunu gösterir.
+
+> Kendi ayarlarını `config.py` yerine `robot_arm_sim\ayarlarim.py` dosyasına yaz,
+> yoksa güncelleme onları siler. Ayrıntı için `config.py` dosyasının başına bak.
+
+## 1. Kurulum (elle)
 
 Gerekenler: **Python 3.10 veya üstü.**
 

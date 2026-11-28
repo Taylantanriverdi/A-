@@ -5,7 +5,17 @@ istiyorsan buraya bak.
 Eksen/buton numaraları kumandaya ve işletim sistemine göre değişebilir.
 Kendi kumandanın numaralarını öğrenmek için:
 
-    python -m robot_arm_sim.joy_test
+    python -m robot_arm_sim.joy_test   (veya KUMANDA_TEST.bat)
+
+ÖNEMLİ: BASLAT.bat her açılışta bu dosyayı GitHub'daki sürümle günceller.
+Kendi değişikliklerinin kaybolmaması için onları bu klasörde
+"ayarlarim.py" adlı bir dosyaya yaz. Örnek ayarlarim.py içeriği:
+
+    DEADZONE = 0.10
+    JOINT_SPEED = 0.6
+    HOME_BUTTON = 9
+
+ayarlarim.py'deki her değer buradaki değerin yerine geçer ve asla ezilmez.
 """
 
 import math
@@ -113,3 +123,12 @@ CAMERA_YAW = 50.0
 CAMERA_PITCH = -30.0
 CAMERA_TARGET = (0.0, 0.0, 0.5)
 GRAVITY = -9.81
+
+
+# ---------------------------------------------------------------------------
+# Kişisel ayarlar (varsa) yukarıdaki varsayılanların üzerine yazılır.
+# ---------------------------------------------------------------------------
+try:
+    from .ayarlarim import *  # noqa: F401,F403
+except ImportError:
+    pass
