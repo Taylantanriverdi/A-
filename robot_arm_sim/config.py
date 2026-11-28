@@ -1,0 +1,115 @@
+"""
+Tüm ayarlar bu dosyada. Kod içinde sabit değer YOKTUR; bir şeyi değiştirmek
+istiyorsan buraya bak.
+
+Eksen/buton numaraları kumandaya ve işletim sistemine göre değişebilir.
+Kendi kumandanın numaralarını öğrenmek için:
+
+    python -m robot_arm_sim.joy_test
+"""
+
+import math
+
+# ---------------------------------------------------------------------------
+# Robot modeli
+# ---------------------------------------------------------------------------
+
+# pybullet_data içindeki göreli yol VEYA kendi URDF dosyanın tam yolu.
+URDF_PATH = "kuka_iiwa/model.urdf"
+
+# Robotun tabanı yere sabitlensin mi?
+URDF_FIXED_BASE = True
+
+# Robotun dünyadaki başlangıç konumu (x, y, z).
+URDF_BASE_POSITION = (0.0, 0.0, 0.0)
+
+# URDF'te limiti olmayan (sürekli dönen) eklemler için kullanılacak sınır (radyan).
+CONTINUOUS_JOINT_LIMIT = math.pi
+
+# ---------------------------------------------------------------------------
+# Başlangıç (home) pozisyonu — radyan, eklem sırasıyla.
+# Eklem sayısından kısaysa eksik eklemler 0 kabul edilir, uzunsa fazlası yok sayılır.
+# ---------------------------------------------------------------------------
+HOME_POSITION = [0.0, 0.4, 0.0, -1.2, 0.0, 0.8, 0.0]
+
+# ---------------------------------------------------------------------------
+# Kumanda girdisi
+# ---------------------------------------------------------------------------
+
+# Çubuğun ortasındaki ölü bölge (0.15 = %15). Bunun altındaki titremeler yok sayılır.
+DEADZONE = 0.15
+
+# Çubuk sonuna kadar itildiğinde eklemin dönme hızı (radyan/saniye).
+JOINT_SPEED = 1.0
+
+# Eksen -> eklem eşlemesi.
+#   anahtar : pygame eksen numarası
+#   joint   : kontrol edilecek eklem numarası (0'dan başlar)
+#   invert  : True ise yön ters çevrilir (ör. çubuğu yukarı itmek = pozitif)
+#   scale   : hız çarpanı (1.0 = JOINT_SPEED)
+#
+# Varsayılan numaralar pygame 2 / SDL2'nin DualShock 4 düzenidir
+# (Windows, macOS ve çoğu Linux): 0=Sol X, 1=Sol Y, 2=Sağ X, 3=Sağ Y, 4=L2, 5=R2
+AXIS_TO_JOINT = {
+    1: {"joint": 0, "invert": True, "scale": 1.0},   # Sol çubuk Y  -> eklem 0
+    0: {"joint": 1, "invert": False, "scale": 1.0},  # Sol çubuk X  -> eklem 1
+    3: {"joint": 2, "invert": True, "scale": 1.0},   # Sağ çubuk Y  -> eklem 2
+    2: {"joint": 3, "invert": False, "scale": 1.0},  # Sağ çubuk X  -> eklem 3
+}
+
+# Buton çifti -> eklem eşlemesi (çubuklar yetmediği için kalan eklemler).
+#   anahtar : eklem numarası
+#   değer   : (eksi yöne çeviren buton, artı yöne çeviren buton)
+#
+# Varsayılan SDL2 DualShock 4 buton numaraları:
+#   0=Çarpı 1=Daire 2=Kare 3=Üçgen 4=Share 5=PS 6=Options
+#   7=L3 8=R3 9=L1 10=R1 11=Yukarı 12=Aşağı 13=Sol 14=Sağ
+BUTTONS_TO_JOINT = {
+    4: (9, 10),   # L1 / R1           -> eklem 4
+    5: (12, 11),  # Aşağı / Yukarı ok -> eklem 5
+    6: (13, 14),  # Sol / Sağ ok      -> eklem 6
+}
+
+# Kolu başlangıç pozisyonuna döndüren buton (SDL2'de DS4 "Options" = 6).
+HOME_BUTTON = 6
+
+# Programı kapatan buton (None = kapalı). Örn. PS tuşu için 5.
+QUIT_BUTTON = None
+
+# ---------------------------------------------------------------------------
+# Yumuşak hareket
+# ---------------------------------------------------------------------------
+
+# Komut edilen açının hedefe yaklaşabileceği en yüksek hız (radyan/saniye).
+# Home'a dönüş gibi ani hedef değişimlerinde kolun fırlamasını engeller.
+MAX_SLEW_RATE = 1.5
+
+# PyBullet motor ayarları (POSITION_CONTROL).
+MOTOR_FORCE = 300.0
+MOTOR_POSITION_GAIN = 0.05
+MOTOR_MAX_VELOCITY = 2.0
+
+# ---------------------------------------------------------------------------
+# Zamanlama
+# ---------------------------------------------------------------------------
+
+# Kontrol döngüsü frekansı (kumanda okuma + hedef güncelleme), Hz.
+CONTROL_HZ = 60
+
+# Her kontrol adımında kaç fizik adımı atılacağı. 60 Hz * 4 = 240 Hz fizik.
+PHYSICS_STEPS_PER_CONTROL = 4
+
+# Konsola eklem açılarının yazdırılma aralığı (saniye). 0 = kapalı.
+STATUS_LOG_INTERVAL = 2.0
+
+# Varsayılan kumanda sırası (birden fazla kumanda varsa --joystick-index ile değişir).
+JOYSTICK_INDEX = 0
+
+# ---------------------------------------------------------------------------
+# Görünüm (sadece GUI modunda)
+# ---------------------------------------------------------------------------
+CAMERA_DISTANCE = 2.0
+CAMERA_YAW = 50.0
+CAMERA_PITCH = -30.0
+CAMERA_TARGET = (0.0, 0.0, 0.5)
+GRAVITY = -9.81
