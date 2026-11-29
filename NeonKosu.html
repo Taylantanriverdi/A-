@@ -84,6 +84,11 @@ h1 em{font-style:normal;color:var(--cyan);text-shadow:0 0 24px rgba(54,232,255,.
 .btn.alt:hover{border-color:var(--pink);box-shadow:0 0 18px rgba(255,61,154,.35)}
 .note{margin-top:16px;color:var(--muted);font-size:15px;font-weight:500;max-width:46ch}
 .note kbd{font:700 13px var(--text);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--ink);background:rgba(255,255,255,.06)}
+.sens{margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{pointer-events:auto;cursor:pointer;background:transparent;color:var(--ink);border:0;padding:10px 14px;font:700 15px var(--text);min-height:44px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--cyan);color:#140622}
 .err{margin-top:14px;color:#ff8aa0;font-size:16px;max-width:46ch}
 .moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .move{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center}
@@ -153,7 +158,8 @@ h1 em{font-style:normal;color:var(--cyan);text-shadow:0 0 24px rgba(54,232,255,.
         <button class="btn" id="btnCam" type="button">Kamerayla Oyna</button>
         <button class="btn alt" id="btnKey" type="button">Klavyeyle Dene</button>
       </div>
-      <p class="note">Kameradan 2–3 adım uzakta, başından dizlerine kadar görünecek şekilde dur. Klavye: <kbd>←</kbd> <kbd>→</kbd> şerit, <kbd>↑</kbd> zıpla, <kbd>↓</kbd> eğil, <kbd>Boşluk</kbd> kolları aç/kapat, <kbd>P</kbd> duraklat.</p>
+      <p class="note">Kameradan 2–3 adım uzakta, başından dizlerine kadar görünecek şekilde dur. Klavye: <kbd>←</kbd> <kbd>→</kbd> şerit, <kbd>↑</kbd> zıpla, <kbd>↓</kbd> eğil, <kbd>Boşluk</kbd> kolları aç/kapat, <kbd>P</kbd> duraklat. Oyun sırasında <kbd>+</kbd> / <kbd>-</kbd> hassasiyeti değiştirir.</p>
+      <div class="sens"><span>Hareket hassasiyeti</span><div class="seg" id="sensSeg"><button type="button" data-s="1">Normal</button><button type="button" data-s="2">Hassas</button><button type="button" data-s="3">Çok hassas</button></div></div>
       <p class="err" id="camErr" hidden></p>
     </div>
     <div class="moves">
@@ -532,6 +538,8 @@ addEventListener('keyup',e=>{if(e.key==='ArrowDown'||e.key==='s'||e.key==='S')I.
 const video=$('video'),camCv=$('camCv'),cx=camCv.getContext('2d');
 const pose={lm:null,base:null,visible:false,calibT:0,jumpState:false,duck:false,lostT:0,handsUpT:0,lastVT:-1,landmarker:null,
   ref:null,laneRaw:0,info:null};
+const SENS={1:{j:.15,d:.26,v:2.6},2:{j:.09,d:.17,v:1.8},3:{j:.055,d:.1,v:1.3}};
+let sens=2;try{sens=+localStorage.getItem('neonkosu_sens')||2;}catch(e){}
 const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[0,11],[0,12]];
 async function startCamera(){const err=$('camErr');err.hidden=true;$('btnCam').disabled=true;$('btnCam').textContent='Kamera açılıyor…';
   try{
@@ -550,7 +558,7 @@ async function startCamera(){const err=$('camErr');err.hidden=true;$('btnCam').d
 function processPose(now,dt){if(!pose.landmarker||video.readyState<2)return;
   if(video.currentTime!==pose.lastVT){pose.lastVT=video.currentTime;let res;try{res=pose.landmarker.detectForVideo(video,now);}catch(e){return;}
     const lm=res.landmarks&&res.landmarks[0];
-    if(lm){if(!pose.lm)pose.lm=lm.map(p=>({x:1-p.x,y:p.y,v:p.visibility??1}));else lm.forEach((p,i)=>{const s=pose.lm[i];const a=.65;s.x+=(1-p.x-s.x)*a;s.y+=(p.y-s.y)*a;s.v=p.visibility??1;});}
+    if(lm){if(!pose.lm)pose.lm=lm.map(p=>({x:1-p.x,y:p.y,v:p.visibility??1}));else lm.forEach((p,i)=>{const s=pose.lm[i];const a=.8;s.x+=(1-p.x-s.x)*a;s.y+=(p.y-s.y)*a;s.v=p.visibility??1;});}
     else pose.lm=null;
     analyse(dt);}
   drawCam();}
@@ -569,13 +577,25 @@ function analyse(dt){const L=pose.lm;const vis=i=>L&&L[i].v>.5;
   else if(pose.laneRaw===1){if(off<.5)pose.laneRaw=off<-.85?-1:0;}
   else if(pose.laneRaw===-1){if(off>-.5)pose.laneRaw=off>.85?1:0;}
   I.lane=pose.laneRaw;
-  const rise=(B.hy-hp.y)/B.torso;
-  if(!pose.jumpState&&rise>.18){pose.jumpState=true;I.jumpReq=true;}else if(pose.jumpState&&rise<.08)pose.jumpState=false;
-  const drop=(sh.y-B.sy)/B.torso;
-  pose.duck=pose.duck?drop>.22:drop>.32;I.duck=pose.duck;
+  const S=SENS[sens];
+  // zıplama: kalça+omuz merkezinin yükselmesi ya da hızlı yukarı hareket
+  const cy=(hp.y+sh.y)/2,bcy=(B.hy+B.sy)/2;
+  const rise=(bcy-cy)/B.torso;
+  const vel=pose.prevCy==null?0:(pose.prevCy-cy)/B.torso/Math.max(dt,.008);pose.prevCy=cy;
+  pose.rise=rise;
+  if(!pose.jumpState&&!pose.duck&&(rise>S.j||(vel>S.v&&rise>S.j*.45))){pose.jumpState=true;I.jumpReq=true;}
+  else if(pose.jumpState&&rise<S.j*.4&&vel<.5)pose.jumpState=false;
+  // eğilme: omuz ya da baş aşağı iner
+  let drop=(sh.y-B.sy)/B.torso;
+  if(L[0].v>.5&&B.ny!=null)drop=Math.max(drop,(L[0].y-B.ny)/B.torso*.85);
+  pose.drop=drop;
+  const was=pose.duck;pose.duck=pose.duck?drop>S.d*.6:drop>S.d;
+  if(pose.duck)pose.duckHold=.35;else pose.duckHold=Math.max(0,(pose.duckHold||0)-dt);
+  if(was&&!pose.duck&&rise>-.05)pose.jumpState=true; // eğilmeden kalkarken yanlış zıplama olmasın
+  I.duck=pose.duck||pose.duckHold>0;
   if(L[15].v>.3&&L[16].v>.3){const spread=Math.abs(L[15].x-L[16].x)/Math.max(sw,.02);const wristLow=Math.min(L[15].y,L[16].y)>sh.y-.25;
     if(!I.arms&&spread>2.35&&wristLow)I.arms=true;else if(I.arms&&(spread<1.9||!wristLow))I.arms=false;}
-  if(!pose.duck&&!pose.jumpState&&Math.abs(rise)<.1){const k=Math.min(1,dt*.6);B.hy+=(hp.y-B.hy)*k;B.sy+=(sh.y-B.sy)*k;B.torso+=(torso-B.torso)*k;}
+  if(!pose.duck&&!pose.jumpState&&Math.abs(rise)<.04&&Math.abs(drop)<.05){const k=Math.min(1,dt*.25);B.hy+=(hp.y-B.hy)*k;B.sy+=(sh.y-B.sy)*k;B.torso+=(torso-B.torso)*k;if(L[0].v>.5&&B.ny!=null)B.ny+=(L[0].y-B.ny)*k;}
 }
 function drawCam(){const w=camCv.width,h=camCv.height;cx.save();cx.scale(-1,1);cx.drawImage(video,-w,0,w,h);cx.restore();
   cx.fillStyle='rgba(10,4,30,.35)';cx.fillRect(0,0,w,h);
@@ -586,6 +606,10 @@ function drawCam(){const w=camCv.width,h=camCv.height;cx.save();cx.scale(-1,1);c
   if(L){cx.lineCap='round';cx.lineWidth=5;cx.strokeStyle=I.arms?'#ffc53d':'#36e8ff';cx.shadowColor=cx.strokeStyle;cx.shadowBlur=10;
     for(const[a,b]of BONES){if(L[a].v<.4||L[b].v<.4)continue;cx.beginPath();cx.moveTo(L[a].x*w,L[a].y*h);cx.lineTo(L[b].x*w,L[b].y*h);cx.stroke();}
     cx.shadowBlur=0;cx.fillStyle='#fff';for(const i of[0,11,12,13,14,15,16,23,24,25,26,27,28]){if(L[i].v<.4)continue;cx.beginPath();cx.arc(L[i].x*w,L[i].y*h,4,0,7);cx.fill();}}
+  if(B&&pose.visible){const S=SENS[sens];const meter=(x,val,thr,col,lbl)=>{const bh=h-40,top=24,f=clamp(val/(thr*1.6),0,1);
+      cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(x,top,14,bh);cx.fillStyle=val>=thr?col:'rgba(255,255,255,.55)';cx.fillRect(x,top+bh*(1-f),14,bh*f);
+      const ty=top+bh*(1-1/1.6);cx.fillStyle='#fff';cx.fillRect(x-3,ty-1,20,2);cx.font='bold 12px sans-serif';cx.textAlign='center';cx.fillText(lbl,x+7,h-4);};
+    meter(w-44,pose.rise||0,S.j,'#36e8ff','Z');meter(w-22,pose.drop||0,S.d,'#ff6a2b','E');}
   const tag=$('camTag');const t=pose.visible?'Vücut algılandı':'Vücut aranıyor';if(tag.textContent!==t){tag.textContent=t;tag.className=pose.visible?'ok':'';}}
 
 function calibStep(dt){const msg=$('calibMsg'),arc=$('calibArc'),num=$('calibNum');const inf=pose.info;
@@ -595,7 +619,7 @@ function calibStep(dt){const msg=$('calibMsg'),arc=$('calibArc'),num=$('calibNum
     if(moved){pose.calibT=0;pose.ref={...inf.hp,cx:inf.cxp};msg.textContent='Hareketsiz dur…';}
     else{const before=Math.ceil(2.4-pose.calibT);pose.calibT+=dt;msg.textContent='Harika, öyle kal';const after=Math.ceil(2.4-pose.calibT);if(after!==before&&after>0)sfx.tick();}}
   arc.setAttribute('stroke-dashoffset',String(377*(1-clamp(pose.calibT/2.4,0,1))));num.textContent=pose.calibT>0?String(Math.max(1,Math.ceil(2.4-pose.calibT))):'';
-  if(pose.calibT>=2.4){pose.base={x:inf.cxp,sy:inf.sh.y,hy:inf.hp.y,sw:inf.sw,torso:inf.torso};pose.laneRaw=0;pose.calibT=0;pose.ref=null;startRun();}}
+  if(pose.calibT>=2.4){pose.base={x:inf.cxp,sy:inf.sh.y,hy:inf.hp.y,sw:inf.sw,torso:inf.torso,ny:pose.lm[0].v>.5?pose.lm[0].y:null};pose.prevCy=null;pose.jumpState=false;pose.duck=false;pose.laneRaw=0;pose.calibT=0;pose.ref=null;startRun();}}
 
 /* ---------- Güncelleme ---------- */
 const tmpV=new THREE.Vector3();
@@ -642,7 +666,7 @@ function update(dt,now){
     const back=z-o.depth/2,front=z+o.depth/2;
     if(playing&&!o.done&&o.prevBack<=.35&&front>=-.35){
       const laneHit=o.lane==null||Math.abs(LANES[o.lane+1]-PL.x)<1.25;
-      if(o.type==='low'){if(laneHit&&PL.y<.72){o.done=true;hit();}}
+      if(o.type==='low'){if(laneHit&&PL.y<.55){o.done=true;hit();}}
       else if(o.type==='wall'){if(laneHit){o.done=true;hit();}}
       else if(o.type==='high'){o.done=true;if(!PL.ducking)hit();else floatText('Süper kayış!');}
       else if(o.type==='gate'){o.done=true;if(I.arms){hit();floatText('Kolları kapatmalıydın',true);}else{sfx.gate();burst(new THREE.Vector3(PL.x,1.4,0),0x2f7bff,30,6);}}
@@ -722,12 +746,15 @@ $('btnAgain').onclick=()=>{initAudio();startRun();};
 $('btnMenu').onclick=()=>{clearWorld();G.mode='menu';showScreen('menu');$('hudTL').hidden=$('statPanel').hidden=$('hudBL').hidden=true;$('warn').hidden=true;};
 $('btnMute').onclick=()=>{initAudio();setMute(!muted);};
 $('big').addEventListener('animationend',()=>{});
+function setSens(v){sens=v;try{localStorage.setItem('neonkosu_sens',String(v));}catch(e){}document.querySelectorAll('#sensSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.s===v));}
+document.querySelectorAll('#sensSeg button').forEach(b=>b.onclick=()=>setSens(+b.dataset.s));setSens(sens);
+addEventListener('keydown',e=>{if(G.ctrl!=='cam')return;if(e.key==='+'||e.key==='=')setSens(Math.min(3,sens+1));if(e.key==='-')setSens(Math.max(1,sens-1));});
 renderHearts();
 // menüde arka plan için birkaç dekor engel
 for(let k=0;k<4;k++){const z=-30-k*28;if(k%2)addObs('arch',null,z,.4);else{addObs('wall',k%4?1:-1,z,4);coinLine(0,z+4,4);}}
 $('loading').remove();
 requestAnimationFrame(frame);
-window.__G=G;window.__I=I;window.__PL=PL;window.__dbg={addObs,addCoin,addHeart,coinArc,coinLine};
+window.__G=G;window.__I=I;window.__PL=PL;window.__dbg={pose,analyse,drawCam,addObs,addCoin,addHeart,coinArc,coinLine};
 </script>
 </body>
 </html>
