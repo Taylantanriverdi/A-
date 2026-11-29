@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hava Gitarı</title>
+<style>
+  :root { --bg:#000; --fg:#f2f2f2; --muted:#9a9a9a; --accent:#ffd84a; --green:#22c55e; --red:#e11d1d; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
+  video { display:none; }
+  #panel { position:fixed; top:12px; left:12px; right:12px; display:flex; gap:8px; flex-wrap:wrap;
+    align-items:center; z-index:2; pointer-events:none; }
+  #panel > * { pointer-events:auto; }
+  .chip { background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.15); color:var(--fg);
+    padding:7px 12px; border-radius:999px; font-size:13px; backdrop-filter:blur(6px); }
+  button.chip { cursor:pointer; }
+  button.chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  #status { color:var(--muted); }
+  #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:16px; text-align:center; padding:16px; z-index:3; background:radial-gradient(circle at 50% 40%,#1a1a1a,#000); }
+  #start h1 { margin:0; font-size:clamp(28px,6vw,48px); letter-spacing:.02em; }
+  #start p { margin:0; color:var(--muted); max-width:520px; line-height:1.5; font-size:15px; }
+  #start button { font-size:18px; padding:14px 28px; border-radius:999px; border:0; background:var(--accent);
+    color:#111; font-weight:700; cursor:pointer; }
+  #start ol { text-align:left; color:var(--muted); font-size:14px; line-height:1.6; margin:0; padding-left:20px; max-width:520px; }
+  #note { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); font-size:42px; font-weight:800;
+    color:var(--accent); text-shadow:0 0 18px rgba(255,216,74,.6); z-index:2; pointer-events:none; opacity:0; transition:opacity .4s; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="canvas"></canvas>
+
+<div id="panel">
+  <span class="chip" id="status">Hazır değil</span>
+  <button class="chip" id="btnDist" aria-pressed="true">Distorsiyon</button>
+  <button class="chip" id="btnSkel" aria-pressed="true">İskelet</button>
+  <button class="chip" id="btnMirror" aria-pressed="true">Ayna</button>
+</div>
+<div id="note"></div>
+
+<div id="start">
+  <h1>🎸 Hava Gitarı</h1>
+  <p>Kamera ellerini ve 21 parmak eklemini algılar. Havadaki tellere basıp çal.</p>
+  <ol>
+    <li><b>Perde:</b> bir elinin başparmağı ile işaret parmağını birleştir (çimdik) ve bir telin üzerine getir. Sağa kaydırdıkça nota incelir.</li>
+    <li><b>Çalma:</b> diğer elinin işaret parmağının ucunu telin üzerinden aşağı/yukarı geçir.</li>
+    <li>Kamera yoksa fareyle/parmakla tellerin üzerinden sürükleyerek de çalabilirsin.</li>
+  </ol>
+  <button id="btnStart">Kamerayı Aç ve Başla</button>
+  <p id="startErr" style="color:#f87171"></p>
+</div>
+
+<script type="module">
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const noteEl = document.getElementById('note');
+
+// ---------- Ayarlar ----------
+const opts = { distortion:true, skeleton:true, mirror:true };
+function bindToggle(id, key) {
+  const b = document.getElementById(id);
+  b.addEventListener('click', () => { opts[key] = !opts[key]; b.setAttribute('aria-pressed', opts[key]); if (key==='distortion') updateDist(); });
+}
+bindToggle('btnDist','distortion'); bindToggle('btnSkel','skeleton'); bindToggle('btnMirror','mirror');
+
+// ---------- Teller ----------
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const midiName = m => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const midiFreq = m => 440 * Math.pow(2, (m - 69) / 12);
+const FRETS = 12;
+// Üstten alta teller (gitarın kalın telleri)
+const strings = [
+  { open: 52 }, // E3
+  { open: 47 }, // B2
+  { open: 45 }, // A2
+  { open: 40 }, // E2
+].map(s => ({ ...s, fret:0, amp:0, phase:0, lastPluck:0, x0:0, x1:0, y:0, pinched:false }));
+
+let W = 0, H = 0, DPR = 1;
+function layout() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const top = H * 0.22, bottom = H * 0.78;
+  strings.forEach((s, i) => {
+    s.x0 = W * 0.12; s.x1 = W * 0.88;
+    s.y = top + (bottom - top) * (i / (strings.length - 1));
+  });
+}
+window.addEventListener('resize', layout); layout();
+
+const spacing = () => strings.length > 1 ? strings[1].y - strings[0].y : H;
+const fretX = (s, n) => s.x0 + (s.x1 - s.x0) * (1 - Math.pow(2, -n / 12));
+function xToFret(s, x) {
+  const L = s.x1 - s.x0, rem = Math.max(1, s.x1 - x);
+  return Math.max(0, Math.min(FRETS, Math.round(-12 * Math.log2(rem / L))));
+}
+
+// ---------- Ses (Karplus-Strong) ----------
+let ac, master, distNode, dryGain, wetGain;
+function makeCurve(k) {
+  const n = 2048, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+  return c;
+}
+function initAudio() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = 0.8;
+  const comp = ac.createDynamicsCompressor();
+  distNode = ac.createWaveShaper(); distNode.curve = makeCurve(40); distNode.oversample = '4x';
+  const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 3200;
+  dryGain = ac.createGain(); wetGain = ac.createGain();
+  master.connect(dryGain).connect(comp);
+  master.connect(distNode).connect(tone).connect(wetGain).connect(comp);
+  comp.connect(ac.destination);
+  updateDist();
+}
+function updateDist() {
+  if (!ac) return;
+  dryGain.gain.value = opts.distortion ? 0.0 : 1.0;
+  wetGain.gain.value = opts.distortion ? 0.35 : 0.0;
+}
+const bufCache = new Map();
+function ksBuffer(freq) {
+  const key = Math.round(freq * 10);
+  if (bufCache.has(key)) return bufCache.get(key);
+  const sr = ac.sampleRate, dur = 2.5, len = Math.floor(sr * dur);
+  const buf = ac.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  const N = Math.max(2, Math.round(sr / freq));
+  const ring = new Float32Array(N);
+  for (let i = 0; i < N; i++) ring[i] = Math.random() * 2 - 1;
+  let idx = 0;
+  for (let i = 0; i < len; i++) {
+    const nxt = (idx + 1) % N;
+    const v = 0.996 * 0.5 * (ring[idx] + ring[nxt]);
+    d[i] = ring[idx]; ring[idx] = v; idx = nxt;
+  }
+  bufCache.set(key, buf);
+  return buf;
+}
+const voices = new Map(); // tel başına bir ses (gerçek tel gibi)
+function playNote(si, midi, vel) {
+  if (!ac) return;
+  const old = voices.get(si);
+  if (old) { old.g.gain.setTargetAtTime(0, ac.currentTime, 0.02); old.src.stop(ac.currentTime + 0.1); }
+  const src = ac.createBufferSource(); src.buffer = ksBuffer(midiFreq(midi));
+  const g = ac.createGain(); g.gain.value = 0.25 + 0.75 * vel;
+  src.connect(g).connect(master); src.start();
+  voices.set(si, { src, g });
+}
+
+// ---------- Parçacıklar ----------
+const sparks = [];
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 6;
+    sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, life: 1 });
+  }
+}
+
+function pluck(si, x, vel) {
+  const s = strings[si], now = performance.now();
+  if (now - s.lastPluck < 90) return;
+  s.lastPluck = now;
+  const midi = s.open + s.fret;
+  playNote(si, midi, vel);
+  s.amp = 10 + 18 * vel; s.phase = 0;
+  burst(x, s.y, 25 + Math.round(30 * vel));
+  noteEl.textContent = midiName(midi); noteEl.style.opacity = 1;
+  clearTimeout(pluck._t); pluck._t = setTimeout(() => noteEl.style.opacity = 0, 700);
+}
+
+// ---------- El takibi ----------
+let landmarker = null, lastVideoTime = -1, hands = [];
+const prevTips = new Map(); // anahtar: el etiketi -> {x,y}
+
+async function initTracker() {
+  statusEl.textContent = 'Model yükleniyor…';
+  const { FilesetResolver, HandLandmarker } = await import(MP + "/vision_bundle.mjs");
+  const fileset = await FilesetResolver.forVisionTasks(MP + "/wasm");
+  const make = delegate => HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate },
+    runningMode: "VIDEO", numHands: 2,
+    minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+  });
+  try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+}
+
+async function initCamera() {
+  statusEl.textContent = 'Kamera açılıyor…';
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+}
+
+// Videoyu ekranı dolduracak şekilde yerleştir (object-fit: cover)
+function videoRect() {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+  const sc = Math.max(W / vw, H / vh);
+  const dw = vw * sc, dh = vh * sc;
+  return { dx: (W - dw) / 2, dy: (H - dh) / 2, dw, dh };
+}
+function toScreen(p, r) {
+  const nx = opts.mirror ? 1 - p.x : p.x;
+  return { x: r.dx + nx * r.dw, y: r.dy + p.y * r.dh };
+}
+
+const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function processHands(result, r) {
+  hands = (result.landmarks || []).map((lm, i) => {
+    const pts = lm.map(p => toScreen(p, r));
+    const size = dist(pts[0], pts[9]) || 1;
+    const pinchD = dist(pts[4], pts[8]);
+    const label = result.handedness?.[i]?.[0]?.categoryName || ('h' + i);
+    return { pts, size, pinch: pinchD < size * 0.35, pinchPt: { x: (pts[4].x + pts[8].x) / 2, y: (pts[4].y + pts[8].y) / 2 }, label };
+  });
+  // Aynı etiket iki kez gelirse ayır
+  if (hands.length === 2 && hands[0].label === hands[1].label) { hands[0].label += 'A'; hands[1].label += 'B'; }
+
+  // 1) Perde: çimdik yapan el en yakın teli tutar
+  strings.forEach(s => { s.pinched = false; });
+  const fretHands = new Set();
+  const sp = spacing();
+  for (const h of hands) {
+    if (!h.pinch) continue;
+    let best = -1, bd = Infinity;
+    strings.forEach((s, i) => {
+      const d = Math.abs(h.pinchPt.y - s.y);
+      if (d < sp * 0.5 && h.pinchPt.x >= s.x0 - 40 && h.pinchPt.x <= s.x1 && d < bd) { bd = d; best = i; }
+    });
+    if (best >= 0) {
+      const s = strings[best];
+      s.fret = xToFret(s, h.pinchPt.x); s.pinched = true;
+      fretHands.add(h.label);
+    }
+  }
+  // Tutulmayan teller açık nota döner
+  strings.forEach(s => { if (!s.pinched) s.fret = 0; });
+
+  // 2) Çalma: perde basmayan elin işaret parmağı ucu teli geçerse
+  const seen = new Set();
+  for (const h of hands) {
+    seen.add(h.label);
+    const tip = h.pts[8];
+    const prev = prevTips.get(h.label);
+    prevTips.set(h.label, { x: tip.x, y: tip.y });
+    if (fretHands.has(h.label) || !prev) continue;
+    if (Math.hypot(tip.x - prev.x, tip.y - prev.y) > sp * 2.5) continue; // izleme sıçraması
+    strings.forEach((s, i) => {
+      const crossed = (prev.y - s.y) * (tip.y - s.y) < 0;
+      const mx = (prev.x + tip.x) / 2;
+      if (crossed && mx > fretX(s, s.fret) && mx < s.x1 + 20) {
+        const vel = Math.min(1, Math.abs(tip.y - prev.y) / (sp * 0.6));
+        pluck(i, mx, vel);
+      }
+    });
+  }
+  for (const k of [...prevTips.keys()]) if (!seen.has(k)) prevTips.delete(k);
+}
+
+// ---------- Fare/dokunma ile çalma (yedek) ----------
+let mousePrev = null;
+canvas.addEventListener('pointerdown', e => { mousePrev = { x: e.clientX, y: e.clientY }; if (!ac) initAudio(); });
+canvas.addEventListener('pointermove', e => {
+  if (!mousePrev) return;
+  const cur = { x: e.clientX, y: e.clientY };
+  strings.forEach((s, i) => {
+    if ((mousePrev.y - s.y) * (cur.y - s.y) < 0 && cur.x > s.x0 && cur.x < s.x1)
+      pluck(i, cur.x, Math.min(1, Math.abs(cur.y - mousePrev.y) / 40));
+  });
+  mousePrev = cur;
+});
+window.addEventListener('pointerup', () => mousePrev = null);
+
+// ---------- Çizim ----------
+function drawString(s, i, t) {
+  const fx = fretX(s, s.fret);
+  const active = s.amp > 0.3;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // Perde çizgileri
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+  for (let n = 1; n <= FRETS; n++) {
+    const x = fretX(s, n), h = (n === 3 || n === 5 || n === 7 || n === 12) ? 9 : 5;
+    ctx.beginPath(); ctx.moveTo(x, s.y - h); ctx.lineTo(x, s.y - 2); ctx.stroke();
+  }
+  // Ölü kısım (perdenin solu)
+  if (s.fret > 0) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(s.x0, s.y); ctx.lineTo(fx, s.y); ctx.stroke();
+  }
+  // Titreşen kısım
+  const len = s.x1 - fx;
+  ctx.beginPath();
+  const steps = 80;
+  for (let k = 0; k <= steps; k++) {
+    const u = k / steps, x = fx + len * u;
+    const env = Math.sin(Math.PI * u);
+    const y = s.y + s.amp * env * Math.sin(s.phase) * (0.7 + 0.3 * Math.sin(u * 3 * Math.PI + s.phase * 0.5));
+    k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  if (active) {
+    ctx.shadowColor = 'rgba(255,210,60,0.95)'; ctx.shadowBlur = 22;
+    ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 3;
+  } else {
+    ctx.strokeStyle = s.pinched ? '#fff3b0' : 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.6 + i * 0.5;
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Uç noktalar
+  for (const x of [s.x0, s.x1]) {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(x, s.y, 5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, s.y - 9); ctx.lineTo(x, s.y + 9); ctx.stroke();
+  }
+  if (s.fret > 0) {
+    ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(fx, s.y, 7, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Nota etiketi
+  ctx.fillStyle = active || s.pinched ? '#ffe680' : 'rgba(255,255,255,0.9)';
+  ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(midiName(s.open + s.fret), fx + len * 0.45, s.y + 24);
+  ctx.restore();
+}
+
+function drawHands() {
+  for (const h of hands) {
+    const p = h.pts;
+    if (opts.skeleton) {
+      ctx.strokeStyle = '#1fd32a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const [a, b] of CONNECTIONS) { ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[b].x, p[b].y); }
+      ctx.stroke();
+      ctx.fillStyle = '#d10f0f';
+      for (const q of p) { ctx.beginPath(); ctx.arc(q.x, q.y, 4.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // Parmak uçları vurgusu
+    for (const k of [4, 8]) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p[k].x, p[k].y, 7, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (h.pinch) {
+      ctx.fillStyle = 'rgba(255,176,32,0.9)';
+      ctx.beginPath(); ctx.arc(h.pinchPt.x, h.pinchPt.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawSparks() {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.vx *= 0.98; p.life -= 0.022;
+    if (p.life <= 0) { sparks.splice(i, 1); continue; }
+    ctx.fillStyle = `rgba(255,${200 + 55 * p.life | 0},${120 * p.life | 0},${p.life})`;
+    ctx.fillRect(p.x, p.y, 2, 2 + 4 * p.life);
+  }
+  ctx.restore();
+}
+
+let fpsT = performance.now(), fpsN = 0;
+function frame() {
+  const t = performance.now();
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const r = videoRect();
+  if (video.readyState >= 2) {
+    ctx.save();
+    ctx.globalAlpha = 0.8;
+    if (opts.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, W - r.dx - r.dw, r.dy, r.dw, r.dh); }
+    else ctx.drawImage(video, r.dx, r.dy, r.dw, r.dh);
+    ctx.restore();
+    if (landmarker && video.currentTime !== lastVideoTime) {
+      lastVideoTime = video.currentTime;
+      processHands(landmarker.detectForVideo(video, t), r);
+      fpsN++;
+    }
+  }
+  strings.forEach(s => { s.phase += 1.9; s.amp *= 0.93; });
+  strings.forEach(drawString);
+  drawHands();
+  drawSparks();
+  if (t - fpsT > 1000 && landmarker) {
+    statusEl.textContent = `${hands.length} el · ${fpsN} fps`;
+    fpsT = t; fpsN = 0;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById('btnStart').addEventListener('click', async () => {
+  const err = document.getElementById('startErr');
+  err.textContent = '';
+  if (!ac) initAudio(); else ac.resume();
+  document.getElementById('start').style.display = 'none';
+  try {
+    await initCamera();
+    await initTracker();
+    statusEl.textContent = 'Ellerini göster ✋';
+  } catch (e) {
+    console.error(e);
+    statusEl.textContent = 'Kamera/model hatası — fareyle çalabilirsin';
+    alert('Kamera veya el modeli başlatılamadı: ' + (e.message || e) + '\n\nSayfayı https veya localhost üzerinden açtığından ve kamera izni verdiğinden emin ol. Fareyle tellerin üzerinden sürükleyerek yine de çalabilirsin.');
+  }
+});
+</script>
+</body>
+</html>
