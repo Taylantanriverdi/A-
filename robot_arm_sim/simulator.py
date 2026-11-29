@@ -39,6 +39,11 @@ class PyBulletSink(RobotSink):
 
         p.loadURDF("plane.urdf", physicsClientId=self._client)
 
+        # Elektronik plaka (ESP32, PCA9685, güç kaynağı, kablolar) — sadece görsel
+        scene = getattr(cfg, "ELECTRONICS_URDF", None)
+        if scene and getattr(cfg, "SHOW_ELECTRONICS", True) and os.path.exists(scene):
+            p.loadURDF(scene, useFixedBase=True, physicsClientId=self._client)
+
         path = urdf_path or cfg.URDF_PATH
         self.urdf_path = path
         try:

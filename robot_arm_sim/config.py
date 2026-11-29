@@ -33,8 +33,12 @@ URDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model", "r
 # Robotun tabanı yere sabitlensin mi?
 URDF_FIXED_BASE = True
 
-# Robotun dünyadaki başlangıç konumu (x, y, z).
-URDF_BASE_POSITION = (0.0, 0.0, 0.0)
+# Robotun dünyadaki başlangıç konumu (x, y, z). 6 mm: elektronik plakanın üstü.
+URDF_BASE_POSITION = (0.0, 0.0, 0.006)
+
+# Kolun yanındaki devre: ESP32, PCA9685, güç kaynağı ve kablolar (gerçek görünümlü).
+ELECTRONICS_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model", "elektronik.urdf")
+SHOW_ELECTRONICS = True
 
 # URDF'te limiti olmayan (sürekli dönen) eklemler için kullanılacak sınır (radyan).
 CONTINUOUS_JOINT_LIMIT = math.pi
@@ -139,10 +143,10 @@ JOYSTICK_INDEX = 0
 # ---------------------------------------------------------------------------
 # Görünüm (sadece GUI modunda)
 # ---------------------------------------------------------------------------
-CAMERA_DISTANCE = 0.9
-CAMERA_YAW = 50.0
-CAMERA_PITCH = -25.0
-CAMERA_TARGET = (0.0, 0.0, 0.25)
+CAMERA_DISTANCE = 0.85
+CAMERA_YAW = 25.0
+CAMERA_PITCH = -32.0
+CAMERA_TARGET = (0.10, -0.02, 0.12)
 GRAVITY = -9.81
 
 

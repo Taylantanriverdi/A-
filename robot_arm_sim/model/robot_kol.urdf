@@ -1,121 +1,241 @@
 <?xml version="1.0"?>
-<!-- Bu dosya 3d_parcalar/model_olustur.py ile üretildi. Elle düzenleme; betiği çalıştır. -->
+<!-- 3d_parcalar/model_olustur.py ile üretildi. Elle düzenleme; betiği çalıştır. -->
 <robot name="robot_kol">
   <link name="taban">
     <visual>
-      <geometry><mesh filename="meshes/taban.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/taban__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/taban_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/taban__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/taban__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/taban__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/taban__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/taban__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/taban__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/taban.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/taban__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.6"/>
-      <inertia ixx="0.0006" iyy="0.0006" izz="0.0006" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.7"/>
+      <inertia ixx="0.0007" iyy="0.0007" izz="0.0007" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="tabla">
     <visual>
-      <geometry><mesh filename="meshes/tabla.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/tabla__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/tabla_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/tabla__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tabla__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tabla__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tabla__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tabla__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/tabla__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/tabla.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/tabla__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.21"/>
-      <inertia ixx="0.00021" iyy="0.00021" izz="0.00021" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.00025" iyy="0.00025" izz="0.00025" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="ust_kol">
     <visual>
-      <geometry><mesh filename="meshes/ust_kol.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/ust_kol__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/ust_kol_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/ust_kol__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/ust_kol__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/ust_kol__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/ust_kol__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/ust_kol__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/ust_kol__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/ust_kol.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/ust_kol__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.15"/>
-      <inertia ixx="0.00015" iyy="0.00015" izz="0.00015" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.2"/>
+      <inertia ixx="0.0002" iyy="0.0002" izz="0.0002" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="on_kol">
     <visual>
-      <geometry><mesh filename="meshes/on_kol.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/on_kol__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/on_kol_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/on_kol__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/on_kol__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/on_kol__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/on_kol__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/on_kol__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/on_kol__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/on_kol.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/on_kol__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.13"/>
-      <inertia ixx="0.00013000000000000002" iyy="0.00013000000000000002" izz="0.00013000000000000002" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.17"/>
+      <inertia ixx="0.00017" iyy="0.00017" izz="0.00017" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="bilek_dondurme">
     <visual>
-      <geometry><mesh filename="meshes/bilek_dondurme.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/bilek_dondurme__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/bilek_dondurme_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/bilek_dondurme__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek_dondurme__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek_dondurme__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek_dondurme__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek_dondurme__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek_dondurme__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/bilek_dondurme.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/bilek_dondurme__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.09"/>
-      <inertia ixx="8.999999999999999e-05" iyy="8.999999999999999e-05" izz="8.999999999999999e-05" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.11"/>
+      <inertia ixx="0.00011" iyy="0.00011" izz="0.00011" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="bilek">
     <visual>
-      <geometry><mesh filename="meshes/bilek.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/bilek__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <visual>
-      <geometry><mesh filename="meshes/bilek_servo.stl" scale="0.001 0.001 0.001"/></geometry>
-      <material name="servo"><color rgba="0.25 0.25 0.27 1"/></material>
+      <geometry><mesh filename="meshes/bilek__servo_govde.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_govde"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek__servo_etiket.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="servo_etiket"><color rgba="0.10 0.35 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/bilek__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/bilek.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/bilek__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
-      <mass value="0.08"/>
-      <inertia ixx="8e-05" iyy="8e-05" izz="8e-05" ixy="0" ixz="0" iyz="0"/>
+      <mass value="0.1"/>
+      <inertia ixx="0.0001" iyy="0.0001" izz="0.0001" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 
   <link name="uc_flans">
     <visual>
-      <geometry><mesh filename="meshes/uc_flans.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/uc_flans__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="plastik"><color rgba="0.95 0.55 0.10 1"/></material>
     </visual>
     <collision>
-      <geometry><mesh filename="meshes/uc_flans.stl" scale="0.001 0.001 0.001"/></geometry>
+      <geometry><mesh filename="meshes/uc_flans__plastik.stl" scale="0.001 0.001 0.001"/></geometry>
     </collision>
     <inertial>
       <mass value="0.01"/>
@@ -134,7 +254,7 @@
   <joint name="J2_omuz" type="revolute">
     <parent link="tabla"/>
     <child link="ust_kol"/>
-    <origin xyz="-0.0044 0 0.045" rpy="1.5708 0 0"/>
+    <origin xyz="-0.005 0 0.045" rpy="1.5708 0 0"/>
     <axis xyz="1 0 0"/>
     <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="5.0"/>
   </joint>
@@ -150,7 +270,7 @@
   <joint name="J4_bilek_dondurme" type="revolute">
     <parent link="on_kol"/>
     <child link="bilek_dondurme"/>
-    <origin xyz="0.0044 0.1208 0" rpy="-1.5708 0 0"/>
+    <origin xyz="0.005 0.122 0" rpy="-1.5708 0 0"/>
     <axis xyz="0 0 1"/>
     <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="5.0"/>
   </joint>
@@ -158,7 +278,7 @@
   <joint name="J5_bilek" type="revolute">
     <parent link="bilek_dondurme"/>
     <child link="bilek"/>
-    <origin xyz="-0.0044 0 0.04" rpy="1.5708 0 0"/>
+    <origin xyz="-0.005 0 0.044" rpy="1.5708 0 0"/>
     <axis xyz="1 0 0"/>
     <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="5.0"/>
   </joint>
@@ -166,7 +286,7 @@
   <joint name="J6_uc" type="revolute">
     <parent link="bilek"/>
     <child link="uc_flans"/>
-    <origin xyz="0.0044 0.0788 0" rpy="-1.5708 0 0"/>
+    <origin xyz="0.005 0.084 0" rpy="-1.5708 0 0"/>
     <axis xyz="0 0 1"/>
     <limit lower="-1.5708" upper="1.5708" effort="2.0" velocity="5.0"/>
   </joint>

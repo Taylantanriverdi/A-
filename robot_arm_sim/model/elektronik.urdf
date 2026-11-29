@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<!-- 3d_parcalar/model_olustur.py ile üretildi. Elle düzenleme; betiği çalıştır. -->
+<robot name="elektronik">
+  <link name="elektronik">
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kontrplak.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kontrplak"><color rgba="0.80 0.66 0.46 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__yazi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="yazi"><color rgba="0.12 0.10 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__pcb_mavi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="pcb_mavi"><color rgba="0.05 0.28 0.70 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__pcb_siyah.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="pcb_siyah"><color rgba="0.06 0.06 0.07 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__metal.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="metal"><color rgba="0.78 0.78 0.80 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__plastik_siyah.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="plastik_siyah"><color rgba="0.10 0.10 0.10 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__altin.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="altin"><color rgba="0.85 0.68 0.20 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__beyaz.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="beyaz"><color rgba="0.96 0.96 0.94 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__klemens.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="klemens"><color rgba="0.10 0.55 0.30 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_kirmizi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kirmizi"><color rgba="0.85 0.08 0.06 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_siyah.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_siyah"><color rgba="0.05 0.05 0.05 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_mavi.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_mavi"><color rgba="0.10 0.30 0.90 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_sari.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_sari"><color rgba="0.95 0.85 0.10 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_kahve.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_kahve"><color rgba="0.40 0.22 0.08 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_turuncu.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_turuncu"><color rgba="1.00 0.55 0.00 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_gri.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_gri"><color rgba="0.55 0.55 0.58 1"/></material>
+    </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kond.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kond"><color rgba="0.12 0.18 0.55 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0.14 -0.025 0.003"/>
+      <geometry><box size="0.5 0.35 0.006"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="2.0"/>
+      <inertia ixx="0.002" iyy="0.002" izz="0.002" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+
+</robot>
