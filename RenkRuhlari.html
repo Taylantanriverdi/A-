@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renk Ruhları</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:ital,wght@0,700;0,900;1,700&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; background: #07060d; overflow: hidden; }
+  canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+/* =====================================================================
+   RENK RUHLARI — Solan Dünyanın Şarkısı
+   PS4 (DualShock 4) kolu ile 1-2 kişilik ortak (co-op) boyama macerası.
+   Gamepad API + klavye yedeği. Tek dosya, dış bağımlılık yok (yalnızca yazı tipi).
+   ===================================================================== */
+
+const W = 1600, H = 900, TAU = Math.PI * 2;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H;
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; }
+addEventListener('resize', fit); fit();
+
+const FD = '"Fredoka", "Trebuchet MS", "Segoe UI", sans-serif';
+const FB = '"Nunito", "Trebuchet MS", "Segoe UI", sans-serif';
+
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const pick = arr => arr[(Math.random() * arr.length) | 0];
+const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+function mulberry(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function shade(h, amt) { const c = hexToRgb(h).map(v => amt < 0 ? v * (1 + amt) : v + (255 - v) * amt); return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; }
+function rgba(h, a) { const c = hexToRgb(h); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function wrap(g, text, maxW) { const words = text.split(' '); const lines = []; let cur = ''; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; } if (cur) lines.push(cur); return lines; }
+
+const RAINBOW = ['#ff4d6d', '#ff9f1c', '#ffd23f', '#5ee06a', '#2fd6c8', '#3d7bff', '#a46bff'];
+const PAL = [
+  { name: 'Kıvılcım', main: '#ff7a3d', shades: ['#ff4d4d', '#ff9a3c', '#ffd23f', '#ff6fb5'], shadeNames: ['Kızıl', 'Turuncu', 'Altın', 'Pembe'] },
+  { name: 'Dalga', main: '#3db8ff', shades: ['#3d7bff', '#2fd6c8', '#5ee06a', '#a46bff'], shadeNames: ['Mavi', 'Turkuaz', 'Yeşil', 'Mor'] }
+];
+const BRUSH = [24, 38, 58];
+const STAMPS = [
+  { id: 'agac', name: 'Ağaç' }, { id: 'cicek', name: 'Çiçekler' }, { id: 'ev', name: 'Ev' }, { id: 'fener', name: 'Fener' },
+  { id: 'mantar', name: 'Mantar' }, { id: 'kelebek', name: 'Kelebek' }, { id: 'yildiz', name: 'Yıldız' }, { id: 'gokkusagi', name: 'Gökkuşağı' }
+];
+
+/* ============================ SES ============================ */
+let AC = null, master = null, rev = null, amb = null, ambRoot = 0;
+function audioUnlock() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
+      const len = AC.sampleRate * 2.6, b = AC.createBuffer(2, len, AC.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      rev = AC.createConvolver(); rev.buffer = b; const rg = AC.createGain(); rg.gain.value = 0.4; rev.connect(rg); rg.connect(master);
+    } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(freq, dur, type = 'sine', vol = 0.1, when = 0, wet = 0.5) {
+  if (!AC || AC.state !== 'running') return;
+  const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); if (rev && wet > 0) { const s = AC.createGain(); s.gain.value = wet; g.connect(s); s.connect(rev); }
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function whoosh(dur = 0.4, vol = 0.15, f0 = 300, f1 = 2400) {
+  if (!AC || AC.state !== 'running') return;
+  const t = AC.currentTime, len = AC.sampleRate * dur, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = AC.createBufferSource(); s.buffer = b; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); const w = AC.createGain(); w.gain.value = 0.4; g.connect(w); w.connect(rev); s.start(t);
+}
+const PENT = [0, 2, 4, 7, 9];
+const pent = (root, i) => root * Math.pow(2, (PENT[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
+function chord(root, vol = 0.06) { [0, 2, 4, 5].forEach((k, j) => tone(pent(root * 2, k + 2), 1.6, 'sine', vol, j * 0.06, 0.8)); }
+function startAmbient(root) {
+  if (!AC || AC.state !== 'running') { ambRoot = root; return; }
+  stopAmbient(); ambRoot = root;
+  const out = AC.createGain(); out.gain.value = 0; out.connect(master);
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 350; f.Q.value = 2; f.connect(out);
+  const w = AC.createGain(); w.gain.value = 0.5; out.connect(w); w.connect(rev);
+  const oscs = [1, 1.5, 2, 2.52, 3].map((m, i) => { const o = AC.createOscillator(); o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = root * m; o.detune.value = (i - 2) * 5; const g = AC.createGain(); g.gain.value = 0.11 / (i + 1); o.connect(g); g.connect(f); o.start(); return o; });
+  const lfo = AC.createOscillator(); lfo.frequency.value = 0.08; const lg = AC.createGain(); lg.gain.value = 0.12; lfo.connect(lg); lg.connect(out.gain); lfo.start(); oscs.push(lfo);
+  out.gain.linearRampToValueAtTime(0.35, AC.currentTime + 3);
+  amb = { out, f, oscs, root };
+}
+function stopAmbient() {
+  if (!amb || !AC) return; const a = amb; amb = null;
+  a.out.gain.cancelScheduledValues(AC.currentTime); a.out.gain.setValueAtTime(a.out.gain.value, AC.currentTime); a.out.gain.linearRampToValueAtTime(0, AC.currentTime + 1.2);
+  setTimeout(() => a.oscs.forEach(o => { try { o.stop(); } catch (e) { } }), 1400);
+}
+
+/* ============================ GİRİŞ (KOL + KLAVYE) ============================ */
+const keys = {};
+const keysHit = {};
+addEventListener('keydown', e => { keys[e.code] = true; if (!e.repeat) keysHit[e.code] = true; audioUnlock(); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('mousedown', audioUnlock);
+addEventListener('touchstart', audioUnlock);
+const kd = c => !!(keys[c] || keysHit[c]);
+const KB = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', paint: 'KeyF', burst: 'KeyG', next: 'KeyR', place: 'KeyT', sl: 'KeyQ', sr: 'KeyE', su: 'KeyX', sd: 'KeyZ', confirm: ['Space', 'KeyF', 'Enter'], pause: 'Escape', snap: 'KeyP' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', paint: 'KeyJ', burst: 'KeyK', next: 'KeyL', place: 'KeyI', sl: 'KeyU', sr: 'KeyO', su: 'Period', sd: 'Comma', confirm: ['KeyJ', 'NumpadEnter'], pause: 'Backspace', snap: 'KeyP' }
+];
+const BTN = ['paint', 'burst', 'next', 'place', 'sl', 'sr', 'su', 'sd', 'pause', 'snap', 'confirm', 'back', 'up', 'down', 'left', 'right'];
+const inputs = [0, 1].map(() => ({ mx: 0, my: 0, r: {}, e: {}, gp: null, active: false }));
+let lastPadIds = ['', ''];
+function pollInput() {
+  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected);
+  for (let i = 0; i < 2; i++) {
+    const I = inputs[i], gp = pads[i] || null, k = KB[i], raw = {};
+    I.gp = gp;
+    if (gp && gp.id !== lastPadIds[i]) { lastPadIds[i] = gp.id; toast(`${i + 1}. oyuncu kolu bağlandı 🎮`); rumble(i, 200, 0.4, 0.4); }
+    if (!gp && lastPadIds[i]) { lastPadIds[i] = ''; toast(`${i + 1}. oyuncunun kolu ayrıldı`); }
+    let mx = 0, my = 0;
+    if (kd(k.left)) mx -= 1; if (kd(k.right)) mx += 1; if (kd(k.up)) my -= 1; if (kd(k.down)) my += 1;
+    raw.paint = kd(k.paint); raw.burst = kd(k.burst); raw.next = kd(k.next); raw.place = kd(k.place);
+    raw.sl = kd(k.sl); raw.sr = kd(k.sr); raw.su = kd(k.su); raw.sd = kd(k.sd);
+    raw.pause = kd(k.pause); raw.snap = kd(k.snap); raw.confirm = k.confirm.some(kd);
+    raw.back = i === 0 ? kd('Escape') : kd('Backspace');
+    raw.up = kd(k.up); raw.down = kd(k.down); raw.left = kd(k.left); raw.right = kd(k.right);
+    if (gp) {
+      const b = j => !!(gp.buttons[j] && (gp.buttons[j].pressed || gp.buttons[j].value > 0.35));
+      let x = gp.axes[0] || 0, y = gp.axes[1] || 0; const m = Math.hypot(x, y);
+      if (m < 0.2) { x = 0; y = 0; } else { const s = Math.min(1, (m - 0.2) / 0.8) / m; x *= s; y *= s; }
+      mx += x; my += y;
+      raw.paint ||= b(0) || b(7); raw.burst ||= b(1); raw.next ||= b(2); raw.place ||= b(3);
+      raw.sl ||= b(4) || b(14); raw.sr ||= b(5) || b(15); raw.su ||= b(12); raw.sd ||= b(13);
+      raw.pause ||= b(9); raw.snap ||= b(8) || b(17); raw.confirm ||= b(0); raw.back ||= b(1);
+      raw.up ||= b(12) || (gp.axes[1] || 0) < -0.6; raw.down ||= b(13) || (gp.axes[1] || 0) > 0.6;
+      raw.left ||= b(14) || (gp.axes[0] || 0) < -0.6; raw.right ||= b(15) || (gp.axes[0] || 0) > 0.6;
+      if (gp.buttons.some(bt => bt && bt.pressed)) audioUnlock();
+    }
+    const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+    I.mx = mx; I.my = my;
+    for (const n of BTN) { I.e[n] = !!raw[n] && !I.r[n]; }
+    I.r = raw;
+    if (ml > 0.1 || BTN.some(n => raw[n])) I.active = true;
+  }
+  for (const c in keysHit) delete keysHit[c];
+}
+const anyE = n => inputs.some(I => I.e[n]);
+function rumble(i, dur, s, w) { const gp = inputs[i] && inputs[i].gp; if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) { try { gp.vibrationActuator.playEffect('dual-rumble', { duration: dur, strongMagnitude: s, weakMagnitude: w }); } catch (e) { } } }
+
+/* ============================ SPRITE ÖNBELLEĞİ ============================ */
+const SC = {};
+function softSprite(col) {
+  const k = 's' + col; if (SC[k]) return SC[k];
+  const c = mk(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(col, 1)); gr.addColorStop(0.5, rgba(col, 0.75)); gr.addColorStop(1, rgba(col, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return SC[k] = c;
+}
+function glowSprite(col) {
+  const k = 'g' + col; if (SC[k]) return SC[k];
+  const c = mk(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(col, 0.9)); gr.addColorStop(0.25, rgba(col, 0.35)); gr.addColorStop(1, rgba(col, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return SC[k] = c;
+}
+const maskBrush = (() => { const c = mk(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.92)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return c; })();
+function flowerSprite(col) {
+  const k = 'f' + col; if (SC[k]) return SC[k];
+  const c = mk(48, 48), g = c.getContext('2d');
+  g.fillStyle = '#2f8f46'; g.beginPath(); g.ellipse(14, 34, 9, 4, -0.6, 0, TAU); g.ellipse(34, 34, 9, 4, 0.6, 0, TAU); g.fill();
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.fillStyle = i % 2 ? col : shade(col, 0.25); g.beginPath(); g.ellipse(24 + Math.cos(a) * 9, 24 + Math.sin(a) * 9, 8, 5, a, 0, TAU); g.fill(); }
+  g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(24, 24, 5, 0, TAU); g.fill(); g.fillStyle = '#ffb703'; g.beginPath(); g.arc(24, 24, 2.6, 0, TAU); g.fill();
+  return SC[k] = c;
+}
+const vignette = (() => { const c = mk(W, H), g = c.getContext('2d'), gr = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 1.0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(5,3,15,0.65)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); return c; })();
+
+/* ---------- Hayal (damga) çizimleri ---------- */
+function stampSprite(type, col) {
+  const k = 'st' + type + col; if (SC[k]) return SC[k];
+  const c = mk(160, 160), g = c.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  const dark = shade(col, -0.35), light = shade(col, 0.35);
+  if (type !== 'yildiz') { g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(80, 142, type === 'gokkusagi' ? 70 : 40, 10, 0, 0, TAU); g.fill(); }
+  if (type === 'agac') {
+    g.fillStyle = '#7a4a2a'; g.beginPath(); g.moveTo(72, 142); g.lineTo(76, 84); g.lineTo(84, 84); g.lineTo(88, 142); g.closePath(); g.fill();
+    g.strokeStyle = '#7a4a2a'; g.lineWidth = 5; g.beginPath(); g.moveTo(80, 108); g.lineTo(64, 92); g.moveTo(80, 100); g.lineTo(96, 88); g.stroke();
+    [[80, 66, 40], [52, 82, 28], [108, 82, 28], [80, 40, 28]].forEach(([x, y, r]) => { g.fillStyle = dark; g.beginPath(); g.arc(x, y + 4, r, 0, TAU); g.fill(); });
+    [[80, 64, 36], [52, 80, 24], [108, 80, 24], [80, 38, 24]].forEach(([x, y, r]) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); });
+    [[68, 52, 12], [46, 74, 8], [74, 30, 9], [100, 72, 7]].forEach(([x, y, r]) => { g.fillStyle = light; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); });
+    g.fillStyle = '#fff'; [[92, 58], [62, 88], [104, 92], [84, 30], [56, 64]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill(); });
+  } else if (type === 'cicek') {
+    const heads = [[54, 70, -0.3], [80, 52, 0], [106, 74, 0.3], [68, 96, -0.1], [96, 100, 0.15]];
+    g.strokeStyle = '#3a9a4a'; g.lineWidth = 4;
+    heads.forEach(([x, y]) => { g.beginPath(); g.moveTo(80, 142); g.quadraticCurveTo((x + 80) / 2, 120, x, y); g.stroke(); });
+    g.fillStyle = '#4cb85a'; g.beginPath(); g.ellipse(64, 124, 14, 6, -0.6, 0, TAU); g.ellipse(98, 122, 14, 6, 0.6, 0, TAU); g.fill();
+    heads.forEach(([x, y], j) => { const pc = j % 2 ? col : light; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.fillStyle = pc; g.beginPath(); g.ellipse(x + Math.cos(a) * 9, y + Math.sin(a) * 9, 8, 5, a, 0, TAU); g.fill(); } g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(x, y, 5.5, 0, TAU); g.fill(); });
+  } else if (type === 'ev') {
+    g.fillStyle = '#f6e7c8'; g.fillRect(40, 86, 80, 56); g.fillStyle = '#e3cfa8'; g.fillRect(40, 86, 80, 8);
+    g.fillStyle = '#8a5a3a'; g.fillRect(100, 40, 12, 30);
+    g.fillStyle = dark; g.beginPath(); g.moveTo(28, 92); g.lineTo(80, 42); g.lineTo(132, 92); g.closePath(); g.fill();
+    g.fillStyle = col; g.beginPath(); g.moveTo(34, 88); g.lineTo(80, 46); g.lineTo(126, 88); g.closePath(); g.fill();
+    g.fillStyle = light; g.beginPath(); g.moveTo(48, 80); g.lineTo(80, 52); g.lineTo(86, 58); g.lineTo(56, 84); g.closePath(); g.fill();
+    g.fillStyle = '#7a4a2a'; rr(g, 70, 108, 20, 34, 8); g.fill(); g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(85, 126, 2, 0, TAU); g.fill();
+    g.fillStyle = '#ffe9a0'; rr(g, 96, 100, 16, 16, 3); g.fill(); rr(g, 48, 100, 16, 16, 3); g.fill();
+    g.strokeStyle = '#8a6a4a'; g.lineWidth = 2; g.beginPath(); g.moveTo(104, 100); g.lineTo(104, 116); g.moveTo(96, 108); g.lineTo(112, 108); g.moveTo(56, 100); g.lineTo(56, 116); g.moveTo(48, 108); g.lineTo(64, 108); g.stroke();
+    g.fillStyle = '#5ac85a'; g.beginPath(); g.arc(44, 140, 8, 0, TAU); g.arc(118, 140, 8, 0, TAU); g.fill();
+  } else if (type === 'fener') {
+    g.fillStyle = '#3b3550'; g.fillRect(77, 62, 6, 80); g.fillRect(66, 136, 28, 6);
+    g.fillStyle = '#3b3550'; g.beginPath(); g.moveTo(62, 40); g.lineTo(80, 26); g.lineTo(98, 40); g.closePath(); g.fill();
+    g.fillStyle = light; rr(g, 66, 40, 28, 26, 5); g.fill(); g.fillStyle = '#fff'; rr(g, 74, 46, 12, 14, 4); g.fill();
+    g.strokeStyle = '#3b3550'; g.lineWidth = 3; rr(g, 66, 40, 28, 26, 5); g.stroke();
+  } else if (type === 'mantar') {
+    g.fillStyle = '#fff4e0'; rr(g, 66, 96, 28, 46, 12); g.fill(); g.fillStyle = '#e8d8bc'; g.fillRect(66, 100, 28, 6);
+    g.fillStyle = dark; g.beginPath(); g.ellipse(80, 100, 50, 14, 0, 0, TAU); g.fill();
+    g.fillStyle = col; g.beginPath(); g.ellipse(80, 98, 48, 46, 0, Math.PI, TAU); g.fill();
+    g.fillStyle = '#fff'; [[62, 76, 7], [86, 64, 9], [104, 84, 6], [76, 90, 5], [50, 92, 4]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); });
+    g.fillStyle = '#5ac85a'; g.beginPath(); g.ellipse(56, 142, 10, 4, 0, 0, TAU); g.ellipse(104, 142, 10, 4, 0, 0, TAU); g.fill();
+  } else if (type === 'yildiz') {
+    const star = (r1, r2, f) => { g.fillStyle = f; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? r2 : r1; g.lineTo(80 + Math.cos(a) * r, 80 + Math.sin(a) * r); } g.closePath(); g.fill(); };
+    star(48, 22, dark); star(42, 19, col); star(24, 11, light);
+    g.fillStyle = '#2a2040'; g.beginPath(); g.arc(72, 80, 3, 0, TAU); g.arc(88, 80, 3, 0, TAU); g.fill();
+    g.strokeStyle = '#2a2040'; g.lineWidth = 2; g.beginPath(); g.arc(80, 85, 5, 0.2, Math.PI - 0.2); g.stroke();
+  } else if (type === 'gokkusagi') {
+    const cols = [col, ...RAINBOW.slice(1)];
+    for (let i = 0; i < 7; i++) { g.strokeStyle = i === 0 ? col : RAINBOW[i]; g.lineWidth = 7; g.beginPath(); g.arc(80, 140, 68 - i * 6.5, Math.PI, TAU); g.stroke(); }
+    g.fillStyle = '#ffffff'; [[18, 134, 14], [32, 138, 12], [8, 140, 10], [142, 134, 14], [128, 138, 12], [152, 140, 10]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); });
+  }
+  return SC[k] = c;
+}
+function drawButterfly(g, x, y, s, t, col) {
+  const f = Math.abs(Math.sin(t * 14)) * 0.8 + 0.2;
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.fillStyle = col; g.save(); g.scale(f, 1);
+  g.beginPath(); g.ellipse(-12, -6, 12, 10, -0.5, 0, TAU); g.ellipse(12, -6, 12, 10, 0.5, 0, TAU); g.fill();
+  g.fillStyle = shade(col, 0.4); g.beginPath(); g.ellipse(-9, 8, 7, 6, 0.4, 0, TAU); g.ellipse(9, 8, 7, 6, -0.4, 0, TAU); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(-13, -7, 3, 0, TAU); g.arc(13, -7, 3, 0, TAU); g.fill();
+  g.restore();
+  g.fillStyle = '#2a2040'; g.beginPath(); g.ellipse(0, 0, 3, 11, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#2a2040'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-1, -10); g.lineTo(-6, -18); g.moveTo(1, -10); g.lineTo(6, -18); g.stroke();
+  g.restore();
+}
+function drawBird(g, x, y, s, t, col, flap) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const w = flap ? Math.sin(t * 16) * 0.9 : 0.15;
+  g.fillStyle = shade(col, -0.25); g.beginPath(); g.moveTo(-14, 2); g.lineTo(-28, -4); g.lineTo(-26, 8); g.closePath(); g.fill();
+  g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, 16, 12, 0, 0, TAU); g.fill(); g.beginPath(); g.arc(13, -8, 9, 0, TAU); g.fill();
+  g.fillStyle = '#ff9f1c'; g.beginPath(); g.moveTo(20, -9); g.lineTo(29, -6); g.lineTo(20, -4); g.closePath(); g.fill();
+  g.fillStyle = '#222'; g.beginPath(); g.arc(15, -10, 2.2, 0, TAU); g.fill();
+  g.fillStyle = shade(col, 0.4); g.save(); g.translate(-2, -2); g.rotate(-w); g.beginPath(); g.ellipse(-4, -8, 6, 14, -0.9, 0, TAU); g.fill(); g.restore();
+  g.restore();
+}
+
+/* ============================ DÜNYA ÜRETİMİ ============================ */
+const LAKE_ISLANDS = [[470, 360], [800, 250], [1140, 340], [1060, 610], [580, 620]];
+function drawTreeTop(g, x, y, r, hue, R, sat = 50) {
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x + r * 0.3, y + r * 0.35, r * 1.05, r * 0.85, 0, 0, TAU); g.fill();
+  for (let i = 0; i < 7; i++) { g.fillStyle = `hsl(${hue},${sat}%,${24 + R() * 6}%)`; g.beginPath(); g.arc(x + (R() - 0.5) * r * 0.8, y + (R() - 0.5) * r * 0.8, r * 0.55, 0, TAU); g.fill(); }
+  for (let i = 0; i < 5; i++) { g.fillStyle = `hsl(${hue + 6},${sat + 6}%,${36 + R() * 8}%)`; g.beginPath(); g.arc(x - r * 0.15 + (R() - 0.5) * r * 0.6, y - r * 0.15 + (R() - 0.5) * r * 0.6, r * 0.35, 0, TAU); g.fill(); }
+  for (let i = 0; i < 4; i++) { g.fillStyle = `hsl(${hue + 10},${sat + 10}%,${52 + R() * 10}%)`; g.beginPath(); g.arc(x - r * 0.3 + (R() - 0.5) * r * 0.4, y - r * 0.3 + (R() - 0.5) * r * 0.4, r * 0.15, 0, TAU); g.fill(); }
+}
+function smallFlower(g, x, y, s, col) {
+  g.fillStyle = col; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; g.beginPath(); g.arc(x + Math.cos(a) * s, y + Math.sin(a) * s, s * 0.8, 0, TAU); g.fill(); }
+  g.fillStyle = '#ffe066'; g.beginPath(); g.arc(x, y, s * 0.6, 0, TAU); g.fill();
+}
+function grassStrokes(g, R, n, h0, h1, l0, l1) {
+  g.lineWidth = 1.6; g.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const x = R() * W, y = R() * H; g.strokeStyle = `hsla(${h0 + R() * (h1 - h0)},55%,${l0 + R() * (l1 - l0)}%,0.55)`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 5, y - 5 - R() * 8); g.stroke(); }
+}
+function genWorld(theme, seed) {
+  const R = mulberry(seed), c = mk(W, H), g = c.getContext('2d');
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (theme === 'meadow') {
+    let gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, '#94df66'); gr.addColorStop(1, '#3f9b4f'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `hsla(${80 + R() * 60},${45 + R() * 35}%,${30 + R() * 35}%,0.22)`; g.beginPath(); g.ellipse(R() * W, R() * H, 30 + R() * 140, 20 + R() * 80, R() * TAU, 0, TAU); g.fill(); }
+    const path = () => { g.beginPath(); g.moveTo(-60, H * 0.8); g.bezierCurveTo(W * 0.28, H * 0.4, W * 0.55, H * 1.05, W + 60, H * 0.28); };
+    g.strokeStyle = '#c29e62'; g.lineWidth = 66; path(); g.stroke(); g.strokeStyle = '#ecd39b'; g.lineWidth = 48; path(); g.stroke();
+    // gölet
+    const px = W * 0.8, py = H * 0.74;
+    g.fillStyle = '#d9c38a'; g.beginPath(); g.ellipse(px, py, 190, 112, -0.15, 0, TAU); g.fill();
+    gr = g.createRadialGradient(px - 40, py - 20, 10, px, py, 180); gr.addColorStop(0, '#9ff0ff'); gr.addColorStop(0.5, '#3fb6dd'); gr.addColorStop(1, '#1f5f99');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, 175, 100, -0.15, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(px + (R() - 0.5) * 200, py + (R() - 0.5) * 100, 20 + R() * 20, 6, -0.15, 0.3, 2.4); g.stroke(); }
+    for (let i = 0; i < 9; i++) { const lx = px + (R() - 0.5) * 260, ly = py + (R() - 0.5) * 120; g.fillStyle = '#3d9a4a'; g.beginPath(); g.arc(lx, ly, 12, 0.4, TAU); g.lineTo(lx, ly); g.fill(); if (R() < 0.5) smallFlower(g, lx + 3, ly - 2, 4, '#ff8fc8'); }
+    grassStrokes(g, R, 5000, 80, 130, 22, 60);
+    const fc = ['#ff5f7e', '#ffd23f', '#ffffff', '#b583ff', '#ff9a3c', '#5ec8ff', '#ff8fc8'];
+    for (let k = 0; k < 70; k++) { const cx = R() * W, cy = R() * H, col = fc[(R() * fc.length) | 0]; for (let i = 0; i < 12; i++) smallFlower(g, cx + (R() - 0.5) * 90, cy + (R() - 0.5) * 70, 2 + R() * 2.5, col); }
+    for (let i = 0; i < 14; i++) { const x = R() * W, y = R() * H, r = 10 + R() * 16; g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(x + 4, y + 5, r, r * 0.7, 0, 0, TAU); g.fill(); g.fillStyle = '#9aa0a8'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0, 0, TAU); g.fill(); g.fillStyle = '#c2c8cf'; g.beginPath(); g.ellipse(x - r * 0.25, y - r * 0.2, r * 0.5, r * 0.3, 0, 0, TAU); g.fill(); }
+    for (let i = 0; i < 16; i++) { const edge = R() < 0.5; const x = edge ? (R() < 0.5 ? R() * 220 : W - R() * 220) : R() * W, y = edge ? R() * H : (R() < 0.5 ? R() * 140 : H - R() * 120); drawTreeTop(g, x, y, 40 + R() * 30, 95 + R() * 40, R); }
+  } else if (theme === 'forest') {
+    let gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#2f7a43'); gr.addColorStop(1, '#14402c'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 300; i++) { g.fillStyle = `hsla(${90 + R() * 70},${40 + R() * 30}%,${18 + R() * 25}%,0.3)`; g.beginPath(); g.ellipse(R() * W, R() * H, 30 + R() * 120, 20 + R() * 70, R() * TAU, 0, TAU); g.fill(); }
+    const pts = []; for (let i = 0; i <= 10; i++) pts.push([W * 0.55 + Math.sin(i * 0.9) * 180 + (R() - 0.5) * 60, -40 + i * (H + 80) / 10]);
+    const stream = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my); } g.lineTo(pts[10][0], pts[10][1]); };
+    g.strokeStyle = '#6b5a3a'; g.lineWidth = 74; stream(); g.stroke(); g.strokeStyle = '#2b8fb5'; g.lineWidth = 56; stream(); g.stroke(); g.strokeStyle = '#6fd8ee'; g.lineWidth = 20; stream(); g.stroke();
+    grassStrokes(g, R, 3500, 90, 150, 18, 45);
+    for (let i = 0; i < 1600; i++) { g.fillStyle = `hsla(${10 + R() * 40},${70 + R() * 20}%,${40 + R() * 20}%,0.6)`; g.beginPath(); g.ellipse(R() * W, R() * H, 3 + R() * 3, 1.5 + R() * 1.5, R() * TAU, 0, TAU); g.fill(); }
+    for (let i = 0; i < 40; i++) { const x = R() * W, y = R() * H; for (let j = 0; j < 7; j++) { const a = j / 7 * TAU; g.strokeStyle = `hsl(${110 + R() * 30},55%,${30 + R() * 15}%)`; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 24, y + Math.sin(a) * 24); g.stroke(); } }
+    for (let i = 0; i < 45; i++) { const x = R() * W, y = R() * H, r = 6 + R() * 6; g.fillStyle = '#f3e6cc'; g.fillRect(x - 2, y, 4, r); g.fillStyle = R() < 0.7 ? '#e23a3a' : '#e8a13a'; g.beginPath(); g.arc(x, y, r, Math.PI, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - r * 0.4, y - r * 0.4, 1.6, 0, TAU); g.arc(x + r * 0.3, y - r * 0.6, 1.4, 0, TAU); g.fill(); }
+    for (let i = 0; i < 52; i++) { let x = R() * W, y = R() * H; if (Math.abs(x - W * 0.55) < 160 && R() < 0.8) x = (x + W * 0.35) % W; const autumn = R() < 0.25; drawTreeTop(g, x, y, 42 + R() * 40, autumn ? 15 + R() * 30 : 100 + R() * 50, R, autumn ? 70 : 45); }
+  } else if (theme === 'lake') {
+    let gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#7ccf5a'); gr.addColorStop(1, '#4aa65a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 160; i++) { g.fillStyle = `hsla(${80 + R() * 50},${45 + R() * 30}%,${35 + R() * 25}%,0.25)`; g.beginPath(); g.ellipse(R() * W, R() * H, 30 + R() * 100, 20 + R() * 60, R() * TAU, 0, TAU); g.fill(); }
+    grassStrokes(g, R, 3000, 80, 130, 25, 55);
+    const lake = (rx, ry) => { g.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, w = 1 + 0.06 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 5); g.lineTo(800 + Math.cos(a) * rx * w, 450 + Math.sin(a) * ry * w); } g.closePath(); };
+    g.fillStyle = '#ecd8a0'; lake(640, 350); g.fill();
+    gr = g.createRadialGradient(800, 430, 30, 800, 450, 620); gr.addColorStop(0, '#173f8c'); gr.addColorStop(0.55, '#2a74c4'); gr.addColorStop(1, '#58d4e0');
+    g.fillStyle = gr; lake(600, 318); g.fill();
+    for (let i = 0; i < 260; i++) { const a = R() * TAU, rr2 = Math.sqrt(R()) * 0.9; g.fillStyle = `rgba(255,255,255,${0.3 + R() * 0.6})`; g.beginPath(); g.arc(800 + Math.cos(a) * 560 * rr2, 450 + Math.sin(a) * 290 * rr2, 0.8 + R() * 1.8, 0, TAU); g.fill(); }
+    g.strokeStyle = 'rgba(200,240,255,0.35)'; g.lineWidth = 2.5; for (let i = 0; i < 30; i++) { const a = R() * TAU, r2 = Math.sqrt(R()) * 0.85; g.beginPath(); g.ellipse(800 + Math.cos(a) * 560 * r2, 450 + Math.sin(a) * 290 * r2, 16 + R() * 26, 5, 0, 0.2, 2.9); g.stroke(); }
+    for (let i = 0; i < 50; i++) { const a = R() * TAU, r2 = 0.55 + R() * 0.38, lx = 800 + Math.cos(a) * 580 * r2, ly = 450 + Math.sin(a) * 300 * r2, s = 9 + R() * 8; g.fillStyle = '#2f9a52'; g.beginPath(); g.arc(lx, ly, s, 0.5, TAU); g.lineTo(lx, ly); g.fill(); g.fillStyle = '#56c46a'; g.beginPath(); g.arc(lx - 2, ly - 2, s * 0.5, 0.5, TAU); g.lineTo(lx - 2, ly - 2); g.fill(); if (R() < 0.45) smallFlower(g, lx + 2, ly - 3, 4, R() < 0.5 ? '#ff8fc8' : '#ffffff'); }
+    LAKE_ISLANDS.forEach(([x, y]) => { g.fillStyle = '#e8d49a'; g.beginPath(); g.ellipse(x, y + 6, 66, 44, 0, 0, TAU); g.fill(); g.fillStyle = '#5cb85c'; g.beginPath(); g.ellipse(x, y, 52, 34, 0, 0, TAU); g.fill(); for (let k = 0; k < 6; k++) smallFlower(g, x + (R() - 0.5) * 70, y + (R() - 0.5) * 40, 3, pick(['#ffd23f', '#ff8fc8', '#fff'])); });
+    for (let i = 0; i < 160; i++) { const a = R() * TAU, lx = 800 + Math.cos(a) * 618, ly = 450 + Math.sin(a) * 336; g.strokeStyle = `hsl(${70 + R() * 40},45%,${30 + R() * 20}%)`; g.lineWidth = 3; g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + (R() - 0.5) * 10, ly - 18 - R() * 18); g.stroke(); if (R() < 0.3) { g.fillStyle = '#7a4a2a'; g.beginPath(); g.ellipse(lx, ly - 26, 3, 7, 0, 0, TAU); g.fill(); } }
+    for (let i = 0; i < 10; i++) { const corner = i % 4; const x = corner % 2 ? W - R() * 150 : R() * 150, y = corner < 2 ? R() * 140 : H - R() * 140; drawTreeTop(g, x, y, 40 + R() * 26, 100 + R() * 40, R); }
+  } else if (theme === 'void') {
+    let gr = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.7); gr.addColorStop(0, '#3a2470'); gr.addColorStop(0.5, '#1d1145'); gr.addColorStop(1, '#07051a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 70; i++) { const h = R() < 0.5 ? 280 + R() * 60 : 170 + R() * 40; g.fillStyle = `hsla(${h},80%,${40 + R() * 25}%,0.09)`; g.beginPath(); g.ellipse(R() * W, R() * H, 80 + R() * 260, 40 + R() * 140, R() * TAU, 0, TAU); g.fill(); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = `hsla(${R() * 360},70%,${75 + R() * 25}%,${0.3 + R() * 0.7})`; g.beginPath(); g.arc(R() * W, R() * H, R() < 0.95 ? 0.6 + R() * 1.4 : 2.5, 0, TAU); g.fill(); }
+    for (let k = 0; k < 9; k++) { g.strokeStyle = `hsla(${40 + k * 35},80%,65%,0.25)`; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, H / 2, 80 + k * 45, 0, TAU); g.stroke(); }
+    for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; g.strokeStyle = `hsla(${k * 15},80%,65%,0.18)`; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * 90, H / 2 + Math.sin(a) * 90); g.lineTo(W / 2 + Math.cos(a) * 470, H / 2 + Math.sin(a) * 470); g.stroke(); }
+    for (let i = 0; i < 46; i++) { const x = R() * W, y = R() * H, h = R() * 360, s = 8 + R() * 16; g.fillStyle = `hsl(${h},80%,60%)`; g.beginPath(); g.moveTo(x, y - s * 1.6); g.lineTo(x + s * 0.6, y); g.lineTo(x, y + s * 0.5); g.lineTo(x - s * 0.6, y); g.closePath(); g.fill(); g.fillStyle = `hsla(${h},90%,85%,0.8)`; g.beginPath(); g.moveTo(x, y - s * 1.4); g.lineTo(x + s * 0.25, y - s * 0.2); g.lineTo(x - s * 0.2, y - s * 0.1); g.closePath(); g.fill(); }
+  } else if (theme === 'ebru') {
+    g.fillStyle = '#f3ead7'; g.fillRect(0, 0, W, H);
+    const pal = ['#1d3d8f', '#c8283c', '#e0a526', '#1fa39a', '#6a2c8c', '#f07a2a', '#2c7a3c', '#f3ead7'];
+    for (let i = 0; i < 46; i++) { const x = R() * W, y = R() * H, r = 60 + R() * 160, n = 4 + ((R() * 4) | 0); for (let k = n; k >= 1; k--) { g.fillStyle = pal[(i + k) % pal.length]; g.beginPath(); g.arc(x, y, r * k / n, 0, TAU); g.fill(); } }
+    const id = g.getImageData(0, 0, W, H), src = new Uint32Array(id.data.buffer.slice(0)), dst = new Uint32Array(id.data.buffer);
+    const f1 = 0.012 + R() * 0.006, f2 = 0.009 + R() * 0.006, A = 70, B = 40, ph = R() * 10;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let sx = x + A * Math.sin(y * f1 + ph) + 18 * Math.sin(y * 0.05), sy = y + B * Math.sin(x * f2 + ph * 0.7) + 14 * Math.sin((x + y) * 0.03);
+      sx = ((sx % W) + W) % W | 0; sy = clamp(sy | 0, 0, H - 1); dst[y * W + x] = src[sy * W + sx];
+    }
+    g.putImageData(id, 0, 0);
+    for (let i = 0; i < 30; i++) { const x = R() * W, y = R() * H, col = pal[(R() * 7) | 0]; g.fillStyle = col; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; g.beginPath(); g.ellipse(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 10, 5, a, 0, TAU); g.fill(); } g.fillStyle = '#f3ead7'; g.beginPath(); g.arc(x, y, 4, 0, TAU); g.fill(); }
+  }
+  return c;
+}
+function toGrey(src, dark) {
+  const c = mk(W, H), g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  const id = g.getImageData(0, 0, W, H), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { let l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; l = dark ? l * 0.6 + 30 : l * 0.62 + 40; d[i] = l * 0.95; d[i + 1] = l * 0.97; d[i + 2] = l * 1.05; }
+  g.putImageData(id, 0, 0); return c;
+}
+const worldCache = {};
+function getWorld(theme, seed) { const k = theme + seed; if (!worldCache[k]) { const color = genWorld(theme, seed); worldCache[k] = { color, grey: toGrey(color, theme === 'void') }; } return worldCache[k]; }
+
+/* ============================ HİKÂYE ============================ */
+const SPK = {
+  anlatici: { name: '' }, ebru: { name: 'Ebrû', col: '#e9c46a' }, kivilcim: { name: 'Kıvılcım', col: '#ff8a4c' }, dalga: { name: 'Dalga', col: '#4cc3ff' },
+  sessizlik: { name: 'Gri Sessizlik', col: '#a6a6b4' }, kus: { name: 'Işık Kuşu', col: '#ffe066' }, safak: { name: 'Şafak', col: '#ff9ff3' }
+};
+const N = t => ({ w: 'anlatici', t }), E = t => ({ w: 'ebru', t }), K = t => ({ w: 'kivilcim', t }), D = t => ({ w: 'dalga', t }), S = t => ({ w: 'sessizlik', t }), B = t => ({ w: 'kus', t }), F = t => ({ w: 'safak', t });
+const PROLOGUE = [
+  N('Bir zamanlar Prizma adında bir dünya vardı.'),
+  N('Orada her renk bir şarkı söylerdi: kırmızı kahkahalarla gülerdi, mavi ninniler mırıldanırdı, yeşil rüzgârla dans ederdi.'),
+  N('Bu dünyayı, adı Ebrû olan yaşlı bir ressam, suyun üstüne damlattığı boyalarla yaratmıştı.'),
+  N('Ama bir gece, hiçbir rengin tanımadığı bir şey geldi: Gri Sessizlik.'),
+  N('Renkleri tek tek yuttu. Şarkılar sustu. Çiçekler kâğıt gibi soldu.'),
+  N('Geriye yalnızca Ebrû\'nun son fırçasından düşen iki küçük damla kaldı...'),
+  E('Uyanın, küçüklerim. Uyanın... Zaman daralıyor.'),
+  K('Ah! Neredeyiz? Burası neden bu kadar... soluk?'),
+  D('Sessiz. Hiçbir şey şarkı söylemiyor. Kıvılcım, biraz korkuyorum.'),
+  E('Ben Ebrû\'yum. Sizi ben yarattım. Kıvılcım, sende güneşin sıcak renkleri var. Dalga, sende denizin serin renkleri.'),
+  E('Gri Sessizlik dünyamın renklerini çaldı. Ama renkler yok olmadı; yalnızca uyuyorlar. Onları ancak siz uyandırabilirsiniz.'),
+  K('Nasıl yani? Biz sadece iki küçücük damlayız!'),
+  E('Bir damla, bir denizi başlatabilir. Boyayın, yaratın, hayal edin. Ve unutmayın: ikiniz aynı yeri boyadığınızda orada yeni bir şey filizlenir.'),
+  D('Birlikte... Tamam. Elini ver, Kıvılcım.')
+];
+const LEVELS = [
+  {
+    title: 'I. Bölüm — Uyanış Çayırı', theme: 'meadow', seed: 11, root: 130.81, restore: 0.5, stampsNeed: 3, blots: 0,
+    intro: [N('I. Bölüm — Uyanış Çayırı'),
+      E('Sol çubukla süzülün. ✕ ya da R2 tuşunu basılı tutarak boyayın; dokunduğunuz her yer rengini hatırlayacak.'),
+      E('Aynı yeri ikiniz birden boyarsanız orada çiçekler açar ve size İlham ✦ verir.'),
+      E('İlhamla dünyaya kendi hayallerinizi yerleştirebilirsiniz: □ ile hayalini seç, △ ile yerleştir. L1 / R1 rengini, ↑ / ↓ fırçanın boyunu değiştirir.'),
+      K('Kendi hayalimizi mi? Kırmızı bir ağaç olabilir mi?'),
+      E('Bu dünyada ağaçlar istediğin renkte olabilir, Kıvılcım. Hadi, çayırı uyandırın!')],
+    outro: [E('Duyuyor musunuz? Çayır yeniden şarkı söylüyor!'),
+      K('Bunu biz mi yaptık? Şuradaki ağacı ben hayal ettim!'),
+      D('Yanındaki küçük ev de benim. Gerçi içinde kim yaşayacak, bilmiyorum...'),
+      E('Belki bir gün biri gelir. Yaratılan her şey, birini bekler.'),
+      E('Ama dikkatli olun. Ormanda Sessizlik\'in lekeleri dolaşıyor. Ve oradaki ışık kuşları kafeslerde ağlıyor.')]
+  },
+  {
+    title: 'II. Bölüm — Fısıldayan Orman', theme: 'forest', seed: 23, root: 110, restore: 0.45, blots: 3, blotRespawn: 9,
+    cages: [[300, 230], [1300, 210], [380, 700], [1230, 690]],
+    intro: [N('II. Bölüm — Fısıldayan Orman'),
+      D('Ağaçlar fısıldıyor... ama ne dediklerini anlayamıyorum.'),
+      E('Gri lekeler renkleri yeniden siliyor. ○ tuşuyla bir Renk Patlaması yaratıp onları dağıtabilirsiniz. İçlerinde hapsolmuş renkler serbest kalır.'),
+      E('Kafesleri ise tek başınıza açamazsınız. Bir kafesin yanında ikiniz birlikte boyamalısınız.'),
+      K('Dayanın kuşlar, geliyoruz!')],
+    outro: [K('Bak! Kuşlar şarkı söylüyor!'),
+      B('Cik cik! Teşekkürler küçük ruhlar! Size bir sır vereyim mi?'),
+      B('Gri Sessizlik her zaman böyle değildi. Bir zamanlar o bir çizimdi... Ebrû\'nun ilk çizimi.'),
+      D('Ebrû? Bu doğru mu?'),
+      E('...Sonra konuşalım. Yıldız Gölü\'nün kristalleri sönmek üzere. Acele edin.')]
+  },
+  {
+    title: 'III. Bölüm — Yıldız Gölü', theme: 'lake', seed: 37, root: 146.83, restore: 0.4, blots: 4, blotRespawn: 8,
+    crystals: LAKE_ISLANDS,
+    intro: [N('III. Bölüm — Yıldız Gölü'),
+      E('Göldeki kristaller Prizma\'nın kalbidir. Onlar uyanmazsa gökyüzü sonsuza dek gri kalır.'),
+      E('Bir kristali uyandırmak için tek bir patlama yetmez. Birbirinize yakınken ikiniz ○ tuşuna aynı anda basın: Uyum Dalgası!'),
+      K('Aynı anda mı? Dalga, üçe kadar sayalım.'),
+      D('Bir... iki... Sen hep ikide basıyorsun ama!')],
+    outro: [E('Kristaller uyandı... Ve artık size gerçeği borçluyum.'),
+      E('Çok uzun zaman önce, Prizma\'dan bile önce, bir çizim yapmıştım. Kurşunkalemle. Ona renk vermeyi düşünüyordum...'),
+      E('Ama yeni fikirler buldum, daha parlak renkler... Ve onu bir çekmecede unuttum. Yalnız, renksiz, yarım.'),
+      D('Gri Sessizlik... o çizim mi?'),
+      E('Evet. Belki renkleri kıskandığı için değil... hiç renk verilmediği için çalıyor onları.'),
+      K('O zaman onu yok etmek zorunda değiliz. Belki... onu boyayabiliriz!'),
+      E('Belki de. Gidin, küçüklerim. Sessizliğin kalbine.')]
+  },
+  {
+    title: 'Son Bölüm — Sessizliğin Kalbi', theme: 'void', seed: 41, root: 98, boss: true, blots: 2, blotRespawn: 7,
+    intro: [N('Son Bölüm — Sessizliğin Kalbi'),
+      S('...NEDEN... GELDİNİZ...'),
+      S('HER ŞEY GRİ OLSUN. HİÇBİR ŞEY UNUTULMASIN... ÇÜNKÜ HİÇBİR ŞEYİN RENGİ OLMASIN.'),
+      D('Kalbi çok kırık, Kıvılcım. Hissediyorum.'),
+      K('Önce bu fırtınayı dindirmeliyiz. Yanına gidip Uyum Dalgası, birlikte!')],
+    mid: [S('...yoruldum... bu kadar uzun zaman... gri kalmaktan...'),
+      D('Seni unutmadık. Artık değil.'),
+      K('Dalga, birlikte! Ona hiç sahip olmadığı renkleri verelim!'),
+      E('Yanına gidin ve ikiniz birlikte boyayın. Onu tamamlayın.')],
+    outro: [N('Ve iki küçük damla, unutulmuş çizimi boyadı.'),
+      N('Gri Sessizlik, Prizma\'nın ilk şafağına dönüştü — bütün renkleri bir arada taşıyan bir gökyüzüne.'),
+      F('Renklerim... Şarkı söylüyorum. Ben... tamamlandım. Teşekkür ederim.'),
+      E('Sana renk vermeyi unutmuştum. Ama onlar hatırladı. Özür dilerim, ilk çizimim.'),
+      K('Peki şimdi ne olacak?'),
+      E('Şimdi mi? Şimdi dünya, boş bir tuval kadar özgür. Ne isterseniz onu yaratın.'),
+      D('Birlikte.'),
+      N('Hiçbir hayal yarım kalmasın.')]
+  }
+];
+const THEMES = [{ id: 'meadow', name: 'Çayır', seed: 5 }, { id: 'forest', name: 'Orman', seed: 6 }, { id: 'lake', name: 'Göl', seed: 7 }, { id: 'void', name: 'Kozmos', seed: 8 }, { id: 'ebru', name: 'Ebru', seed: 9 }];
+
+/* ============================ OYUN DURUMU ============================ */
+const CELL = 50, COLS = W / CELL, ROWS = H / CELL, NC = COLS * ROWS;
+const cellA = new Uint8Array(NC), cellB = new Uint8Array(NC), cellN = new Uint8Array(NC), cellH = new Uint8Array(NC);
+const maskC = mk(W, H), mctx = maskC.getContext('2d'), compC = mk(W, H), cctx = compC.getContext('2d'), inkC = mk(W, H), ictx = inkC.getContext('2d');
+let maskDirty = true, scene = null;
+let state = 'title', mode = 'story', solo = false, LVi = 0, LV = null;
+let time = 0, levelTime = 0, shakeT = 0, shakeA = 0, restore = 0;
+let players = [], blots = [], waves = [], orbs = [], stamps = [], blooms = [], parts = [], birds = [], floats = [], toasts = [], cages = [], crystals = [], boss = null;
+let ilham = 4, stampCount = 0, harmonyCount = 0, blotTimer = 0, completing = 0, card = null, dlg = null, paused = false, pauseSel = 0, fade = 1, fadeTarget = 0, fadeCb = null;
+let gallery = [], menuSel = 0, chapSel = 0, themeSel = 0, hintT = 0, lastChime = 0, musicT = 0, unlocked = 1, endT = 0;
+try { unlocked = Math.max(1, parseInt(localStorage.getItem('renkRuhlariBolum') || '1', 10) || 1); } catch (e) { }
+function saveUnlock(n) { unlocked = Math.max(unlocked, n); try { localStorage.setItem('renkRuhlariBolum', String(unlocked)); } catch (e) { } }
+
+function toast(t, col = '#fff') { toasts.push({ t, col, life: 2.6 }); if (toasts.length > 4) toasts.shift(); }
+function floatText(x, y, t, col = '#fff', size = 26) { floats.push({ x, y, t, col, size, life: 1.4 }); }
+function emit(x, y, n, col, spd = 120, life = 0.8, size = 6) {
+  for (let i = 0; i < n && parts.length < 1600; i++) { const a = Math.random() * TAU, s = spd * (0.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: life * (0.6 + Math.random() * 0.6), max: life, size: size * (0.5 + Math.random()), col: Array.isArray(col) ? pick(col) : col }); }
+}
+function shake(a, t = 0.3) { shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, t); }
+function fadeTo(cb) { fadeTarget = 1; fadeCb = cb; }
+
+function newPlayer(i) { return { i, x: W * (i ? 0.58 : 0.42), y: H * 0.55, vx: 0, vy: 0, shade: 0, size: 1, stamp: i ? 2 : 0, cd: 0, lastBurst: -9, stun: 0, inv: 0, trail: [], lx: -1, ly: -1, dabT: 0, noteT: 0, blink: 0, ai: false, aiT: 0, aiBurstAt: 0, painting: false, face: 0 }; }
+
+function loadScene(theme, seed) {
+  const w = getWorld(theme, seed); scene = { color: w.color, grey: w.grey, theme };
+  mctx.clearRect(0, 0, W, H); ictx.clearRect(0, 0, W, H); maskDirty = true;
+  cellA.fill(0); cellB.fill(0); cellN.fill(0); cellH.fill(0);
+}
+function resetPlay() {
+  players = [newPlayer(0), newPlayer(1)]; players[1].ai = solo && mode === 'story';
+  blots = []; waves = []; orbs = []; stamps = []; blooms = []; parts = []; birds = []; floats = []; cages = []; crystals = []; boss = null;
+  ilham = 4; stampCount = 0; harmonyCount = 0; blotTimer = 0; completing = 0; card = null; dlg = null; paused = false; levelTime = 0; restore = 0; hintT = 0;
+}
+function loadLevel(i, withPrologue) {
+  mode = 'story'; LVi = i; LV = LEVELS[i]; state = 'play';
+  loadScene(LV.theme, LV.seed); resetPlay();
+  for (let k = 0; k < (LV.blots || 0); k++) spawnBlot();
+  if (LV.cages) cages = LV.cages.map(([x, y]) => ({ x, y, prog: 0, open: false, fade: 1 }));
+  if (LV.crystals) crystals = LV.crystals.map(([x, y], j) => ({ x, y, awake: false, t: 0, col: RAINBOW[(j * 2) % 7], hintT: 0 }));
+  if (LV.boss) boss = { x: W / 2, y: H / 2, r: 120, hp: 6, max: 6, t: 0, state: 'fight', heal: 0, flash: 0, orbT: 3, spawnT: 5, auraT: 0, ex: 0, ey: 0, bx: W / 2, by: H / 2 };
+  startAmbient(LV.root);
+  startDialog(withPrologue ? [...PROLOGUE, ...LV.intro] : LV.intro, () => { hintT = LVi === 0 ? 30 : 8; });
+}
+function startSandbox(ti) {
+  mode = 'sandbox'; solo = false; state = 'play'; LV = { title: 'Serbest Tuval — ' + THEMES[ti].name, theme: THEMES[ti].id, root: [130.81, 110, 146.83, 98, 123.47][ti] };
+  loadScene(THEMES[ti].id, THEMES[ti].seed); resetPlay(); ilham = Infinity; hintT = 12;
+  startAmbient(LV.root);
+}
+function goTitle() {
+  state = 'title'; mode = 'title'; dlg = null; paused = false; card = null; menuSel = 0;
+  loadScene('meadow', 3); resetPlay(); players.forEach(p => p.ai = true);
+  startAmbient(130.81);
+}
+
+/* ---------- Boyama / silme ---------- */
+function revealAt(x, y, r) { mctx.drawImage(maskBrush, x - r, y - r, r * 2, r * 2); maskDirty = true; }
+function markCells(x, y, r, who) {
+  const c0 = Math.max(0, ((x - r) / CELL) | 0), c1 = Math.min(COLS - 1, ((x + r) / CELL) | 0), r0 = Math.max(0, ((y - r) / CELL) | 0), r1 = Math.min(ROWS - 1, ((y + r) / CELL) | 0), rr2 = (r + 12) * (r + 12);
+  for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+    const ccx = cx * CELL + CELL / 2, ccy = cy * CELL + CELL / 2; if ((ccx - x) ** 2 + (ccy - y) ** 2 > rr2) continue;
+    const k = cy * COLS + cx; if (who === 0) cellA[k] = 1; else if (who === 1) cellB[k] = 1; else cellN[k] = 1;
+    if (cellA[k] && cellB[k] && !cellH[k]) { cellH[k] = 1; onHarmonyCell(ccx, ccy); }
+  }
+}
+function paintDab(p, x, y, r) {
+  revealAt(x, y, r * 1.2);
+  if (Math.random() < 0.5) revealAt(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.6, r * 0.6);
+  const col = PAL[p.i].shades[p.shade];
+  ictx.globalAlpha = 0.05; ictx.drawImage(softSprite(col), x - r, y - r, r * 2, r * 2); ictx.globalAlpha = 1;
+  if (mode !== 'title') markCells(x, y, r, p.i);
+}
+function colorBurst(x, y, r) { revealAt(x, y, r); for (let i = 0; i < 6; i++) { const a = Math.random() * TAU, d = Math.random() * r * 0.6; ictx.globalAlpha = 0.18; const s = r * 0.5; ictx.drawImage(softSprite(pick(RAINBOW)), x + Math.cos(a) * d - s, y + Math.sin(a) * d - s, s * 2, s * 2); } ictx.globalAlpha = 1; markCells(x, y, r * 0.8, 2); }
+function eraseAt(x, y, r) {
+  mctx.globalCompositeOperation = 'destination-out'; mctx.drawImage(maskBrush, x - r, y - r, r * 2, r * 2); mctx.globalCompositeOperation = 'source-over';
+  ictx.globalCompositeOperation = 'destination-out'; ictx.globalAlpha = 0.5; ictx.drawImage(maskBrush, x - r, y - r, r * 2, r * 2); ictx.globalAlpha = 1; ictx.globalCompositeOperation = 'source-over';
+  maskDirty = true;
+  const c0 = Math.max(0, ((x - r) / CELL) | 0), c1 = Math.min(COLS - 1, ((x + r) / CELL) | 0), r0 = Math.max(0, ((y - r) / CELL) | 0), r1 = Math.min(ROWS - 1, ((y + r) / CELL) | 0);
+  for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) { const ccx = cx * CELL + 25, ccy = cy * CELL + 25; if ((ccx - x) ** 2 + (ccy - y) ** 2 < r * r * 0.7) { const k = cy * COLS + cx; cellA[k] = cellB[k] = cellN[k] = 0; } }
+}
+function compose() { if (!maskDirty) return; cctx.globalCompositeOperation = 'copy'; cctx.drawImage(scene.color, 0, 0); cctx.globalCompositeOperation = 'destination-in'; cctx.drawImage(maskC, 0, 0); cctx.globalCompositeOperation = 'source-over'; maskDirty = false; }
+function onHarmonyCell(x, y) {
+  const cols = [PAL[0].shades[players[0].shade], PAL[1].shades[players[1].shade], pick(RAINBOW)];
+  const n = 2 + (Math.random() * 2 | 0);
+  for (let i = 0; i < n && blooms.length < 900; i++) blooms.push({ x: x + rand(-20, 20), y: y + rand(-20, 20), s: 0, sz: rand(0.45, 0.85), spr: flowerSprite(pick(cols)), ph: Math.random() * TAU, d: i * 0.12 });
+  harmonyCount++;
+  if (mode === 'story' && harmonyCount % 3 === 0) { ilham++; floatText(x, y - 20, '+1 ✦', '#ffe066', 24); }
+  emit(x, y, 6, cols, 60, 0.9, 5);
+  if (time - lastChime > 0.09) { lastChime = time; tone(pent((LV ? LV.root : 130.81) * 4, (Math.random() * 6) | 0), 0.9, 'sine', 0.035, 0, 0.9); }
+}
+
+/* ---------- Hayaller ---------- */
+function placeStamp(p) {
+  const st = STAMPS[p.stamp];
+  if (mode === 'story' && ilham <= 0) { floatText(p.x, p.y - 50, 'İlham yok! Birlikte boyayın ✦', '#ffd6a0', 22); tone(180, 0.2, 'triangle', 0.05); return; }
+  if (stamps.length > 220) stamps.shift();
+  const col = PAL[p.i].shades[p.shade];
+  stamps.push({ type: st.id, x: p.x, y: p.y + 26, ox: p.x, oy: p.y + 26, col, t: 0, ph: Math.random() * TAU, by: p.i });
+  if (mode === 'story') ilham--; stampCount++;
+  colorBurst(p.x, p.y + 20, 80); emit(p.x, p.y, 26, [col, '#ffffff', pick(RAINBOW)], 200, 0.9, 7);
+  [0, 2, 4].forEach((k, j) => tone(pent((LV ? LV.root : 130.81) * 2, k + p.stamp % 3), 0.8, 'triangle', 0.06, j * 0.07, 0.6));
+  rumble(p.i, 120, 0.2, 0.5);
+}
+
+/* ---------- Patlama & Uyum ---------- */
+function doBurst(p) {
+  p.cd = 1.0; const col = PAL[p.i].shades[p.shade];
+  waves.push({ x: p.x, y: p.y, r: 10, max: 160, spd: 650, col, harm: false, hits: new Set(), life: 1, by: p.i });
+  colorBurst(p.x, p.y, 70); emit(p.x, p.y, 30, [col, '#fff'], 320, 0.6, 6);
+  whoosh(0.35, 0.12, 500, 2600); rumble(p.i, 150, 0.5, 0.3);
+  const o = players[1 - p.i];
+  if (time - o.lastBurst < 0.6 && dist(p, o) < 380) { harmonyWave((p.x + o.x) / 2, (p.y + o.y) / 2); o.lastBurst = -9; p.lastBurst = -9; }
+  else p.lastBurst = time;
+  if (solo && !p.ai && players[1].ai) players[1].aiBurstAt = time + 0.18;
+}
+function harmonyWave(x, y) {
+  waves.push({ x, y, r: 20, max: 480, spd: 820, col: '#ffffff', harm: true, hits: new Set(), life: 1 });
+  colorBurst(x, y, 230); emit(x, y, 90, RAINBOW, 520, 1.3, 9);
+  floatText(x, y - 70, 'UYUM!', '#fff', 64); shake(14, 0.45); chord(LV ? LV.root : 130.81, 0.08); whoosh(0.8, 0.18, 200, 4000);
+  rumble(0, 400, 1, 0.8); rumble(1, 400, 1, 0.8);
+}
+
+/* ---------- Lekeler ---------- */
+function spawnBlot(x, y) {
+  if (x === undefined) { const s = (Math.random() * 4) | 0; x = s === 0 ? -40 : s === 1 ? W + 40 : rand(0, W); y = s === 2 ? -40 : s === 3 ? H + 40 : rand(0, H); if (s < 2) y = rand(80, H - 80); }
+  blots.push({ x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: 2, r: 34, t: Math.random() * 10, tx: W / 2, ty: H / 2, rt: 0, lx: x, ly: y, hit: 0, sp: 0 });
+}
+function killBlot(b) {
+  colorBurst(b.x, b.y, 95); emit(b.x, b.y, 40, RAINBOW, 300, 1.0, 8);
+  tone(pent(LV.root * 4, 3), 0.5, 'triangle', 0.08); tone(pent(LV.root * 4, 5), 0.6, 'sine', 0.06, 0.08);
+  if (mode === 'story') { ilham += 1; floatText(b.x, b.y - 30, '+1 ✦', '#ffe066', 24); }
+  b.dead = true;
+}
+function updateBlots(dt) {
+  for (const b of blots) {
+    b.t += dt; b.sp = Math.min(1, b.sp + dt * 1.5); b.hit = Math.max(0, b.hit - dt); b.rt -= dt;
+    if (b.rt <= 0) {
+      b.rt = 2.5 + Math.random() * 3;
+      const rest = []; for (let k = 0; k < NC; k += 1) if (cellA[k] | cellB[k] | cellN[k]) rest.push(k);
+      if (rest.length && Math.random() < 0.75) { const k = pick(rest); b.tx = (k % COLS) * CELL + 25; b.ty = ((k / COLS) | 0) * CELL + 25; } else { b.tx = rand(100, W - 100); b.ty = rand(100, H - 100); }
+    }
+    const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy) || 1, sp = (LV.boss ? 90 : 72) * (b.hit > 0 ? 0.3 : 1);
+    b.vx = lerp(b.vx, dx / d * sp, dt * 2); b.vy = lerp(b.vy, dy / d * sp, dt * 2);
+    b.x += (b.vx + b.kx) * dt; b.y += (b.vy + b.ky) * dt; b.kx *= Math.exp(-dt * 4); b.ky *= Math.exp(-dt * 4);
+    if (Math.hypot(b.x - b.lx, b.y - b.ly) > 12 && b.x > -20 && b.x < W + 20 && b.y > -20 && b.y < H + 20) { eraseAt(b.x, b.y, b.r * 1.15); b.lx = b.x; b.ly = b.y; }
+    for (const p of players) {
+      if (p.inv > 0) continue; const dd = dist(p, b);
+      if (dd < b.r + 18) { p.stun = 1.0; p.inv = 2.2; const nx = (p.x - b.x) / (dd || 1), ny = (p.y - b.y) / (dd || 1); p.vx = nx * 500; p.vy = ny * 500; b.kx = -nx * 200; b.ky = -ny * 200; tone(90, 0.4, 'sawtooth', 0.06, 0, 0.3); rumble(p.i, 300, 0.8, 0.2); emit(p.x, p.y, 12, '#8a8a96', 120, 0.6, 6); }
+    }
+  }
+  blots = blots.filter(b => !b.dead);
+  if (LV.blotRespawn && !completing && !(boss && boss.state !== 'fight')) { blotTimer += dt; if (blotTimer > LV.blotRespawn && blots.length < LV.blots + Math.floor(levelTime / 45)) { blotTimer = 0; if (boss) spawnBlot(boss.x + rand(-40, 40), boss.y + rand(-40, 40)); else spawnBlot(); } }
+}
+
+/* ---------- Oyuncu ---------- */
+function aiControl(p) {
+  const L = players[0]; let tx, ty; const a = p.aiT;
+  let target = null;
+  if (mode === 'title') { tx = W / 2 + Math.cos(a * 0.37 + p.i * 2) * 620 * Math.sin(a * 0.11 + p.i); ty = H / 2 + Math.sin(a * 0.53 + p.i * 3) * 330; }
+  else {
+    for (const c of cages) if (!c.open && dist(L, c) < 170) target = c;
+    if (boss && boss.state === 'heal' && dist(L, boss) < 300) target = boss;
+    if (target) { tx = target.x + Math.cos(a * 1.6) * 75; ty = target.y + Math.sin(a * 1.6) * 75; }
+    else { tx = L.x + Math.cos(a * 0.7) * 140; ty = L.y + Math.sin(a * 0.7) * 100; }
+  }
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), m = d > 15 ? Math.min(1, d / 110) : 0;
+  return { mx: d ? dx / d * m : 0, my: d ? dy / d * m : 0, paint: true };
+}
+function updatePlayer(p, dt) {
+  const I = inputs[p.i]; let mx, my, paint;
+  p.aiT += dt;
+  if (p.ai) { const c = aiControl(p); mx = c.mx; my = c.my; paint = c.paint; if (mode !== 'title' && Math.random() < dt / 9) p.shade = (p.shade + 1) % 4; }
+  else { mx = I.mx; my = I.my; paint = I.r.paint; }
+  p.cd = Math.max(0, p.cd - dt); p.stun = Math.max(0, p.stun - dt); p.inv = Math.max(0, p.inv - dt);
+  const sp = 360 * (p.stun > 0 ? 0.35 : 1);
+  const k = 1 - Math.exp(-dt * 9); p.vx = lerp(p.vx, mx * sp, k); p.vy = lerp(p.vy, my * sp, k);
+  p.x = clamp(p.x + p.vx * dt, 24, W - 24); p.y = clamp(p.y + p.vy * dt, 40, H - 24);
+  if (Math.abs(p.vx) > 20) p.face = lerp(p.face, Math.sign(p.vx), dt * 8);
+  p.trail.unshift({ x: p.x, y: p.y }); if (p.trail.length > 16) p.trail.pop();
+  p.blink -= dt; if (p.blink < -3.2) p.blink = 0.15;
+  p.painting = !!paint && p.stun <= 0;
+  if (p.painting) {
+    const r = BRUSH[p.size], moved = Math.hypot(p.x - p.lx, p.y - p.ly);
+    p.dabT -= dt;
+    if (moved > r * 0.3 || p.dabT <= 0) {
+      if (p.lx >= 0 && moved < 200) { const steps = Math.ceil(moved / (r * 0.3)); for (let s = 1; s <= steps; s++) { const t = s / steps; paintDab(p, lerp(p.lx, p.x, t), lerp(p.ly, p.y, t), r); } }
+      else paintDab(p, p.x, p.y, r);
+      p.lx = p.x; p.ly = p.y; p.dabT = 0.12;
+    }
+    if (Math.random() < 0.5) parts.push({ x: p.x + rand(-r, r) * 0.6, y: p.y + rand(-r, r) * 0.6, vx: rand(-20, 20), vy: rand(-50, -10), life: 0.7, max: 0.7, size: rand(3, 6), col: PAL[p.i].shades[p.shade] });
+    p.noteT -= dt;
+    if (p.noteT <= 0 && mode !== 'title' && moved > 2) { p.noteT = 0.17; const idx = Math.floor((1 - p.y / H) * 9) + (p.i ? 2 : 0); tone(pent((LV ? LV.root : 130.81) * (p.i ? 2 : 2), idx), 0.5, p.i ? 'sine' : 'triangle', 0.035, 0, 0.6); }
+  } else { p.lx = -1; }
+  if (p.ai) {
+    if (p.aiBurstAt && time >= p.aiBurstAt) { p.aiBurstAt = 0; p.cd = 0; doBurst(p); }
+    return;
+  }
+  if (I.e.sl) { p.shade = (p.shade + 3) % 4; tone(pent(LV.root * 4, p.shade + p.i * 2), 0.15, 'sine', 0.05); }
+  if (I.e.sr) { p.shade = (p.shade + 1) % 4; tone(pent(LV.root * 4, p.shade + p.i * 2), 0.15, 'sine', 0.05); }
+  if (I.e.su) { p.size = Math.min(2, p.size + 1); tone(500 + p.size * 120, 0.08, 'sine', 0.04); }
+  if (I.e.sd) { p.size = Math.max(0, p.size - 1); tone(500 + p.size * 120, 0.08, 'sine', 0.04); }
+  if (I.e.next) { p.stamp = (p.stamp + 1) % STAMPS.length; tone(700, 0.06, 'triangle', 0.04); floatText(p.x, p.y - 56, STAMPS[p.stamp].name, PAL[p.i].main, 20); }
+  if (I.e.place) placeStamp(p);
+  if (I.e.burst && p.cd <= 0) doBurst(p);
+}
+
+/* ---------- Dalgalar, küreler, kafes, kristal, boss ---------- */
+function updateWaves(dt) {
+  for (const w of waves) {
+    w.r += w.spd * dt; if (w.r >= w.max) w.life -= dt * 4;
+    for (const b of blots) if (!w.hits.has(b) && Math.hypot(b.x - w.x, b.y - w.y) < w.r + b.r) { w.hits.add(b); b.hp -= w.harm ? 99 : 1; b.hit = 0.6; const d = Math.hypot(b.x - w.x, b.y - w.y) || 1; b.kx = (b.x - w.x) / d * 420; b.ky = (b.y - w.y) / d * 420; if (b.hp <= 0) killBlot(b); else { emit(b.x, b.y, 10, '#c0c0cc', 160, 0.5, 6); tone(220, 0.15, 'square', 0.03); } }
+    for (const o of orbs) if (Math.hypot(o.x - w.x, o.y - w.y) < w.r + o.r) { o.dead = true; emit(o.x, o.y, 10, RAINBOW, 150, 0.5, 5); }
+    for (const c of crystals) if (!c.awake && !w.hits.has(c) && Math.hypot(c.x - w.x, c.y - w.y) < (w.harm ? Math.min(w.r, 270) : w.r) + 30) {
+      w.hits.add(c);
+      if (w.harm) { c.awake = true; floats = floats.filter(f => !(f.t.startsWith('Uyum gerekli') && Math.abs(f.x - c.x) < 10)); colorBurst(c.x, c.y, 180); emit(c.x, c.y, 60, [c.col, '#fff'], 380, 1.3, 9); chord(LV.root * 1.5, 0.08); floatText(c.x, c.y - 90, 'Kristal uyandı!', c.col, 30); rumble(0, 300, 0.6, 0.6); rumble(1, 300, 0.6, 0.6); }
+      else if (c.hintT <= 0 && time - players[1 - (w.by || 0)].lastBurst > 0.6) { c.hintT = 2.5; floatText(c.x, c.y - 80, 'Uyum gerekli! İkiniz birden ○', '#ffd6a0', 22); tone(330, 0.3, 'triangle', 0.04); }
+    }
+    if (boss && boss.state === 'fight' && w.harm && !w.hits.has(boss) && Math.hypot(boss.x - w.x, boss.y - w.y) < w.r + boss.r * 0.6) {
+      w.hits.add(boss); boss.hp--; boss.flash = 1; shake(20, 0.6); emit(boss.x, boss.y, 80, RAINBOW, 450, 1.4, 10); colorBurst(boss.x, boss.y, 200);
+      tone(70, 0.8, 'sawtooth', 0.08, 0, 0.4); floatText(boss.x, boss.y - boss.r - 40, boss.hp > 0 ? 'Sessizlik sarsılıyor!' : 'Fırtına dindi...', '#fff', 34);
+      if (boss.hp <= 0) bossCalm();
+    }
+  }
+  waves = waves.filter(w => w.life > 0);
+  for (const c of crystals) c.hintT -= dt;
+  for (const c of crystals) if (c.awake) { c.t += dt; if (Math.random() < dt * 4) revealAt(c.x + rand(-150, 150), c.y + rand(-100, 100), 40); }
+}
+function updateOrbs(dt) {
+  for (const o of orbs) {
+    o.x += o.vx * dt; o.y += o.vy * dt; o.life -= dt;
+    if (Math.random() < 0.5) parts.push({ x: o.x, y: o.y, vx: rand(-20, 20), vy: rand(-20, 20), life: 0.5, max: 0.5, size: rand(4, 8), col: '#777788' });
+    for (const p of players) if (p.inv <= 0 && Math.hypot(p.x - o.x, p.y - o.y) < o.r + 16) { p.stun = 1.1; p.inv = 2; o.dead = true; tone(80, 0.4, 'sawtooth', 0.06); rumble(p.i, 300, 0.9, 0.2); emit(p.x, p.y, 16, '#888', 140, 0.6, 7); }
+    if (o.life <= 0) { o.dead = true; eraseAt(o.x, o.y, 70); emit(o.x, o.y, 14, '#666677', 100, 0.6, 8); }
+  }
+  orbs = orbs.filter(o => !o.dead && o.x > -60 && o.x < W + 60 && o.y > -60 && o.y < H + 60);
+}
+function updateCages(dt) {
+  for (const c of cages) {
+    if (c.open) { c.fade = Math.max(0, c.fade - dt); continue; }
+    const near = players.filter(p => dist(p, c) < 120 && p.painting);
+    if (near.length === 2) { c.prog += dt / 2.2; if (Math.random() < 0.3) emit(c.x, c.y, 2, [PAL[0].shades[players[0].shade], PAL[1].shades[players[1].shade]], 80, 0.6, 5); if (Math.random() < dt * 6) tone(pent(LV.root * 2, (c.prog * 10) | 0), 0.2, 'sine', 0.03); }
+    else { c.prog = Math.max(0, c.prog - dt * 0.15); if (near.length === 1 && Math.random() < dt * 0.5) floatText(c.x, c.y - 80, 'İkiniz birlikte boyayın!', '#ffd6a0', 20); }
+    if (c.prog >= 1) {
+      c.open = true; colorBurst(c.x, c.y, 160); emit(c.x, c.y, 60, ['#ffe066', '#fff', '#ff9f1c'], 300, 1.2, 8);
+      birds.push({ x: c.x, y: c.y, t: 0, ph: Math.random() * TAU, rad: rand(140, 380), sp: rand(0.35, 0.6) * (Math.random() < 0.5 ? 1 : -1), col: pick(['#ffe066', '#ff8fc8', '#7fe3ff', '#b8ff7a']), cx: rand(500, 1100), cy: rand(300, 600) });
+      [0, 2, 4, 7, 9, 7].forEach((k, j) => tone(pent(LV.root * 8, k / 2 | 0), 0.25, 'sine', 0.05, j * 0.09));
+      floatText(c.x, c.y - 80, 'Işık kuşu özgür!', '#ffe066', 30); rumble(0, 250, 0.5, 0.5); rumble(1, 250, 0.5, 0.5);
+    }
+  }
+  for (const b of birds) { b.t += dt; const a = b.ph + b.t * b.sp; const tx = b.cx + Math.cos(a) * b.rad, ty = b.cy + Math.sin(a) * b.rad * 0.6; b.px = b.x; b.x = lerp(b.x, tx, dt * 1.5); b.y = lerp(b.y, ty, dt * 1.5); if (Math.random() < dt * 0.4) tone(pent(LV ? LV.root * 8 : 1000, (Math.random() * 5) | 0), 0.12, 'sine', 0.02, 0, 0.8); if (Math.random() < dt * 3) revealAt(b.x, b.y + 20, 26); }
+}
+function bossCalm() {
+  boss.state = 'calm'; orbs.forEach(o => { o.dead = true; emit(o.x, o.y, 10, RAINBOW, 150, 0.6, 6); }); orbs = [];
+  blots.forEach(killBlot); blots = [];
+  setTimeout(() => { if (boss && boss.state === 'calm') startDialog(LV.mid, () => { boss.state = 'heal'; }); }, 1200);
+}
+function updateBoss(dt) {
+  const b = boss; b.t += dt; b.flash = Math.max(0, b.flash - dt * 1.5);
+  if (b.state === 'fight') {
+    b.bx = W / 2 + Math.sin(b.t * 0.35) * 220; b.by = H / 2 + Math.sin(b.t * 0.55) * 110;
+    b.x = lerp(b.x, b.bx, dt * 2); b.y = lerp(b.y, b.by, dt * 2);
+    const ph = b.hp > 4 ? 0 : b.hp > 2 ? 1 : 2;
+    b.orbT -= dt;
+    if (b.orbT <= 0) {
+      b.orbT = [2.4, 1.8, 1.3][ph];
+      for (const p of players) { const n = ph + 1; const base = Math.atan2(p.y - b.y, p.x - b.x); for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.35; const s = 210 + ph * 40; orbs.push({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 2.6 + Math.random(), r: 15 }); } }
+      tone(110, 0.4, 'sawtooth', 0.04, 0, 0.5);
+    }
+    b.auraT -= dt; if (b.auraT <= 0) { b.auraT = 0.12; const a = Math.random() * TAU, d = rand(0, b.r * 1.3); eraseAt(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 60); }
+    for (const p of players) { const d = dist(p, b); if (d < b.r * 0.85) { const nx = (p.x - b.x) / (d || 1), ny = (p.y - b.y) / (d || 1); p.vx += nx * 900 * dt * 10; p.vy += ny * 900 * dt * 10; } }
+    const tp = players.reduce((a, p) => dist(p, b) < dist(a, b) ? p : a, players[0]); const ang = Math.atan2(tp.y - b.y, tp.x - b.x);
+    b.ex = lerp(b.ex, Math.cos(ang) * 16, dt * 5); b.ey = lerp(b.ey, Math.sin(ang) * 10, dt * 5);
+  } else if (b.state === 'heal') {
+    const near = players.filter(p => dist(p, b) < 260 && p.painting).length;
+    b.heal = Math.min(1, b.heal + dt * (near === 2 ? 1 / 7 : near === 1 ? 1 / 30 : 0));
+    if (near && Math.random() < 0.6) { const p = pick(players.filter(p => dist(p, b) < 260 && p.painting)); parts.push({ x: p.x, y: p.y, vx: (b.x - p.x) * 1.5, vy: (b.y - p.y) * 1.5, life: 0.6, max: 0.6, size: 7, col: PAL[p.i].shades[p.shade] }); }
+    if (near && Math.random() < dt * 5) tone(pent(LV.root * 2, (b.heal * 12) | 0), 0.6, 'sine', 0.035, 0, 0.8);
+    if (b.heal >= 1) { b.state = 'done'; chord(LV.root * 2, 0.1); emit(b.x, b.y, 200, RAINBOW, 700, 2, 12); shake(16, 0.8); }
+    for (const p of players) { const d = dist(p, b); if (d < b.r * 0.6) { const nx = (p.x - b.x) / (d || 1), ny = (p.y - b.y) / (d || 1); p.x = b.x + nx * b.r * 0.6; p.y = b.y + ny * b.r * 0.6; } }
+  } else if (b.state === 'done') { if (Math.random() < 0.5) emit(b.x, b.y, 3, RAINBOW, 260, 1.2, 8); }
+}
+
+/* ---------- Hedefler ---------- */
+function getObjectives() {
+  const o = []; if (mode !== 'story' || !LV) return o;
+  if (LV.restore) o.push({ t: `Renkleri uyandır: %${Math.round(restore * 100)} / %${Math.round(LV.restore * 100)}`, done: restore >= LV.restore });
+  if (LV.stampsNeed) o.push({ t: `Hayallerini yerleştir (△): ${Math.min(stampCount, LV.stampsNeed)} / ${LV.stampsNeed}`, done: stampCount >= LV.stampsNeed });
+  if (cages.length) { const n = cages.filter(c => c.open).length; o.push({ t: `Işık kuşlarını kurtar: ${n} / ${cages.length}`, done: n === cages.length }); }
+  if (crystals.length) { const n = crystals.filter(c => c.awake).length; o.push({ t: `Kristalleri Uyum Dalgası ile uyandır: ${n} / ${crystals.length}`, done: n === crystals.length }); }
+  if (boss) { if (boss.state === 'fight') o.push({ t: 'Yan yana durup ○ ile Uyum Dalgası: Gri Sessizlik\'i sakinleştir', done: false }); else if (boss.state === 'calm') o.push({ t: 'Fırtına dindi...', done: false }); else o.push({ t: `Sessizliğin yanında ikiniz birlikte boyayın: %${Math.round(boss.heal * 100)}`, done: boss.state === 'done' }); }
+  return o;
+}
+function snapshotCanvas(w, h) { const c = mk(W, H), g = c.getContext('2d'); renderWorld(g, false); if (w === W) return c; const s = mk(w, h); s.getContext('2d').drawImage(c, 0, 0, w, h); return s; }
+function downloadSnapshot() {
+  try { const c = snapshotCanvas(W, H); const a = document.createElement('a'); a.download = 'renk-ruhlari-eserimiz.png'; a.href = c.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove(); toast('Eseriniz kaydedildi! 📸', '#ffe066'); tone(1200, 0.1, 'sine', 0.05); tone(1600, 0.2, 'sine', 0.05, 0.08); }
+  catch (e) { toast('Fotoğraf kaydedilemedi'); }
+}
+
+/* ============================ DİYALOG ============================ */
+function startDialog(lines, onEnd) { dlg = { lines, i: 0, ch: 0, onEnd, blipT: 0, t: 0 }; }
+function updateDialog(dt) {
+  const L = dlg.lines[dlg.i]; dlg.t += dt; const prev = dlg.ch | 0; dlg.ch = Math.min(L.t.length, dlg.ch + dt * (L.w === 'anlatici' ? 34 : 44));
+  if ((dlg.ch | 0) !== prev && (dlg.ch | 0) % 3 === 0 && L.w !== 'anlatici') { const f = { ebru: 420, kivilcim: 720, dalga: 540, sessizlik: 120, kus: 1300, safak: 880 }[L.w] || 600; tone(f * rand(0.95, 1.08), 0.05, L.w === 'sessizlik' ? 'sawtooth' : 'square', L.w === 'sessizlik' ? 0.03 : 0.012, 0, 0.2); }
+  if (dlg.t > 0.15 && (anyE('confirm') || anyE('place') || anyE('burst'))) {
+    if (dlg.ch < L.t.length) dlg.ch = L.t.length;
+    else { dlg.i++; dlg.ch = 0; dlg.t = 0; tone(880, 0.05, 'sine', 0.03); if (dlg.i >= dlg.lines.length) { const cb = dlg.onEnd; dlg = null; if (cb) cb(); } }
+  }
+}
+
+/* ============================ GÜNCELLEME ============================ */
+const MENU = ['Hikâye Modu — 2 Oyuncu', 'Hikâye Modu — 1 Oyuncu (Yardımcı Ruh)', 'Serbest Tuval', 'Kontroller'];
+function menuNav(n, sel) { if (anyE('up')) { sel = (sel + n - 1) % n; tone(660, 0.05, 'sine', 0.04); } if (anyE('down')) { sel = (sel + 1) % n; tone(660, 0.05, 'sine', 0.04); } return sel; }
+function update(dt) {
+  if (fadeTarget === 1) { fade = Math.min(1, fade + dt * 2.5); if (fade >= 1) { fadeTarget = 0; const cb = fadeCb; fadeCb = null; if (cb) cb(); } }
+  else fade = Math.max(0, fade - dt * 1.6);
+  for (const t of toasts) t.life -= dt; toasts = toasts.filter(t => t.life > 0);
+  if (AC && AC.state === 'running' && !amb && ambRoot) startAmbient(ambRoot);
+  if (fadeTarget === 1) { simAmbient(dt); return; }
+
+  if (state === 'title') {
+    simAmbient(dt);
+    if (Math.random() < dt * 3) { mctx.globalCompositeOperation = 'destination-out'; mctx.fillStyle = 'rgba(0,0,0,0.03)'; mctx.fillRect(0, 0, W, H); mctx.globalCompositeOperation = 'source-over'; ictx.globalCompositeOperation = 'destination-out'; ictx.fillStyle = 'rgba(0,0,0,0.03)'; ictx.fillRect(0, 0, W, H); ictx.globalCompositeOperation = 'source-over'; maskDirty = true; }
+    menuSel = menuNav(MENU.length, menuSel);
+    if (anyE('confirm')) {
+      tone(990, 0.12, 'sine', 0.06); tone(1320, 0.2, 'sine', 0.05, 0.08);
+      if (menuSel === 0 || menuSel === 1) { solo = menuSel === 1; if (unlocked > 1) { state = 'chapters'; chapSel = Math.min(unlocked, LEVELS.length) - 1; } else fadeTo(() => loadLevel(0, true)); }
+      else if (menuSel === 2) { state = 'sandboxSel'; }
+      else state = 'controls';
+    }
+    return;
+  }
+  if (state === 'controls') { simAmbient(dt); if (anyE('back') || anyE('confirm')) { state = 'title'; tone(500, 0.08, 'sine', 0.04); } return; }
+  if (state === 'chapters') {
+    simAmbient(dt); const n = Math.min(unlocked, LEVELS.length); chapSel = menuNav(n, chapSel);
+    if (anyE('back')) state = 'title';
+    if (anyE('confirm')) { const c = chapSel; tone(990, 0.12, 'sine', 0.06); fadeTo(() => loadLevel(c, c === 0)); }
+    return;
+  }
+  if (state === 'sandboxSel') {
+    simAmbient(dt);
+    if (anyE('left')) { themeSel = (themeSel + THEMES.length - 1) % THEMES.length; tone(660, 0.05, 'sine', 0.04); }
+    if (anyE('right')) { themeSel = (themeSel + 1) % THEMES.length; tone(660, 0.05, 'sine', 0.04); }
+    if (anyE('back')) state = 'title';
+    if (anyE('confirm')) { const t = themeSel; fadeTo(() => startSandbox(t)); }
+    return;
+  }
+  if (state === 'ending') {
+    endT += dt; for (const b of birds) b.t += dt; updateParticles(dt);
+    if (Math.random() < dt * 8) emit(rand(0, W), H + 10, 1, RAINBOW, 40, 4, 8);
+    for (const p of parts) p.vy -= 20 * dt;
+    if (endT > 2 && (anyE('confirm') || anyE('back'))) fadeTo(goTitle);
+    return;
+  }
+  if (state === 'play') updatePlay(dt);
+}
+function simAmbient(dt) {
+  time += dt;
+  for (const p of players) updatePlayer(p, dt);
+  updateParticles(dt);
+}
+function updateParticles(dt) {
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-dt * 2); p.vy *= Math.exp(-dt * 2); p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  for (const f of floats) { f.y -= 40 * dt; f.life -= dt; } floats = floats.filter(f => f.life > 0);
+}
+function updatePlay(dt) {
+  if (dlg) { updateDialog(dt); time += dt * 0.3; updateParticles(dt * 0.5); return; }
+  if (card) {
+    if (anyE('snap')) downloadSnapshot();
+    if (card.t > 1 && anyE('confirm')) {
+      card = null; const next = LVi + 1;
+      startDialog(LV.outro, () => {
+        if (next < LEVELS.length) fadeTo(() => loadLevel(next, false));
+        else fadeTo(() => { state = 'ending'; endT = 0; parts = []; loadScene('ebru', 9); revealAt(W / 2, H / 2, 1400); startAmbient(130.81); chord(130.81, 0.08); });
+      });
+    }
+    card.t += dt; updateParticles(dt); return;
+  }
+  if (paused) {
+    const opts = pauseOptions(); pauseSel = menuNav(opts.length, pauseSel);
+    if (anyE('pause') || anyE('back')) { paused = false; return; }
+    if (anyE('confirm')) {
+      const o = opts[pauseSel];
+      if (o === 'Devam Et') paused = false;
+      else if (o === 'Eserimizi Kaydet (PNG)') downloadSnapshot();
+      else if (o === 'Bölümü Yeniden Başlat') { paused = false; const i = LVi; fadeTo(() => loadLevel(i, false)); }
+      else if (o === 'Tuvali Temizle') { paused = false; loadScene(scene.theme, THEMES[themeSel].seed); stamps = []; blooms = []; }
+      else if (o === 'Ana Menü') { paused = false; fadeTo(goTitle); }
+    }
+    return;
+  }
+  if (anyE('pause')) { paused = true; pauseSel = 0; tone(440, 0.1, 'sine', 0.05); return; }
+  if (anyE('snap')) downloadSnapshot();
+  time += dt; levelTime += dt; hintT -= dt;
+  for (const p of players) updatePlayer(p, dt);
+  updateBlots(dt); updateWaves(dt); updateOrbs(dt); updateCages(dt); if (boss) updateBoss(dt);
+  for (const s of stamps) { s.t += dt; if (s.type === 'kelebek') { s.x = s.ox + Math.cos(s.t * 0.7 + s.ph) * 70 + Math.sin(s.t * 1.9) * 20; s.y = s.oy - 30 + Math.sin(s.t * 1.1 + s.ph) * 45; } }
+  for (const b of blooms) { if (b.d > 0) b.d -= dt; else b.s = Math.min(1, b.s + dt * 2.2); }
+  updateParticles(dt);
+  // ilerleme
+  let n = 0; for (let k = 0; k < NC; k++) if (cellA[k] | cellB[k] | cellN[k]) n++; restore = n / NC;
+  // müzik: dünya renklendikçe melodi artar
+  if (amb && AC) amb.f.frequency.setTargetAtTime(300 + Math.min(1, restore * 1.3) * 2600, AC.currentTime, 0.6);
+  musicT -= dt; if (musicT <= 0) { musicT = 0.42; if (Math.random() < 0.1 + restore * 0.75) tone(pent(LV.root * 4, (Math.random() * 7) | 0), 1.4, 'sine', 0.025, 0, 0.9); }
+  // tamamlama
+  if (mode === 'story' && !completing) { const ob = getObjectives(); if (ob.length && ob.every(o => o.done)) { completing = 0.001; toast('Prizma\'nın bir parçası yeniden şarkı söylüyor!', '#ffe066'); chord(LV.root, 0.09); } }
+  if (completing) {
+    completing += dt;
+    for (let i = 0; i < 14; i++) { const x = rand(0, W), y = rand(0, H); revealAt(x, y, rand(80, 160)); markCells(x, y, 80, 2); }
+    blots.forEach(b => { if (!b.dead) killBlot(b); }); blots = blots.filter(b => !b.dead); orbs = [];
+    if (Math.random() < 0.5) emit(rand(0, W), rand(0, H), 6, RAINBOW, 120, 1, 7);
+    if (completing > 2.6) {
+      completing = 0; const snap = snapshotCanvas(480, 270); gallery[LVi] = snap; saveUnlock(LVi + 2);
+      card = { t: 0, snap, time: levelTime }; tone(pent(LV.root * 2, 0), 1.2, 'triangle', 0.06); chord(LV.root * 2, 0.07);
+    }
+  }
+}
+function pauseOptions() { return mode === 'sandbox' ? ['Devam Et', 'Eserimizi Kaydet (PNG)', 'Tuvali Temizle', 'Ana Menü'] : ['Devam Et', 'Eserimizi Kaydet (PNG)', 'Bölümü Yeniden Başlat', 'Ana Menü']; }
+
+/* ============================ ÇİZİM ============================ */
+function drawSpirit(g, x, y, r, col, t, blink, grey, face) {
+  const c = grey ? '#8a8a96' : col;
+  g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9; g.drawImage(glowSprite(c), x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  const tipx = x + Math.sin(t * 5) * r * 0.35 - (face || 0) * r * 0.5, tipy = y - r * 1.75 + Math.sin(t * 7) * 2;
+  const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r * 1.2);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, shade(c, 0.45)); gr.addColorStop(1, c);
+  g.fillStyle = gr; g.beginPath(); g.moveTo(tipx, tipy);
+  g.bezierCurveTo(x + r * 1.15, y - r * 0.6, x + r * 1.05, y + r, x, y + r); g.bezierCurveTo(x - r * 1.05, y + r, x - r * 1.15, y - r * 0.6, tipx, tipy); g.fill();
+  const ex = (face || 0) * r * 0.18, bl = blink > 0 ? 0.15 : 1;
+  g.fillStyle = '#2a1d3a';
+  g.beginPath(); g.ellipse(x - r * 0.33 + ex, y + r * 0.05, r * 0.13, r * 0.2 * bl, 0, 0, TAU); g.ellipse(x + r * 0.33 + ex, y + r * 0.05, r * 0.13, r * 0.2 * bl, 0, 0, TAU); g.fill();
+  if (bl === 1) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x - r * 0.29 + ex, y - r * 0.04, r * 0.05, 0, TAU); g.arc(x + r * 0.37 + ex, y - r * 0.04, r * 0.05, 0, TAU); g.fill(); }
+  g.fillStyle = 'rgba(255,120,150,0.45)'; g.beginPath(); g.ellipse(x - r * 0.6 + ex, y + r * 0.35, r * 0.15, r * 0.09, 0, 0, TAU); g.ellipse(x + r * 0.6 + ex, y + r * 0.35, r * 0.15, r * 0.09, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#2a1d3a'; g.lineWidth = Math.max(1.5, r * 0.07); g.beginPath();
+  if (grey) { g.moveTo(x - r * 0.15 + ex, y + r * 0.45); g.lineTo(x + r * 0.15 + ex, y + r * 0.45); } else g.arc(x + ex, y + r * 0.32, r * 0.16, 0.2, Math.PI - 0.2);
+  g.stroke();
+}
+function drawPortrait(g, w, x, y, r, t) {
+  g.save();
+  if (w === 'kivilcim') drawSpirit(g, x, y + r * 0.2, r * 0.6, PAL[0].main, t, Math.sin(t * 1.3) > 0.97 ? 1 : 0, false, 0);
+  else if (w === 'dalga') drawSpirit(g, x, y + r * 0.2, r * 0.6, PAL[1].main, t, Math.sin(t * 1.1) > 0.97 ? 1 : 0, false, 0);
+  else if (w === 'ebru') {
+    g.globalCompositeOperation = 'lighter'; g.drawImage(glowSprite('#e9c46a'), x - r * 2, y - r * 2, r * 4, r * 4); g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#f3ead7'; g.beginPath(); g.arc(x, y, r * 0.85, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.arc(x, y, r * 0.85, 0, TAU); g.clip();
+    const pal = ['#1d3d8f', '#c8283c', '#e0a526', '#1fa39a', '#6a2c8c'];
+    for (let i = 0; i < 10; i++) { g.strokeStyle = pal[i % 5]; g.lineWidth = r * 0.12; g.beginPath(); for (let a = 0; a < TAU * 1.01; a += 0.1) { const rr2 = r * (0.15 + i * 0.08) * (1 + 0.15 * Math.sin(a * 3 + t + i)); g.lineTo(x + Math.cos(a + t * 0.2) * rr2, y + Math.sin(a + t * 0.2) * rr2 * 0.9); } g.stroke(); }
+    g.restore();
+    g.fillStyle = 'rgba(243,234,215,0.85)'; g.beginPath(); g.ellipse(x, y + r * 0.1, r * 0.48, r * 0.4, 0, 0, TAU); g.fill();
+    g.strokeStyle = '#3a2a1a'; g.lineWidth = 3; g.beginPath(); g.arc(x - r * 0.18, y + r * 0.02, r * 0.09, Math.PI + 0.3, TAU - 0.3); g.stroke(); g.beginPath(); g.arc(x + r * 0.18, y + r * 0.02, r * 0.09, Math.PI + 0.3, TAU - 0.3); g.stroke();
+    g.beginPath(); g.arc(x, y + r * 0.2, r * 0.12, 0.3, Math.PI - 0.3); g.stroke();
+  } else if (w === 'sessizlik') {
+    drawBossBody(g, x, y, r * 0.75, t, 0, 'fight', 0, 0, 0);
+  } else if (w === 'kus') {
+    g.globalCompositeOperation = 'lighter'; g.drawImage(glowSprite('#ffe066'), x - r * 2, y - r * 2, r * 4, r * 4); g.globalCompositeOperation = 'source-over';
+    drawBird(g, x - 6, y + 8, r / 22, t, '#ffe066', true);
+  } else if (w === 'safak') {
+    drawBossBody(g, x, y, r * 0.7, t, 1, 'done', 0, 0, 0);
+  }
+  g.restore();
+}
+function drawBossBody(g, x, y, r, t, heal, st, ex, ey, flash) {
+  const sat = heal * 85, fight = st === 'fight';
+  if (heal > 0.3) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = heal; g.drawImage(glowSprite('#ffb0f0'), x - r * 4, y - r * 4, r * 8, r * 8); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  if (st === 'done') { g.save(); g.translate(x, y); g.rotate(t * 0.2); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 24; i++) { g.rotate(TAU / 24); g.fillStyle = `hsla(${i * 15},90%,65%,0.25)`; g.beginPath(); g.moveTo(-r * 0.12, r * 0.7); g.lineTo(0, r * (2.2 + 0.3 * Math.sin(t * 3 + i))); g.lineTo(r * 0.12, r * 0.7); g.closePath(); g.fill(); } g.restore(); g.globalCompositeOperation = 'source-over'; }
+  g.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * TAU + t * 0.25 * (i % 2 ? 1 : -1) * (fight ? 1 : 0.4), len = r * (1.45 + 0.25 * Math.sin(t * 2 + i));
+    g.strokeStyle = `hsla(${i * 22.5 + t * 20},${sat}%,${40 + heal * 20}%,0.6)`; g.lineWidth = r * (0.12 - (i % 3) * 0.025);
+    const a2 = a + 0.6 * Math.sin(t * 1.3 + i);
+    g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6); g.quadraticCurveTo(x + Math.cos(a2) * len * 0.8, y + Math.sin(a2) * len * 0.8, x + Math.cos(a + 0.3) * len, y + Math.sin(a + 0.3) * len); g.stroke();
+  }
+  for (let k = 0; k < 4; k++) { g.strokeStyle = `hsla(${k * 70 + t * 30},${sat}%,${55 + heal * 15}%,0.4)`; g.lineWidth = r * 0.05; const s = t * (k % 2 ? 1 : -1) * 0.8 + k; g.beginPath(); g.arc(x, y, r * (0.78 + k * 0.17), s, s + 4.2); g.stroke(); }
+  const gr = g.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.1, x, y, r * 0.75);
+  gr.addColorStop(0, `hsl(${280 + t * 10},${sat * 0.7}%,${45 + heal * 30}%)`); gr.addColorStop(1, `hsl(${220},${sat * 0.6}%,${18 + heal * 30}%)`);
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 0.72, 0, TAU); g.fill();
+  if (heal > 0) { g.save(); g.beginPath(); g.arc(x, y, r * 0.72, 0, TAU); g.clip(); g.globalAlpha = heal * 0.7; for (let i = 0; i < 7; i++) { g.strokeStyle = RAINBOW[i]; g.lineWidth = r * 0.1; g.beginPath(); for (let a = 0; a <= TAU + 0.1; a += 0.15) { const q = r * (0.1 + i * 0.09) * (1 + 0.2 * Math.sin(a * 3 + t * 1.5 + i)); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); } g.restore(); g.globalAlpha = 1; }
+  if (fight) {
+    g.fillStyle = '#d8d8e0'; g.beginPath(); g.ellipse(x, y, r * 0.34, r * 0.24, 0, 0, TAU); g.fill();
+    g.fillStyle = '#4a4a58'; g.beginPath(); g.arc(x + ex * r / 120, y + ey * r / 120, r * 0.14, 0, TAU); g.fill();
+    g.fillStyle = '#111'; g.beginPath(); g.arc(x + ex * r / 120, y + ey * r / 120, r * 0.07, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x + ex * r / 120 - r * 0.04, y + ey * r / 120 - r * 0.05, r * 0.03, 0, TAU); g.fill();
+    g.strokeStyle = '#2a2a34'; g.lineWidth = r * 0.04; g.beginPath(); g.ellipse(x, y, r * 0.34, r * 0.24, 0, 0, TAU); g.stroke();
+  } else {
+    g.strokeStyle = heal > 0.5 ? '#3a1d4a' : '#2a2a34'; g.lineWidth = r * 0.045;
+    g.beginPath(); g.arc(x - r * 0.18, y - r * 0.02, r * 0.1, 0.2, Math.PI - 0.2); g.stroke(); g.beginPath(); g.arc(x + r * 0.18, y - r * 0.02, r * 0.1, 0.2, Math.PI - 0.2); g.stroke();
+    if (heal > 0.4) { g.beginPath(); g.arc(x, y + r * 0.18, r * 0.12 * heal, 0.2, Math.PI - 0.2); g.stroke(); g.fillStyle = 'rgba(255,120,170,0.5)'; g.beginPath(); g.ellipse(x - r * 0.36, y + r * 0.14, r * 0.08, r * 0.05, 0, 0, TAU); g.ellipse(x + r * 0.36, y + r * 0.14, r * 0.08, r * 0.05, 0, 0, TAU); g.fill(); }
+  }
+  if (flash > 0) { g.globalAlpha = flash; g.lineWidth = r * 0.12; for (let i = 0; i < 7; i++) { g.strokeStyle = RAINBOW[i]; g.beginPath(); g.arc(x, y, r * (0.8 + i * 0.12 + (1 - flash) * 0.6), 0, TAU); g.stroke(); } g.globalAlpha = 1; }
+}
+function drawBlot(g, b) {
+  const s = b.sp, r = b.r * s; if (r < 1) return;
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(b.x + 6, b.y + r * 0.8, r, r * 0.35, 0, 0, TAU); g.fill();
+  g.fillStyle = b.hit > 0 ? '#9a9aa6' : '#5c5c68'; g.beginPath();
+  for (let i = 0; i <= 18; i++) { const a = i / 18 * TAU, q = r * (1 + 0.16 * Math.sin(a * 4 + b.t * 3) + 0.08 * Math.sin(a * 7 - b.t * 5)); g.lineTo(b.x + Math.cos(a) * q, b.y + Math.sin(a) * q * 0.9); }
+  g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.ellipse(b.x - r * 0.3, b.y - r * 0.35, r * 0.35, r * 0.2, -0.5, 0, TAU); g.fill();
+  for (let i = 0; i < 3; i++) { const a = b.t * 2 + i * 2.1; g.fillStyle = '#4a4a56'; g.beginPath(); g.arc(b.x + Math.cos(a) * r * 1.25, b.y + Math.sin(a) * r * 1.1, r * 0.14, 0, TAU); g.fill(); }
+  g.fillStyle = '#e8e8f0'; g.beginPath(); g.ellipse(b.x - r * 0.3, b.y - r * 0.05, r * 0.16, r * 0.2, 0, 0, TAU); g.ellipse(b.x + r * 0.3, b.y - r * 0.05, r * 0.16, r * 0.2, 0, 0, TAU); g.fill();
+  g.fillStyle = '#1a1a22'; g.beginPath(); g.arc(b.x - r * 0.3 + b.vx * 0.02, b.y, r * 0.08, 0, TAU); g.arc(b.x + r * 0.3 + b.vx * 0.02, b.y, r * 0.08, 0, TAU); g.fill();
+  g.strokeStyle = '#2a2a34'; g.lineWidth = 2.5; g.beginPath(); g.arc(b.x, b.y + r * 0.45, r * 0.16, Math.PI + 0.4, TAU - 0.4); g.stroke();
+}
+function drawCage(g, c) {
+  if (c.open && c.fade <= 0) return;
+  g.save(); g.globalAlpha = c.open ? c.fade : 1;
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(c.x, c.y + 42, 46, 12, 0, 0, TAU); g.fill();
+  if (!c.open) drawBird(g, c.x - 4, c.y + 4, 0.9, time, '#a0a0aa', false);
+  g.strokeStyle = '#5a5a66'; g.lineWidth = 4;
+  for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(c.x + i * 12, c.y + 38); g.quadraticCurveTo(c.x + i * 15, c.y - 30, c.x, c.y - 52); g.stroke(); }
+  g.lineWidth = 7; g.beginPath(); g.ellipse(c.x, c.y + 38, 40, 9, 0, 0, TAU); g.stroke();
+  g.fillStyle = '#5a5a66'; g.beginPath(); g.arc(c.x, c.y - 56, 7, 0, TAU); g.fill();
+  if (!c.open && c.prog > 0) {
+    g.lineWidth = 8; g.lineCap = 'round';
+    g.strokeStyle = PAL[0].shades[players[0].shade]; g.beginPath(); g.arc(c.x, c.y, 66, -Math.PI / 2, -Math.PI / 2 + c.prog * Math.PI); g.stroke();
+    g.strokeStyle = PAL[1].shades[players[1].shade]; g.beginPath(); g.arc(c.x, c.y, 66, Math.PI / 2, Math.PI / 2 + c.prog * Math.PI); g.stroke();
+  }
+  if (!c.open) { g.globalAlpha = 0.5 + 0.3 * Math.sin(time * 3); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.arc(c.x, c.y, 120, 0, TAU); g.stroke(); g.setLineDash([]); }
+  g.restore();
+}
+function drawCrystal(g, c) {
+  const aw = c.awake, t = time;
+  if (aw) {
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8 + 0.2 * Math.sin(t * 3); g.drawImage(glowSprite(c.col), c.x - 120, c.y - 150, 240, 240);
+    const gr = g.createLinearGradient(0, c.y - 400, 0, c.y - 40); gr.addColorStop(0, rgba(c.col, 0)); gr.addColorStop(1, rgba(c.col, 0.35)); g.fillStyle = gr; g.fillRect(c.x - 14, c.y - 400, 28, 360);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  } else { g.strokeStyle = `rgba(255,255,255,${0.25 + 0.2 * Math.sin(t * 2.5)})`; g.lineWidth = 2; g.setLineDash([5, 7]); g.beginPath(); g.arc(c.x, c.y - 30, 70, 0, TAU); g.stroke(); g.setLineDash([]); }
+  const sh = [[-20, 52, 14], [0, 80, 18], [22, 58, 13]];
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(c.x, c.y + 4, 40, 10, 0, 0, TAU); g.fill();
+  for (const [ox, h, w] of sh) {
+    const x = c.x + ox, y = c.y + (aw ? Math.sin(t * 2 + ox) * 3 : 0);
+    g.fillStyle = aw ? shade(c.col, -0.25) : '#6a6a76'; g.beginPath(); g.moveTo(x - w, y); g.lineTo(x - w * 0.8, y - h * 0.75); g.lineTo(x, y - h); g.lineTo(x + w * 0.8, y - h * 0.75); g.lineTo(x + w, y); g.closePath(); g.fill();
+    g.fillStyle = aw ? shade(c.col, 0.35) : '#9a9aa6'; g.beginPath(); g.moveTo(x - w * 0.8, y - h * 0.75); g.lineTo(x, y - h); g.lineTo(x + w * 0.1, y - 4); g.lineTo(x - w * 0.6, y - 2); g.closePath(); g.fill();
+  }
+  if (aw) for (let i = 0; i < 3; i++) { const a = t * 1.5 + i * 2.1; g.fillStyle = '#fff'; g.beginPath(); g.arc(c.x + Math.cos(a) * 46, c.y - 40 + Math.sin(a) * 18, 2.5, 0, TAU); g.fill(); }
+}
+function renderWorld(g, live) {
+  g.drawImage(scene.grey, 0, 0); compose(); g.drawImage(compC, 0, 0); g.drawImage(inkC, 0, 0);
+  for (const b of blooms) { if (b.s <= 0) continue; const s = easeOutBack(b.s) * b.sz, sw = Math.sin(time * 2 + b.ph) * 2; g.drawImage(b.spr, b.x - 24 * s + sw, b.y - 24 * s, 48 * s, 48 * s); }
+  const list = [];
+  for (const s of stamps) list.push({ y: s.type === 'kelebek' ? 9999 : s.y, f: () => drawStampObj(g, s) });
+  for (const c of cages) list.push({ y: c.y + 40, f: () => drawCage(g, c) });
+  for (const c of crystals) list.push({ y: c.y, f: () => drawCrystal(g, c) });
+  list.sort((a, b) => a.y - b.y); for (const o of list) o.f();
+  for (const b of birds) drawBird(g, b.x, b.y, 0.8, b.t, b.col, true);
+  if (boss) drawBossBody(g, boss.x, boss.y, boss.r, time, boss.heal, boss.state, boss.ex, boss.ey, boss.flash);
+  if (!live && mode !== 'title') for (const p of players) drawSpirit(g, p.x, p.y, 22, PAL[p.i].main, time, 0, false, 0);
+}
+function drawStampObj(g, s) {
+  const gr = s.t < 0.7 ? easeOutBack(Math.min(1, s.t / 0.7)) : 1, sc = 0.75 * gr;
+  if (s.type === 'kelebek') { drawButterfly(g, s.x, s.y, 1.1 * gr, s.t, s.col); return; }
+  if (s.type === 'fener' || s.type === 'yildiz') { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.6 + 0.25 * Math.sin(time * 3 + s.ph); const gy = s.type === 'fener' ? s.y - 80 * sc : s.y - 60 * sc; g.drawImage(glowSprite(s.col), s.x - 90 * sc, gy - 90 * sc, 180 * sc, 180 * sc); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  const bob = s.type === 'yildiz' ? Math.sin(time * 2 + s.ph) * 6 - 20 : 0;
+  g.save(); g.translate(s.x, s.y + bob); g.rotate(Math.sin(time * 1.4 + s.ph) * (s.type === 'ev' ? 0 : 0.035)); g.scale(sc, sc);
+  g.drawImage(stampSprite(s.type, s.col), -80, -142); g.restore();
+}
+function drawPlayers(g) {
+  for (const p of players) {
+    const col = p.stun > 0 ? '#8a8a96' : PAL[p.i].shades[p.shade];
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 2; i < p.trail.length; i += 2) { const tp = p.trail[i], a = 1 - i / p.trail.length; g.globalAlpha = a * 0.5; const s = 26 * a; g.drawImage(glowSprite(col), tp.x - s, tp.y - s, s * 2, s * 2); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    if (p.painting) { g.strokeStyle = rgba(PAL[p.i].shades[p.shade], 0.5); g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, BRUSH[p.size], 0, TAU); g.stroke(); }
+    const bob = Math.sin(time * 3 + p.i * 2) * 4;
+    if (p.inv > 0 && Math.floor(time * 12) % 2 && p.stun <= 0) g.globalAlpha = 0.5;
+    drawSpirit(g, p.x, p.y + bob, 22, PAL[p.i].main, time + p.i, p.blink, p.stun > 0, p.face);
+    g.globalAlpha = 1;
+    if (mode !== 'title') { g.font = `700 15px ${FB}`; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillText(p.ai ? 'Yardımcı' : `${p.i + 1}P`, p.x + 1, p.y - 47 + bob); g.fillStyle = PAL[p.i].main; g.fillText(p.ai ? 'Yardımcı' : `${p.i + 1}P`, p.x, p.y - 48 + bob); }
+  }
+}
+function drawParticles(g) {
+  g.globalCompositeOperation = 'lighter';
+  for (const p of parts) { const a = clamp(p.life / p.max, 0, 1); g.globalAlpha = a; const s = p.size * 2.2; g.drawImage(glowSprite(p.col), p.x - s, p.y - s, s * 2, s * 2); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+function drawWaves(g) {
+  for (const w of waves) {
+    const a = clamp(w.life, 0, 1) * (1 - w.r / w.max * 0.6);
+    if (w.harm) { g.lineWidth = 14; for (let i = 0; i < 7; i++) { g.strokeStyle = rgba(RAINBOW[i], a * 0.8); g.beginPath(); g.arc(w.x, w.y, Math.max(1, w.r - i * 9), 0, TAU); g.stroke(); } }
+    else { g.strokeStyle = rgba(w.col, a); g.lineWidth = 8; g.beginPath(); g.arc(w.x, w.y, w.r, 0, TAU); g.stroke(); g.strokeStyle = rgba('#ffffff', a * 0.6); g.lineWidth = 3; g.beginPath(); g.arc(w.x, w.y, w.r * 0.85, 0, TAU); g.stroke(); }
+  }
+}
+function drawOrbs(g) {
+  for (const o of orbs) { g.fillStyle = '#4a4a58'; g.beginPath(); g.arc(o.x, o.y, o.r, 0, TAU); g.fill(); g.fillStyle = '#8a8a98'; g.beginPath(); g.arc(o.x - 4, o.y - 4, o.r * 0.4, 0, TAU); g.fill(); g.strokeStyle = 'rgba(30,30,40,0.6)'; g.lineWidth = 3; g.beginPath(); g.arc(o.x, o.y, o.r + 4 + Math.sin(time * 10) * 2, 0, TAU); g.stroke(); }
+}
+function drawFloats(g) {
+  g.textAlign = 'center';
+  for (const f of floats) { const a = clamp(f.life / 0.5, 0, 1); g.globalAlpha = a; g.font = `900 ${f.size}px ${FD}`; g.lineWidth = 6; g.strokeStyle = 'rgba(20,10,40,0.6)'; g.strokeText(f.t, f.x, f.y); g.fillStyle = f.col; g.fillText(f.t, f.x, f.y); }
+  g.globalAlpha = 1;
+}
+function panel(g, x, y, w, h, a = 0.55) { g.fillStyle = `rgba(14,10,30,${a})`; rr(g, x, y, w, h, 16); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; g.stroke(); }
+function drawStampIcon(g, type, col, x, y, s) { if (type === 'kelebek') drawButterfly(g, x, y, s * 2.2, time, col); else g.drawImage(stampSprite(type, col), x - 80 * s, y - 80 * s, 160 * s, 160 * s); }
+function drawPlayerPanel(g, p) {
+  const w = 380, h = 96, x = p.i ? W - w - 20 : 20, y = H - h - 18, pal = PAL[p.i], I = inputs[p.i];
+  panel(g, x, y, w, h);
+  drawSpirit(g, x + 44, y + 52, 20, p.stun > 0 ? '#888' : pal.main, time + p.i, p.blink, p.stun > 0, 0);
+  if (p.cd > 0) { g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4; g.beginPath(); g.arc(x + 44, y + 50, 34, -Math.PI / 2, -Math.PI / 2 + (1 - p.cd) * TAU); g.stroke(); }
+  g.textAlign = 'left'; g.font = `700 22px ${FD}`; g.fillStyle = pal.main; g.fillText(pal.name, x + 86, y + 30);
+  g.font = `700 13px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText(p.ai ? 'Yardımcı Ruh (otomatik)' : I.gp ? '🎮 PS4 Kolu' : (p.i ? 'Klavye: Ok tuşları' : 'Klavye: WASD'), x + 14, y - 8);
+  for (let i = 0; i < 4; i++) { const cx = x + 98 + i * 30, cy = y + 60; g.fillStyle = pal.shades[i]; g.beginPath(); g.arc(cx, cy, i === p.shade ? 12 : 9, 0, TAU); g.fill(); if (i === p.shade) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); } }
+  g.font = `700 13px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(pal.shadeNames[p.shade], x + 86, y + 88);
+  for (let i = 0; i < 3; i++) { g.fillStyle = i <= p.size ? '#fff' : 'rgba(255,255,255,0.25)'; g.beginPath(); g.arc(x + 228, y + 72 - i * 16 + 8, 3 + i * 1.6, 0, TAU); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,0.08)'; rr(g, x + 250, y + 12, 118, 72, 12); g.fill();
+  drawStampIcon(g, STAMPS[p.stamp].id, pal.shades[p.shade], x + 285, y + 46, 0.3);
+  g.font = `700 14px ${FB}`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(STAMPS[p.stamp].name, x + 312, y + 42);
+  g.font = `700 12px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText(p.ai ? '' : I.gp ? '□ seç  △ koy' : (p.i ? 'L seç  I koy' : 'R seç  T koy'), x + 312, y + 62);
+}
+function drawHUD(g) {
+  g.textAlign = 'center';
+  const ob = getObjectives();
+  const pw = 640, ph = mode === 'sandbox' ? 70 : 40 + ob.length * 26 + (mode === 'story' && LV.restore ? 18 : 0);
+  panel(g, W / 2 - pw / 2, 12, pw, ph);
+  g.font = `700 22px ${FD}`; g.fillStyle = '#ffe9b8'; g.fillText(LV.title, W / 2, 40);
+  g.font = `700 17px ${FB}`;
+  ob.forEach((o, i) => { g.fillStyle = o.done ? '#8dffa0' : '#fff'; g.fillText((o.done ? '✔ ' : '◇ ') + o.t, W / 2, 66 + i * 26); });
+  if (mode === 'story' && LV.restore) {
+    const bx = W / 2 - 220, by = 52 + ob.length * 26, bw = 440;
+    g.fillStyle = 'rgba(255,255,255,0.12)'; rr(g, bx, by, bw, 10, 5); g.fill();
+    const gr = g.createLinearGradient(bx, 0, bx + bw, 0); RAINBOW.forEach((c, i) => gr.addColorStop(i / 6, c));
+    g.fillStyle = gr; rr(g, bx, by, Math.max(10, bw * Math.min(1, restore)), 10, 5); g.fill();
+    g.fillStyle = '#fff'; g.fillRect(bx + bw * LV.restore - 1.5, by - 4, 3, 18);
+  }
+  if (mode === 'sandbox') { g.font = `700 16px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(`Sınırsız ilham ✦  •  Uyumlu boyanan yerler: ${harmonyCount}  •  Hayaller: ${stamps.length}  •  Share / P: fotoğraf`, W / 2, 66); }
+  if (mode === 'story') { panel(g, W - 190, 14, 172, 50); g.font = `700 24px ${FD}`; g.fillStyle = '#ffe066'; g.textAlign = 'center'; g.fillText(`✦ ${ilham} İlham`, W - 104, 48); }
+  if (boss && boss.state === 'fight') {
+    const bx = W / 2 - 200, by = ph + 24; panel(g, bx - 10, by - 6, 420, 34); g.font = `700 14px ${FB}`; g.fillStyle = '#ccc'; g.textAlign = 'left'; g.fillText('Gri Sessizlik', bx, by + 16);
+    for (let i = 0; i < boss.max; i++) { g.fillStyle = i < boss.hp ? '#8a8a9a' : 'rgba(255,255,255,0.1)'; rr(g, bx + 110 + i * 48, by + 4, 42, 14, 6); g.fill(); }
+  }
+  drawPlayerPanel(g, players[0]); drawPlayerPanel(g, players[1]);
+  if (hintT > 0 && !dlg) {
+    g.globalAlpha = clamp(hintT, 0, 1);
+    const anyPad = inputs.some(I => I.gp);
+    const txt = anyPad ? 'Sol çubuk: süzül   ✕ / R2: boya   ○: patlama   □: hayal seç   △: hayal koy   L1/R1: renk   ↑↓: fırça   OPTIONS: durdur'
+      : '1P: WASD süzül, F boya, G patlama, R seç, T koy, Q/E renk     2P: Oklar, J boya, K patlama, L seç, I koy, U/O renk';
+    g.font = `700 16px ${FB}`; const tw = g.measureText(txt).width + 40; panel(g, W / 2 - tw / 2, H - 176, tw, 36, 0.6);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(txt, W / 2, H - 152); g.globalAlpha = 1;
+  }
+}
+function drawToasts(g) {
+  g.textAlign = 'center';
+  toasts.forEach((t, i) => { const a = clamp(t.life, 0, 1); g.globalAlpha = a; g.font = `700 24px ${FD}`; const w = g.measureText(t.t).width + 50; panel(g, W / 2 - w / 2, 190 + i * 52, w, 42, 0.7); g.fillStyle = t.col; g.fillText(t.t, W / 2, 219 + i * 52); });
+  g.globalAlpha = 1;
+}
+function drawDialog(g) {
+  const L = dlg.lines[dlg.i], txt = L.t.slice(0, dlg.ch | 0), done = dlg.ch >= L.t.length;
+  if (L.w === 'anlatici') {
+    g.fillStyle = 'rgba(6,4,16,0.82)'; g.fillRect(0, 0, W, H);
+    g.font = `italic 700 38px ${FB}`; g.textAlign = 'center';
+    const lines = wrap(g, L.t, 1100), lh = 56, y0 = H / 2 - (lines.length - 1) * lh / 2;
+    let shown = dlg.ch | 0;
+    lines.forEach((ln, i) => { const part = ln.slice(0, Math.max(0, shown)); shown -= ln.length + 1; g.fillStyle = '#f6ecd6'; g.fillText(part, W / 2, y0 + i * lh); });
+    for (let i = 0; i < 7; i++) { g.fillStyle = RAINBOW[i]; g.globalAlpha = 0.6; g.beginPath(); g.arc(W / 2 - 90 + i * 30, y0 - 90, 5 + Math.sin(time * 3 + i) * 2, 0, TAU); g.fill(); } g.globalAlpha = 1;
+  } else {
+    const sp = SPK[L.w], bx = 120, by = H - 250, bw = W - 240, bh = 200;
+    g.fillStyle = 'rgba(6,4,16,0.35)'; g.fillRect(0, 0, W, H);
+    panel(g, bx, by, bw, bh, 0.85); g.strokeStyle = rgba(sp.col, 0.6); g.lineWidth = 3; rr(g, bx, by, bw, bh, 16); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.06)'; g.beginPath(); g.arc(bx + 110, by + 100, 76, 0, TAU); g.fill();
+    drawPortrait(g, L.w, bx + 110, by + 100, 70, time * 3.3);
+    g.textAlign = 'left'; g.font = `700 30px ${FD}`; g.fillStyle = sp.col; g.fillText(sp.name, bx + 220, by + 52);
+    g.font = `700 25px ${FB}`; g.fillStyle = '#fff';
+    const lines = wrap(g, L.t, bw - 270); let shown = dlg.ch | 0;
+    lines.forEach((ln, i) => { const part = ln.slice(0, Math.max(0, shown)); shown -= ln.length + 1; g.fillText(part, bx + 220, by + 96 + i * 36); });
+  }
+  if (done) { g.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6 / 0.3); g.font = `700 18px ${FB}`; g.textAlign = 'right'; g.fillStyle = '#ffe9b8'; g.fillText('✕ devam', W - 140, H - 70); g.globalAlpha = 1; }
+}
+function drawCard(g) {
+  const a = clamp(card.t * 2, 0, 1); g.globalAlpha = a;
+  g.fillStyle = 'rgba(6,4,16,0.7)'; g.fillRect(0, 0, W, H);
+  panel(g, W / 2 - 420, 110, 840, 680, 0.9);
+  g.textAlign = 'center'; g.font = `700 46px ${FD}`;
+  const gr = g.createLinearGradient(W / 2 - 300, 0, W / 2 + 300, 0); RAINBOW.forEach((c, i) => gr.addColorStop(i / 6, c)); g.fillStyle = gr;
+  g.fillText('Bölüm Tamamlandı!', W / 2, 180);
+  g.font = `700 22px ${FB}`; g.fillStyle = '#ffe9b8'; g.fillText(LV.title, W / 2, 218);
+  g.save(); g.translate(W / 2, 410); g.rotate(Math.sin(time) * 0.01); g.fillStyle = '#fff'; g.fillRect(-256, -150, 512, 300); g.drawImage(card.snap, -240, -135, 480, 270); g.restore();
+  g.font = `700 20px ${FB}`; g.fillStyle = '#fff';
+  const m = Math.floor(card.time / 60), s = Math.floor(card.time % 60);
+  g.fillText(`Süre: ${m}:${String(s).padStart(2, '0')}   •   Hayaller: ${stampCount}   •   Uyum çiçekleri: ${harmonyCount}`, W / 2, 610);
+  g.font = `italic 700 20px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText('Bu manzarayı siz yarattınız. Prizma onu hiç unutmayacak.', W / 2, 648);
+  g.font = `700 22px ${FD}`; g.fillStyle = card.t > 1 ? '#8dffa0' : '#666'; g.fillText('✕  Devam et        SHARE / P  Fotoğrafı kaydet', W / 2, 720);
+  g.globalAlpha = 1;
+}
+function drawPause(g) {
+  g.fillStyle = 'rgba(6,4,16,0.7)'; g.fillRect(0, 0, W, H);
+  const opts = pauseOptions(); panel(g, W / 2 - 260, 250, 520, 120 + opts.length * 64, 0.9);
+  g.textAlign = 'center'; g.font = `700 44px ${FD}`; g.fillStyle = '#ffe9b8'; g.fillText('Duraklatıldı', W / 2, 315);
+  opts.forEach((o, i) => { const y = 380 + i * 64; if (i === pauseSel) { g.fillStyle = 'rgba(255,255,255,0.14)'; rr(g, W / 2 - 220, y - 34, 440, 50, 25); g.fill(); } g.font = `700 26px ${FB}`; g.fillStyle = i === pauseSel ? '#fff' : 'rgba(255,255,255,0.6)'; g.fillText(o, W / 2, y); });
+}
+function drawTitleText(g) {
+  g.fillStyle = 'rgba(8,5,20,0.35)'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center';
+  const ty = 230 + Math.sin(time * 1.2) * 6;
+  g.font = `700 128px ${FD}`;
+  g.lineWidth = 16; g.strokeStyle = 'rgba(20,10,40,0.7)'; g.strokeText('RENK RUHLARI', W / 2, ty);
+  const gr = g.createLinearGradient(W / 2 - 480, 0, W / 2 + 480, 0); RAINBOW.forEach((c, i) => gr.addColorStop(((i / 6) + time * 0.05) % 1, c));
+  g.fillStyle = gr; g.fillText('RENK RUHLARI', W / 2, ty);
+  g.font = `italic 700 34px ${FB}`; g.fillStyle = '#f6ecd6'; g.fillText('Solan Dünyanın Şarkısı', W / 2, ty + 60);
+}
+function drawMenu(g) {
+  drawTitleText(g);
+  MENU.forEach((m, i) => {
+    const y = 440 + i * 72, sel = i === menuSel;
+    if (sel) { const gr = g.createLinearGradient(W / 2 - 330, 0, W / 2 + 330, 0); gr.addColorStop(0, rgba(PAL[0].main, 0.55)); gr.addColorStop(1, rgba(PAL[1].main, 0.55)); g.fillStyle = gr; rr(g, W / 2 - 330, y - 40, 660, 58, 29); g.fill(); }
+    else { g.fillStyle = 'rgba(14,10,30,0.5)'; rr(g, W / 2 - 330, y - 40, 660, 58, 29); g.fill(); }
+    g.font = `700 30px ${FB}`; g.fillStyle = sel ? '#fff' : 'rgba(255,255,255,0.75)'; g.fillText(m, W / 2, y);
+    if (sel) { drawSpirit(g, W / 2 - 370, y - 12, 14, PAL[0].main, time, 0, false, 1); drawSpirit(g, W / 2 + 370, y - 12, 14, PAL[1].main, time + 1, 0, false, -1); }
+  });
+  g.font = `700 18px ${FB}`;
+  for (let i = 0; i < 2; i++) { const I = inputs[i]; g.fillStyle = PAL[i].main; g.fillText(`${i + 1}. Oyuncu: ${I.gp ? '🎮 ' + I.gp.id.replace(/\(.*?\)/g, '').slice(0, 32) : (i ? 'Ok tuşları (ya da 2. kol)' : 'WASD (ya da 1. kol)')}`, W / 2 + (i ? 300 : -300), H - 70); }
+  g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = `700 16px ${FB}`;
+  const audioOk = AC && AC.state === 'running';
+  g.fillText(audioOk ? 'Kolu bağlamak için herhangi bir tuşuna basın  •  ✕ / Boşluk: seç' : '🔊 Ses için ekrana tıklayın ya da bir tuşa basın  •  Kolu bağlamak için herhangi bir tuşuna basın', W / 2, H - 30);
+}
+function drawControls(g) {
+  g.fillStyle = 'rgba(8,5,20,0.75)'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.font = `700 54px ${FD}`; g.fillStyle = '#ffe9b8'; g.fillText('Kontroller', W / 2, 110);
+  const rows = [['Süzül', 'Sol çubuk', 'WASD', 'Oklar'], ['Boya (basılı tut)', '✕  ya da  R2', 'F', 'J'], ['Renk Patlaması', '○', 'G', 'K'], ['Hayal seç', '□', 'R', 'L'], ['Hayal yerleştir', '△', 'T', 'I'], ['Renk değiştir', 'L1 / R1  (← →)', 'Q / E', 'U / O'], ['Fırça boyu', '↑ / ↓', 'X / Z', '. / ,'], ['Fotoğraf kaydet', 'SHARE', 'P', 'P'], ['Duraklat', 'OPTIONS', 'Esc', 'Backspace']];
+  const cx = [330, 700, 1010, 1290];
+  g.font = `700 22px ${FD}`; ['', 'PS4 Kolu', 'Klavye 1P', 'Klavye 2P'].forEach((h, i) => { g.fillStyle = i === 2 ? PAL[0].main : i === 3 ? PAL[1].main : '#fff'; g.fillText(h, cx[i], 180); });
+  rows.forEach((r, j) => { const y = 228 + j * 50; g.fillStyle = j % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)'; g.fillRect(150, y - 32, W - 300, 46); r.forEach((c, i) => { g.font = i ? `700 22px ${FB}` : `700 22px ${FD}`; g.fillStyle = i ? '#fff' : '#ffe9b8'; g.fillText(c, cx[i], y); }); });
+  g.font = `italic 700 20px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.8)';
+  g.fillText('İpucu: İkiniz aynı yeri boyayınca çiçekler açar ve İlham ✦ kazanırsınız. Yan yanayken ○ tuşuna birlikte basın: UYUM DALGASI!', W / 2, 720);
+  g.fillText('Kollar: PS4 kollarını USB ya da Bluetooth ile bağlayın; tarayıcının görmesi için her kolda bir tuşa basın.', W / 2, 756);
+  g.font = `700 20px ${FB}`; g.fillStyle = '#8dffa0'; g.fillText('○ / Esc  geri', W / 2, 830);
+}
+function drawChapters(g) {
+  drawTitleText(g);
+  g.textAlign = 'center'; g.font = `700 26px ${FD}`; g.fillStyle = '#fff'; g.fillText(solo ? 'Bölüm seç — 1 Oyuncu' : 'Bölüm seç — 2 Oyuncu', W / 2, 400);
+  const n = Math.min(unlocked, LEVELS.length);
+  LEVELS.forEach((L, i) => { const y = 460 + i * 64, sel = i === chapSel, locked = i >= n; g.fillStyle = sel ? 'rgba(255,255,255,0.22)' : 'rgba(14,10,30,0.55)'; rr(g, W / 2 - 330, y - 38, 660, 54, 27); g.fill(); g.font = `700 26px ${FB}`; g.fillStyle = locked ? 'rgba(255,255,255,0.3)' : sel ? '#fff' : 'rgba(255,255,255,0.75)'; g.fillText((locked ? '🔒 ' : '') + L.title, W / 2, y); });
+  g.font = `700 18px ${FB}`; g.fillStyle = '#8dffa0'; g.fillText('✕ başla   ○ geri', W / 2, H - 40);
+}
+let thumbCache = {};
+function drawSandboxSel(g) {
+  g.fillStyle = 'rgba(8,5,20,0.7)'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.font = `700 54px ${FD}`; g.fillStyle = '#ffe9b8'; g.fillText('Serbest Tuval', W / 2, 120);
+  g.font = `italic 700 22px ${FB}`; g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText('Düşman yok, sınır yok. Sınırsız ilhamla kendi dünyanızı birlikte yaratın.', W / 2, 165);
+  const T = THEMES[themeSel];
+  if (!thumbCache[T.id]) { const w = getWorld(T.id, T.seed); const c = mk(800, 450), cg = c.getContext('2d'); cg.drawImage(w.color, 0, 0, 800, 450); cg.globalAlpha = 1; const half = mk(800, 450), hg = half.getContext('2d'); hg.drawImage(w.grey, 0, 0, 800, 450); cg.save(); cg.beginPath(); cg.rect(0, 0, 400, 450); cg.clip(); cg.drawImage(half, 0, 0); cg.restore(); thumbCache[T.id] = c; }
+  g.fillStyle = '#fff'; g.fillRect(W / 2 - 410, 210, 820, 470); g.drawImage(thumbCache[T.id], W / 2 - 400, 220);
+  g.font = `700 44px ${FD}`; g.fillStyle = '#fff'; g.fillText('◀   ' + T.name + '   ▶', W / 2, 760);
+  THEMES.forEach((t, i) => { g.fillStyle = i === themeSel ? '#fff' : 'rgba(255,255,255,0.3)'; g.beginPath(); g.arc(W / 2 - 80 + i * 40, 800, 8, 0, TAU); g.fill(); });
+  g.font = `700 18px ${FB}`; g.fillStyle = '#8dffa0'; g.fillText('← → tema seç    ✕ başla    ○ geri', W / 2, H - 40);
+}
+function drawEnding(g) {
+  g.drawImage(scene.color, 0, 0); g.fillStyle = 'rgba(8,5,20,0.45)'; g.fillRect(0, 0, W, H);
+  drawParticles(g);
+  g.textAlign = 'center'; const a = clamp(endT / 2, 0, 1); g.globalAlpha = a;
+  g.font = `700 70px ${FD}`; g.lineWidth = 12; g.strokeStyle = 'rgba(20,10,40,0.7)'; g.strokeText('Prizma Yeniden Şarkı Söylüyor', W / 2, 110);
+  const gr = g.createLinearGradient(W / 2 - 500, 0, W / 2 + 500, 0); RAINBOW.forEach((c, i) => gr.addColorStop(i / 6, c)); g.fillStyle = gr; g.fillText('Prizma Yeniden Şarkı Söylüyor', W / 2, 110);
+  g.font = `italic 700 24px ${FB}`; g.fillStyle = '#fff'; g.fillText('Sizin yarattığınız dünya:', W / 2, 160);
+  for (let i = 0; i < 4; i++) {
+    const x = W / 2 - 520 + (i % 2) * 540 + 250, y = 200 + Math.floor(i / 2) * 300 + 130;
+    g.save(); g.translate(x, y); g.rotate((i % 2 ? 1 : -1) * 0.02 + Math.sin(endT + i) * 0.01);
+    g.fillStyle = '#fff'; g.fillRect(-250, -140, 500, 300);
+    if (gallery[i]) g.drawImage(gallery[i], -240, -130, 480, 250); else { g.fillStyle = '#ddd'; g.fillRect(-240, -130, 480, 250); }
+    g.font = `700 18px ${FB}`; g.fillStyle = '#333'; g.fillText(LEVELS[i].title, 0, 145); g.restore();
+  }
+  drawPortrait(g, 'safak', W / 2, 500, 70, time * 3);
+  g.font = `700 22px ${FB}`; g.fillStyle = '#ffe9b8'; g.fillText('Kıvılcım & Dalga  —  ve onlara hayat veren siz ikiniz', W / 2, H - 60);
+  if (endT > 2) { g.fillStyle = '#8dffa0'; g.font = `700 18px ${FB}`; g.fillText('✕ Ana menü  •  Serbest Tuval\'de yaratmaya devam edin!', W / 2, H - 24); }
+  g.globalAlpha = 1;
+}
+function render() {
+  ctx.save();
+  if (shakeT > 0) { shakeT -= 1 / 60; ctx.translate(rand(-shakeA, shakeA), rand(-shakeA, shakeA)); if (shakeT <= 0) shakeA = 0; }
+  if (state === 'ending') { drawEnding(ctx); }
+  else {
+    renderWorld(ctx, true);
+    drawWaves(ctx);
+    for (const b of blots) drawBlot(ctx, b);
+    drawOrbs(ctx);
+    drawPlayers(ctx);
+    drawParticles(ctx);
+    ctx.drawImage(vignette, 0, 0);
+    drawFloats(ctx);
+    if (state === 'title') drawMenu(ctx);
+    else if (state === 'controls') drawControls(ctx);
+    else if (state === 'chapters') drawChapters(ctx);
+    else if (state === 'sandboxSel') drawSandboxSel(ctx);
+    else if (state === 'play') {
+      if (!dlg || dlg.lines[dlg.i].w !== 'anlatici') drawHUD(ctx);
+      if (dlg) drawDialog(ctx);
+      if (card) drawCard(ctx);
+      if (paused) drawPause(ctx);
+    }
+  }
+  drawToasts(ctx);
+  ctx.restore();
+  if (fade > 0) { ctx.fillStyle = `rgba(6,4,16,${fade})`; ctx.fillRect(0, 0, W, H); }
+}
+
+/* ============================ BAŞLAT ============================ */
+addEventListener('gamepadconnected', e => audioUnlock());
+goTitle(); fade = 1;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  try { pollInput(); update(dt); render(); } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+let started = false;
+function boot() { if (started) return; started = true; last = performance.now(); requestAnimationFrame(frame); }
+if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 40px Fredoka'), document.fonts.load('700 20px Nunito')]).catch(() => { }).finally(boot); else boot();
+setTimeout(boot, 2000);
+</script>
+</body>
+</html>
