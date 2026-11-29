@@ -1,7 +1,8 @@
 # PS4 Kumandayla Robot Kol Simülasyonu (Faz 1)
 
 PS4 (DualShock 4) kumandasıyla, bilgisayar ekranındaki sanal bir robot kolu
-(KUKA iiwa, 7 eklemli) gerçek zamanlı olarak oynatırsın.
+gerçek zamanlı olarak oynatırsın. Simülasyondaki kol, `3d_parcalar` klasöründeki
+STL'lerle basılacak 6 eklemli kolun birebir aynısıdır.
 
 İleride aynı kumanda mantığı ESP32 + servo + PCA9685 ile gerçek bir kola
 taşınacak. Bu yüzden "kumandayı okuyan kısım" ile "kolu hareket ettiren kısım"
@@ -121,11 +122,10 @@ Kumanda bağlı değilse program çökmez, "Hiç kumanda bulunamadı" diye uyar�
 |---|---|
 | Sol çubuk yukarı/aşağı | Eklem 0 (taban dönüşü) |
 | Sol çubuk sağa/sola | Eklem 1 (omuz) |
-| Sağ çubuk yukarı/aşağı | Eklem 2 |
-| Sağ çubuk sağa/sola | Eklem 3 (dirsek) |
-| L1 / R1 | Eklem 4 |
-| Yön tuşu aşağı / yukarı | Eklem 5 |
-| Yön tuşu sol / sağ | Eklem 6 (bilek) |
+| Sağ çubuk yukarı/aşağı | Eklem 2 (dirsek) |
+| Sağ çubuk sağa/sola | Eklem 3 (bilek döndürme) |
+| L1 / R1 | Eklem 4 (bilek eğme) |
+| Yön tuşu sol / sağ | Eklem 5 (uç döndürme) |
 | **Options** | Kolu başlangıç pozisyonuna döndürür |
 
 Çubuğu ne kadar çok iterseniz eklem o kadar hızlı döner; bıraktığında olduğu
@@ -176,6 +176,7 @@ robot_arm_sim/
 └── utils.py       # clamp, deadzone, slew, log yardımcıları
 tests/             # Testler: python -m unittest discover tests
 3d_parcalar/       # Gerçek kolun 3D baskı parçaları (STL) ve montaj kılavuzu
+robot_arm_sim/model/  # Simülasyon modeli (3d_parcalar/model_olustur.py ile üretilir)
 ```
 
 ### Gerçek kola geçiş (sonraki fazlar için not)

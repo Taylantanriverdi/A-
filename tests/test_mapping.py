@@ -86,7 +86,7 @@ class TestSimulation(unittest.TestCase):
 
         sink = PyBulletSink(config, headless=True)
         try:
-            self.assertEqual(sink.joint_count(), 7)
+            self.assertEqual(sink.joint_count(), 6)
             # Sol çubuk tam yukarı (Y = -1) -> eklem 0 artı yönde dönmeli
             axes = [0.0, -1.0, 0.0, 0.0, -1.0, -1.0]
             buttons = [False] * 15

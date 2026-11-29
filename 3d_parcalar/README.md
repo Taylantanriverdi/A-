@@ -99,12 +99,19 @@ konuma (90°) getir.** Hornları ancak bundan sonra tak. Böylece kol, programı
 
 ---
 
-## 5. Ölçüleri değiştirmek
+## 5. Simülasyon
+
+Simülasyondaki kol bu parçalardan üretilir, yani ekranda gördüğün kol
+basacağın kolun aynısıdır. Eklemler ±90° ile sınırlı, tıpkı gerçek servolar gibi.
+Bütün eklemler 0'dayken (servolar ortada) kol dimdik yukarı bakar.
+
+## 6. Ölçüleri değiştirmek
 
 Bütün parçalar tek bir dosyadan üretiliyor: `robot_kol.scad`. En üstteki
 "AYARLAR" bölümünde servo ölçüleri, horn çapı, rulman ölçüleri ve kol uzunlukları
 (`L1`, `L2`, `L3`) var. Değişiklik gerekirse ölçüyü bana söylemen yeterli,
-dosyaları yeniden üretip güncellemeye eklerim.
+dosyaları ve simülasyon modelini yeniden üretip güncellemeye eklerim
+(`python 3d_parcalar/model_olustur.py`).
 
 Kendin değiştirmek istersen ücretsiz [OpenSCAD](https://openscad.org) ile
 dosyayı aç, `part = "ust_kol";` gibi istediğin parçayı seç, F6 (Render),

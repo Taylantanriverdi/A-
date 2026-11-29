@@ -353,4 +353,19 @@ if (part=="bilek")          translate([0,0,R]) bilek();
 if (part=="uc_flans")       translate([0,0,8]) rotate([180,0,0]) uc_flans();
 if (part=="ara_pul")        ara_pul();
 if (part=="montaj")         montaj();
+
+// Simülasyon modeli: her bağlantı kendi eklem çerçevesinde (baskı yönünde değil)
+if (part=="model_taban")          { taban_govde(); translate([0,0,skirt_h]) taban_ust(); }
+if (part=="model_taban_servo")    translate([0,0,skirt_h]) servo_dummy();
+if (part=="model_tabla")          { doner_tabla(); translate([0,0,hub_bot-disc_bot]) taban_gobek(); }
+if (part=="model_tabla_servo")    translate([-hc,0,tt_axis]) clevis_servo("down");
+if (part=="model_ust_kol")        ust_kol();
+if (part=="model_ust_kol_servo")  translate([0,L1,0]) clevis_servo("back");
+if (part=="model_on_kol")         on_kol();
+if (part=="model_on_kol_servo")   translate([hc,L2-5,0]) multmatrix(M_end) servo_dummy();
+if (part=="model_bilek_dondurme")       bilek_dondurme();
+if (part=="model_bilek_dondurme_servo") translate([-hc,0,40]) clevis_servo("down");
+if (part=="model_bilek")          bilek();
+if (part=="model_bilek_servo")    translate([hc,L3-5,0]) multmatrix(M_end) servo_dummy();
+if (part=="model_uc_flans")       uc_flans();
 if (part=="montaj_dik")     montaj(0, 0, 0);

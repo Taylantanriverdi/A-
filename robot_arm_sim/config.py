@@ -19,13 +19,16 @@ ayarlarim.py'deki her değer buradaki değerin yerine geçer ve asla ezilmez.
 """
 
 import math
+import os
 
 # ---------------------------------------------------------------------------
 # Robot modeli
 # ---------------------------------------------------------------------------
 
-# pybullet_data içindeki göreli yol VEYA kendi URDF dosyanın tam yolu.
-URDF_PATH = "kuka_iiwa/model.urdf"
+# Varsayılan: 3D baskı ile üretilecek kendi kolumuz (3d_parcalar klasöründeki
+# STL'lerden 3d_parcalar/model_olustur.py ile üretildi).
+# Eski KUKA koluna dönmek için:  URDF_PATH = "kuka_iiwa/model.urdf"
+URDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model", "robot_kol.urdf")
 
 # Robotun tabanı yere sabitlensin mi?
 URDF_FIXED_BASE = True
@@ -40,7 +43,9 @@ CONTINUOUS_JOINT_LIMIT = math.pi
 # Başlangıç (home) pozisyonu — radyan, eklem sırasıyla.
 # Eklem sayısından kısaysa eksik eklemler 0 kabul edilir, uzunsa fazlası yok sayılır.
 # ---------------------------------------------------------------------------
-HOME_POSITION = [0.0, 0.4, 0.0, -1.2, 0.0, 0.8, 0.0]
+# 0 = servo ortada (90°). Bizim kolda hepsi 0 iken kol dimdik yukarı bakar;
+# gerçek kolda da hornlar servolar ortadayken takılır.
+HOME_POSITION = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 # ---------------------------------------------------------------------------
 # Kumanda girdisi
@@ -76,8 +81,7 @@ AXIS_TO_JOINT = {
 #   7=L3 8=R3 9=L1 10=R1 11=Yukarı 12=Aşağı 13=Sol 14=Sağ
 BUTTONS_TO_JOINT = {
     4: (9, 10),   # L1 / R1           -> eklem 4
-    5: (12, 11),  # Aşağı / Yukarı ok -> eklem 5
-    6: (13, 14),  # Sol / Sağ ok      -> eklem 6
+    5: (13, 14),  # Sol / Sağ ok      -> eklem 5
 }
 
 # Tetik çifti -> eklem eşlemesi (L2/R2 gibi basınca -1'den +1'e giden eksenler).
@@ -135,10 +139,10 @@ JOYSTICK_INDEX = 0
 # ---------------------------------------------------------------------------
 # Görünüm (sadece GUI modunda)
 # ---------------------------------------------------------------------------
-CAMERA_DISTANCE = 2.0
+CAMERA_DISTANCE = 0.9
 CAMERA_YAW = 50.0
-CAMERA_PITCH = -30.0
-CAMERA_TARGET = (0.0, 0.0, 0.5)
+CAMERA_PITCH = -25.0
+CAMERA_TARGET = (0.0, 0.0, 0.25)
 GRAVITY = -9.81
 
 
