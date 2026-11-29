@@ -32,6 +32,8 @@ class PyBulletSink(RobotSink):
 
         if not headless:
             p.configureDebugVisualizer(p.COV_ENABLE_GUI, 0, physicsClientId=self._client)
+            # PyBullet'in kendi tuş kısayollarını kapat (klavye ile kol kontrolü için)
+            p.configureDebugVisualizer(p.COV_ENABLE_KEYBOARD_SHORTCUTS, 0, physicsClientId=self._client)
             p.resetDebugVisualizerCamera(
                 cfg.CAMERA_DISTANCE, cfg.CAMERA_YAW, cfg.CAMERA_PITCH, cfg.CAMERA_TARGET,
                 physicsClientId=self._client,
@@ -119,6 +121,17 @@ class PyBulletSink(RobotSink):
         """Simülasyondaki gerçek eklem açıları."""
         states = p.getJointStates(self._robot, self._joint_ids, physicsClientId=self._client)
         return [s[0] for s in states]
+
+    def keyboard_events(self) -> dict:
+        """Simülasyon penceresindeki tuş olayları: {tuş kodu: durum bitleri}."""
+        return p.getKeyboardEvents(physicsClientId=self._client)
+
+    def show_text(self, lines: list[str], position=(-0.30, 0.0, 0.12)) -> None:
+        """Sahneye yardım yazısı ekler (sadece pencereli modda görünür)."""
+        x, y, z = position
+        for i, line in enumerate(lines):
+            p.addUserDebugText(line, [x, y, z + 0.022 * (len(lines) - i)], textColorRGB=[0.1, 0.1, 0.1],
+                               textSize=1.2, physicsClientId=self._client)
 
     def is_alive(self) -> bool:
         return p.isConnected(self._client)

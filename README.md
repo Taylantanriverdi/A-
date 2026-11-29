@@ -103,7 +103,18 @@ Bir pencere açılır ve robot kol görünür. Konsolda kumandanın adı, eksen
 sayısı ve eklem sayısı yazar. Kapatmak için konsolda **Ctrl+C**'ye bas ya da
 pencereyi kapat.
 
-Kumanda bağlı değilse program çökmez, "Hiç kumanda bulunamadı" diye uyarır.
+Kumanda bağlı değilse simülasyon yine açılır ve kolu **klavyeyle** oynatırsın
+(önce simülasyon penceresine bir kere tıkla):
+
+| Tuş | Ne döner |
+|---|---|
+| Q / A | Taban |
+| W / S | Omuz |
+| E / D | Dirsek |
+| R / F | Bilek döndürme |
+| T / G | Bilek eğme |
+| Y / H | Uç döndürme |
+| Boşluk | Başlangıç duruşu |
 
 ### Ek seçenekler
 | Komut | Ne yapar |
@@ -172,6 +183,7 @@ robot_arm_sim/
 ├── sink.py        # RobotSink arayüzü: "eklemlere şu açıları uygula"
 ├── simulator.py   # PyBullet simülasyonu (RobotSink'i uygular). Kumandadan habersiz.
 ├── joy_test.py    # Kumanda test aracı
+├── keyboard_input.py  # Kumanda yoksa klavye ile kontrol
 ├── tus_ata.py     # Tuş atama sihirbazı (TUS_ATA.bat)
 └── utils.py       # clamp, deadzone, slew, log yardımcıları
 tests/             # Testler: python -m unittest discover tests

@@ -155,5 +155,22 @@ class TestWizard(unittest.TestCase):
         self.assertEqual(open(path, encoding="utf-8").read().count(tus_ata.BEGIN_MARK), 1)
 
 
+class TestKeyboard(unittest.TestCase):
+    def test_keys_become_virtual_buttons(self):
+        from robot_arm_sim.keyboard_input import KeyboardController, help_lines
+        events = {}
+        kb = KeyboardController(lambda: events, {0: ("a", "q"), 1: ("s", "w")}, " ")
+        events.update({ord("q"): 1 | 2})          # Q basıldı
+        st = kb.read()
+        v = mapping.joint_velocities(st.axes, st.buttons, 2, kb.mapping["axes"], kb.mapping["buttons"],
+                                     0.15, 1.0, kb.mapping["triggers"])
+        self.assertEqual(v, [1.0, 0.0])
+        events.clear(); events.update({ord("q"): 4, ord(" "): 1 | 2})   # Q bırakıldı, boşluk basıldı
+        st = kb.read()
+        self.assertFalse(st.buttons[1])
+        self.assertTrue(st.buttons[kb.mapping["home"]])
+        self.assertTrue(any("BOSLUK" in l for l in help_lines({0: ("a", "q")}, ["taban"], " ")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,28 +36,42 @@ def main(argv=None) -> int:
     from .app import run
     from .controller import GamepadController, NoGamepadError
 
+    from .simulator import PyBulletSink
+
+    controller = None
     try:
         controller = GamepadController(args.joystick_index)
     except NoGamepadError as exc:
-        log.error("%s", exc)
-        return 1
+        log.warning("%s", exc)
+        if args.headless:
+            log.error("Pencere olmadan (--headless) klavye kullanılamaz, çıkılıyor.")
+            return 1
+        log.warning("Kumanda olmadan devam ediliyor: kolu KLAVYE ile oynatabilirsin.")
 
-    log.info("Kumanda      : %s", controller.name)
-    log.info("Eksen sayısı : %d  |  Buton: %d  |  Yön tuşu (hat): %d",
-             controller.num_axes, controller.num_buttons, controller.num_hats)
-
-    from .simulator import PyBulletSink
+    if controller is not None:
+        log.info("Kumanda      : %s", controller.name)
+        log.info("Eksen sayısı : %d  |  Buton: %d  |  Yön tuşu (hat): %d",
+                 controller.num_axes, controller.num_buttons, controller.num_hats)
 
     try:
         sink = PyBulletSink(config, urdf_path=args.urdf, headless=args.headless)
     except RuntimeError as exc:
         log.error("%s", exc)
-        controller.close()
+        if controller is not None:
+            controller.close()
         return 1
+
+    if controller is None:
+        from .keyboard_input import KeyboardController, help_lines
+        controller = KeyboardController(sink.keyboard_events, config.KEYBOARD_TO_JOINT, config.KEYBOARD_HOME)
+        lines = help_lines(config.KEYBOARD_TO_JOINT, config.KEYBOARD_JOINT_NAMES, config.KEYBOARD_HOME)
+        for line in lines:
+            log.info("%s", line)
+        sink.show_text(lines)
 
     log.info("URDF         : %s", sink.urdf_path)
     log.info("Eklem sayısı : %d  (%s)", sink.joint_count(), ", ".join(sink.joint_names()))
-    log.info("Kapatmak için Ctrl+C. Başlangıç pozisyonu için buton %s.", config.HOME_BUTTON)
+    log.info("Kapatmak için Ctrl+C ya da simülasyon penceresini kapat.")
 
     try:
         run(controller, sink, config, duration=args.duration)

@@ -31,6 +31,13 @@ def run(controller, sink, cfg, duration: float | None = None) -> None:
     else:
         sink.apply_joint_targets(home)
 
+    # Kontrolcü kendi eşlemesini getirebilir (ör. klavye); yoksa config'teki kumanda eşlemesi
+    m = getattr(controller, "mapping", None) or {
+        "axes": cfg.AXIS_TO_JOINT, "buttons": cfg.BUTTONS_TO_JOINT,
+        "triggers": getattr(cfg, "TRIGGERS_TO_JOINT", {}), "home": cfg.HOME_BUTTON,
+    }
+    quit_button = None if getattr(controller, "mapping", None) else cfg.QUIT_BUTTON
+
     previous_buttons: list[bool] = []
     start = time.monotonic()
     next_tick = start
@@ -44,19 +51,19 @@ def run(controller, sink, cfg, duration: float | None = None) -> None:
 
         state = controller.read()
 
-        if mapping.button_pressed_edge(state.buttons, previous_buttons, cfg.QUIT_BUTTON):
+        if mapping.button_pressed_edge(state.buttons, previous_buttons, quit_button):
             log.info("Çıkış butonuna basıldı.")
             break
 
-        if mapping.button_pressed_edge(state.buttons, previous_buttons, cfg.HOME_BUTTON):
+        if mapping.button_pressed_edge(state.buttons, previous_buttons, m["home"]):
             log.info("Başlangıç pozisyonuna dönülüyor.")
             targets = list(home)
         else:
             velocities = mapping.joint_velocities(
                 state.axes, state.buttons, n,
-                cfg.AXIS_TO_JOINT, cfg.BUTTONS_TO_JOINT,
+                m["axes"], m["buttons"],
                 cfg.DEADZONE, cfg.JOINT_SPEED,
-                getattr(cfg, "TRIGGERS_TO_JOINT", {}),
+                m["triggers"],
             )
             targets = mapping.update_targets(targets, velocities, limits, dt)
 

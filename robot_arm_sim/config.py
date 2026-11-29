@@ -97,6 +97,19 @@ TRIGGERS_TO_JOINT = {}
 # Kolu başlangıç pozisyonuna döndüren buton (SDL2'de DS4 "Options" = 6).
 HOME_BUTTON = 6
 
+# Kumanda bulunamazsa klavye ile kontrol (simülasyon penceresine tıklayıp kullan).
+#   anahtar : eklem numarası,  değer : (eksi yön tuşu, artı yön tuşu)
+KEYBOARD_TO_JOINT = {
+    0: ("a", "q"),   # taban
+    1: ("s", "w"),   # omuz
+    2: ("d", "e"),   # dirsek
+    3: ("f", "r"),   # bilek döndürme
+    4: ("g", "t"),   # bilek eğme
+    5: ("h", "y"),   # uç döndürme
+}
+KEYBOARD_HOME = " "  # boşluk tuşu: başlangıç pozisyonu
+KEYBOARD_JOINT_NAMES = ["taban", "omuz", "dirsek", "bilek döndürme", "bilek eğme", "uç döndürme"]
+
 # Tuş atama aracında (TUS_ATA.bat) gösterilecek isimler — SDL2 DualShock 4 düzeni.
 AXIS_NAMES = {0: "Sol çubuk X", 1: "Sol çubuk Y", 2: "Sağ çubuk X",
               3: "Sağ çubuk Y", 4: "L2", 5: "R2"}
