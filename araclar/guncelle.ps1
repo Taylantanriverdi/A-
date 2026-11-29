@@ -8,9 +8,9 @@ $url  = 'https://github.com/taylantanriverdi/a-/archive/refs/heads/claude/ps4-ro
 $root = Split-Path -Parent $PSScriptRoot
 $tmp  = Join-Path $env:TEMP ('robotkol_' + [guid]::NewGuid().ToString('N'))
 $batChanged = $false
-$projectFolders = @('robot_arm_sim', 'tests', 'araclar')
-$projectFiles   = @('BASLAT.bat', 'KUMANDA_TEST.bat', 'TUS_ATA.bat', 'README.md',
-                    'requirements.txt', '.gitignore', '.gitattributes')
+$projectFolders = @('robot_arm_sim', 'araclar')
+$projectFiles   = @('BASLAT.bat', 'GUNCELLE.bat', 'KUMANDA_TEST.bat', 'TUS_ATA.bat',
+                    'README.md', 'requirements.txt')
 
 try {
     $ErrorActionPreference = 'Stop'
@@ -24,6 +24,7 @@ try {
     $changed = 0
     foreach ($file in Get-ChildItem $src -Recurse -File) {
         $rel = $file.FullName.Substring($src.Length + 1)
+        if ($rel -like '*__pycache__*') { continue }
         $top = $rel.Split('\')[0]
         if (-not (($projectFolders -contains $top) -or ($projectFiles -contains $rel))) { continue }
         $dst = Join-Path $root $rel

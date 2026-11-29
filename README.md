@@ -11,13 +11,17 @@ birbirinden ayrı tutuldu.
 
 ## En kolay yol (Windows): tek tık
 
-1. Kumandayı USB kabloyla tak.
-2. Klasördeki **`BASLAT.bat`** dosyasına çift tıkla.
+**İlk kurulum (bir kere):** Komut penceresine (cmd) şunu yapıştırıp Enter'a bas:
+```bat
+powershell -NoProfile -Command "iwr https://raw.githubusercontent.com/taylantanriverdi/a-/claude/ps4-robot-arm-sim-y550vr/ROBOTKOL_KUR.bat -OutFile $env:USERPROFILE\Desktop\ROBOTKOL_KUR.bat -UseBasicParsing" && "%USERPROFILE%\Desktop\ROBOTKOL_KUR.bat"
+```
+Masaüstünde **`robotkol`** klasörü oluşur, içine sadece robot kol dosyaları iner
+ve simülasyon açılır. Masaüstündeki `ROBOTKOL_KUR.bat` ile kurulumu istediğin zaman
+tekrarlayabilirsin.
 
-Bu dosya her açılışta sırayla şunları yapar:
-- GitHub'dan en son sürümü indirir (internet yoksa bu adımı atlar).
-- Eksik programları kurar (ilk seferde Microsoft C++ araçları ve PyBullet için 20-30 dakika sürebilir).
-- Simülasyonu açar.
+**Sonrası (`robotkol` klasöründe):**
+- **`BASLAT.bat`**: güncellemeleri indirir, eksikleri kurar, simülasyonu açar.
+- **`GUNCELLE.bat`**: sadece günceller, simülasyonu açmaz.
 
 **`TUS_ATA.bat`**: hangi çubuk/buton/tetiğin hangi eklemi döndüreceğini seçersin.
 Her eklem için sırayla soru sorar; kumandada istediğin şeyi oynatman yeterli.
@@ -25,9 +29,6 @@ Seçimler `robot_arm_sim\ayarlarim.py` dosyasına kaydedilir.
 
 **`KUMANDA_TEST.bat`**: kumandanın hangi tuşunun hangi numara olduğunu gösterir.
 
-> Not: Bu depo başka projelerini (HTML dosyaları) de içerdiği için ilk ZIP
-> indirmesinde onlar da gelir; robot kol için gerekli değiller, silebilirsin.
-> `BASLAT.bat` güncellerken sadece robot kol dosyalarını indirir.
 
 > Kendi ayarlarını `config.py` yerine `robot_arm_sim\ayarlarim.py` dosyasına yaz,
 > yoksa güncelleme onları siler. Ayrıntı için `config.py` dosyasının başına bak.
