@@ -175,6 +175,7 @@ robot_arm_sim/
 ├── tus_ata.py     # Tuş atama sihirbazı (TUS_ATA.bat)
 └── utils.py       # clamp, deadzone, slew, log yardımcıları
 tests/             # Testler: python -m unittest discover tests
+3d_parcalar/       # Gerçek kolun 3D baskı parçaları (STL) ve montaj kılavuzu
 ```
 
 ### Gerçek kola geçiş (sonraki fazlar için not)

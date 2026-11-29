@@ -8,7 +8,7 @@ $url  = 'https://github.com/taylantanriverdi/a-/archive/refs/heads/claude/ps4-ro
 $root = Split-Path -Parent $PSScriptRoot
 $tmp  = Join-Path $env:TEMP ('robotkol_' + [guid]::NewGuid().ToString('N'))
 $batChanged = $false
-$projectFolders = @('robot_arm_sim', 'araclar')
+$projectFolders = @('robot_arm_sim', 'araclar', '3d_parcalar')
 $projectFiles   = @('BASLAT.bat', 'GUNCELLE.bat', 'KUMANDA_TEST.bat', 'TUS_ATA.bat',
                     'README.md', 'requirements.txt')
 
