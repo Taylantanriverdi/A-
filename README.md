@@ -18,7 +18,9 @@ Kameranın vücudunu tanıdığı 3B sonsuz koşu oyunu. Three.js ile neon şehi
 
 **Modlar:** Klasik (3 can, kalp +1 can verir, en fazla 5) ve Sınırsız can (oyun hiç bitmez; her çarpma −25 puan, kalp +5 altın verir; "Koşuyu bitir" düğmesi ya da kamerada iki eli 2 sn havada tutarak bitirilir).
 
-Altın puan verir. Oyun bitince iki elini başının üstüne kaldırıp 1 saniye tutarsan yeniden başlar.
+Altın puan verir.
+
+**Karakter:** Kamuflaj kapüşonlu, koyu saçlı bir çocuk. Menüdeki "Yüz fotoğrafı seç" ile bir yüz fotoğrafı yüklenirse karakterin yüzüne yerleşir ve her altın toplandığında ekranda belirir (fotoğraf yalnızca tarayıcıda saklanır, hiçbir yere gönderilmez). Oyun bitince iki elini başının üstüne kaldırıp 1 saniye tutarsan yeniden başlar.
 
 ### Nasıl açılır
 Kamera izni yalnızca `https://` veya `localhost` üzerinde çalışır:
