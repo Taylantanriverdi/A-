@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parmak Arena</title>
+<style>
+  :root { --bg:#05060a; --fg:#f4f4f6; --muted:#9aa0ad; --accent:#22d3ee; --pink:#f472b6; --gold:#facc15; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; user-select:none; }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block; touch-action:none; }
+  video { display:none; }
+  #chips { position:fixed; top:12px; right:12px; display:flex; gap:8px; z-index:2; }
+  .chip { background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.18); color:var(--fg);
+    padding:7px 12px; border-radius:999px; font-size:13px; cursor:pointer; backdrop-filter:blur(6px); }
+  .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  #start { position:fixed; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px; padding:16px; text-align:center; background:radial-gradient(circle at 50% 35%,#16213a,#05060a 70%); }
+  #start h1 { margin:0; font-size:clamp(34px,8vw,64px); background:linear-gradient(90deg,var(--accent),var(--pink));
+    -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #start p { margin:0; color:var(--muted); max-width:560px; line-height:1.55; }
+  .modes { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; max-width:640px; }
+  .mode { flex:1 1 240px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:16px;
+    padding:14px; text-align:left; font-size:14px; color:var(--muted); line-height:1.5; }
+  .mode b { color:var(--fg); font-size:16px; }
+  #start button { font-size:18px; padding:14px 28px; border-radius:999px; border:0; font-weight:700; cursor:pointer; }
+  #btnCam { background:linear-gradient(90deg,var(--accent),var(--pink)); color:#081018; }
+  #btnMouse { background:transparent; color:var(--muted); border:1px solid rgba(255,255,255,.2) !important; font-size:14px !important; padding:10px 18px !important; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="c"></canvas>
+<div id="chips">
+  <button class="chip" id="tSkel" aria-pressed="true">İskelet</button>
+  <button class="chip" id="tSound" aria-pressed="true">Ses</button>
+</div>
+
+<div id="start">
+  <h1>Parmak Arena</h1>
+  <p>Kamera ellerini ve 21 eklemini takip eder. Oyunu tamamen ellerinle oynarsın, menüde bile fare gerekmez.</p>
+  <div class="modes">
+    <div class="mode"><b>⚔️ Kes!</b><br>İşaret parmağın bir kılıç. Fırlayan meyveleri hızlı bir hareketle havada kes. Bombalara dokunma, meyve kaçırma. Tek hamlede birkaç meyve kesersen kombo yaparsın.</div>
+    <div class="mode"><b>👉 Parmak Tabancası</b><br>Elini tabanca yap (işaret parmağı uzun, diğerleri kapalı). Başparmağını indirince ateş edersin. 60 saniyede uzaylıları vur, civcivlere ateş etme!</div>
+  </div>
+  <button id="btnCam">📷 Kamerayı Aç ve Oyna</button>
+  <button id="btnMouse">Kamerasız dene (fare / dokunma)</button>
+  <p id="err" style="color:#f87171"></p>
+</div>
+
+<script type="module">
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+const video = document.getElementById('video');
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const opts = { skel:true, sound:true };
+for (const [id, k] of [['tSkel','skel'],['tSound','sound']]) {
+  const b = document.getElementById(id);
+  b.onclick = () => { opts[k] = !opts[k]; b.setAttribute('aria-pressed', opts[k]); };
+}
+
+// ================= Ekran =================
+let W = 0, H = 0, U = 1; // U: ölçek birimi
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; U = Math.min(W, H) / 100;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const best = { slice: store.get('pa_best_slice', 0), gun: store.get('pa_best_gun', 0) };
+
+// ================= Ses =================
+let ac = null, out = null;
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination);
+  } catch { ac = null; }
+}
+function noise(dur, f, q, vol, type = 'bandpass') {
+  if (!ac || !opts.sound) return;
+  const len = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const s = ac.createBufferSource(); s.buffer = b;
+  const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  const g = ac.createGain(); g.gain.value = vol;
+  s.connect(fl).connect(g).connect(out); s.start();
+}
+function tone(f0, f1, dur, vol, type = 'sine') {
+  if (!ac || !opts.sound) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(out); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  swish: () => noise(0.18, 2500, 0.8, 0.5),
+  slice: () => { noise(0.12, 4000, 2, 0.6); tone(900, 300, 0.12, 0.15, 'triangle'); },
+  boom: () => { noise(0.8, 180, 0.6, 1.2, 'lowpass'); tone(120, 30, 0.6, 0.5, 'sawtooth'); },
+  shot: () => { noise(0.15, 1200, 0.7, 0.9); tone(300, 60, 0.1, 0.3, 'square'); },
+  hit: () => { tone(500, 1400, 0.15, 0.25, 'triangle'); },
+  bad: () => { tone(300, 90, 0.35, 0.3, 'sawtooth'); },
+  combo: n => { for (let i = 0; i < Math.min(n, 5); i++) setTimeout(() => tone(600 + i * 150, 900 + i * 150, 0.12, 0.2, 'triangle'), i * 70); },
+  tick: () => tone(1200, 1200, 0.04, 0.1, 'square'),
+  select: () => { tone(500, 1000, 0.12, 0.25, 'triangle'); setTimeout(() => tone(800, 1600, 0.15, 0.25, 'triangle'), 90); },
+};
+
+// ================= El takibi =================
+let landmarker = null, lastVT = -1, useCam = false;
+const hands = [];               // bu karedeki eller
+const handMem = new Map();      // etiket -> kalıcı veri (iz, nişangah, tetik)
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+async function initTracker() {
+  const { FilesetResolver, HandLandmarker } = await import(MP + "/vision_bundle.mjs");
+  const fs = await FilesetResolver.forVisionTasks(MP + "/wasm");
+  const mk = delegate => HandLandmarker.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numHands: 2,
+    minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+  });
+  try { landmarker = await mk("GPU"); } catch { landmarker = await mk("CPU"); }
+}
+async function initCamera() {
+  const st = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
+  video.srcObject = st; await video.play();
+}
+function vRect() {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9, s = Math.max(W / vw, H / vh);
+  return { dx: (W - vw * s) / 2, dy: (H - vh * s) / 2, dw: vw * s, dh: vh * s };
+}
+
+function memFor(label) {
+  if (!handMem.has(label)) handMem.set(label, { trail: [], aim: null, cocked: false, lastShot: 0, seen: 0, sliceT: 0, sliceN: 0 });
+  return handMem.get(label);
+}
+
+function updateHands(res, now) {
+  hands.length = 0;
+  const r = vRect();
+  (res.landmarks || []).forEach((lm, i) => {
+    const pts = lm.map(p => ({ x: r.dx + (1 - p.x) * r.dw, y: r.dy + p.y * r.dh })); // ayna
+    let label = res.handedness?.[i]?.[0]?.categoryName || 'h' + i;
+    if (hands.some(h => h.label === label)) label += '2';
+    const size = dist(pts[0], pts[9]) || 1;
+    const ext = (tip, pip) => dist(pts[tip], pts[0]) > dist(pts[pip], pts[0]) * 1.12;
+    const fingers = { index: ext(8, 6), middle: ext(12, 10), ring: ext(16, 14), pinky: ext(20, 18) };
+    const gunPose = fingers.index && !fingers.ring && !fingers.pinky;
+    const thumb = Math.min(dist(pts[4], pts[5]), dist(pts[4], pts[6])) / size;
+    hands.push({ pts, label, size, tip: pts[8], fingers, gunPose, thumb, cursor: true });
+  });
+  const seen = new Set();
+  for (const h of hands) {
+    seen.add(h.label);
+    const m = memFor(h.label); m.seen = now;
+    m.trail.push({ x: h.tip.x, y: h.tip.y, t: now });
+    while (m.trail.length && now - m.trail[0].t > 180) m.trail.shift();
+    m.aim = m.aim ? { x: m.aim.x + (h.tip.x - m.aim.x) * 0.55, y: m.aim.y + (h.tip.y - m.aim.y) * 0.55 } : { ...h.tip };
+    h.mem = m;
+  }
+  for (const [k, m] of handMem) if (!seen.has(k) && k !== 'mouse' && now - m.seen > 300) handMem.delete(k);
+}
+
+// Fare / dokunma eli
+const mouse = { x: -1, y: -1, down: false, clicked: false, active: false };
+cv.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+cv.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.down = true; mouse.clicked = true; mouse.active = true; initAudio(); });
+addEventListener('pointerup', () => mouse.down = false);
+
+// Tüm "imleçler" (eller + fare)
+function pointers(now) {
+  const list = hands.map(h => ({ x: h.mem.aim.x, y: h.mem.aim.y, raw: h.tip, mem: h.mem, hand: h }));
+  if (mouse.active && !useCam || (mouse.active && hands.length === 0 && mouse.down)) {
+    const m = memFor('mouse'); m.seen = now;
+    if (mouse.down) { m.trail.push({ x: mouse.x, y: mouse.y, t: now }); }
+    while (m.trail.length && (now - m.trail[0].t > 180 || !mouse.down)) m.trail.shift();
+    m.aim = { x: mouse.x, y: mouse.y };
+    list.push({ x: mouse.x, y: mouse.y, raw: { x: mouse.x, y: mouse.y }, mem: m, mouse: true });
+  }
+  return list;
+}
+
+// ================= Parçacıklar & yazılar =================
+const parts = [], floats = [];
+let shake = 0, flash = 0;
+function burst(x, y, color, n, sp = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = (2 + Math.random() * 9) * sp * U * 0.12;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, color, s: (1 + Math.random() * 2.5) * U * 0.25 });
+  }
+}
+function floatText(x, y, text, color, size = 5) { floats.push({ x, y, text, color, size, life: 1 }); }
+function stepFx(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.35 * U * 0.12; p.vx *= 0.97; p.life -= dt * 1.4;
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.y -= U * 0.25; f.life -= dt * 0.9; if (f.life <= 0) floats.splice(i, 1); }
+  shake *= 0.88; flash *= 0.85;
+}
+function drawFx() {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const p of parts) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill(); }
+  ctx.restore();
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of floats) {
+    ctx.globalAlpha = Math.min(1, f.life * 1.5); ctx.font = `900 ${f.size * U}px system-ui,sans-serif`;
+    ctx.lineWidth = U * 0.6; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.restore();
+}
+
+// ================= Kalıcı durum =================
+let scene = 'menu';          // menu | slice | gun | over
+let game = null;
+let lastMode = 'slice';
+
+// ================= Elle seçilen düğmeler =================
+function hoverButtons(btns, ptrs, dt) {
+  for (const b of btns) {
+    const over = ptrs.some(p => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h);
+    const clicked = mouse.clicked && mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h;
+    b.fill = over ? Math.min(1, (b.fill || 0) + dt / 0.9) : Math.max(0, (b.fill || 0) - dt * 2);
+    if (b.fill >= 1 || clicked) { b.fill = 0; sfx.select(); b.action(); return; }
+  }
+}
+function drawButton(b) {
+  ctx.save();
+  const r = b.h / 2;
+  ctx.fillStyle = 'rgba(10,14,24,.75)';
+  roundRect(b.x, b.y, b.w, b.h, r); ctx.fill();
+  if (b.fill > 0) {
+    ctx.save(); roundRect(b.x, b.y, b.w, b.h, r); ctx.clip();
+    const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0); g.addColorStop(0, b.c1); g.addColorStop(1, b.c2);
+    ctx.fillStyle = g; ctx.globalAlpha = 0.85; ctx.fillRect(b.x, b.y, b.w * b.fill, b.h); ctx.restore();
+  }
+  ctx.lineWidth = 2; ctx.strokeStyle = b.c1; roundRect(b.x, b.y, b.w, b.h, r); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `800 ${Math.min(b.h * 0.36, U * 5)}px system-ui,sans-serif`;
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 - (b.sub ? b.h * 0.12 : 0));
+  if (b.sub) { ctx.font = `500 ${Math.min(b.h * 0.2, U * 2.6)}px system-ui,sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText(b.sub, b.x + b.w / 2, b.y + b.h * 0.72); }
+  ctx.restore();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+function menuButtons() {
+  const bw = Math.min(W * 0.4, 380), bh = Math.max(70, H * 0.14), gap = W * 0.04;
+  const narrow = W < 640;
+  if (narrow) {
+    const x = (W - Math.min(W - 32, 380)) / 2, w = Math.min(W - 32, 380);
+    return [
+      { x, y: H * 0.42, w, h: bh, label: '⚔️ Kes!', sub: 'Rekor: ' + best.slice, c1: '#22d3ee', c2: '#a78bfa', action: () => startGame('slice') },
+      { x, y: H * 0.42 + bh + 20, w, h: bh, label: '👉 Parmak Tabancası', sub: 'Rekor: ' + best.gun, c1: '#f472b6', c2: '#facc15', action: () => startGame('gun') },
+    ];
+  }
+  return [
+    { x: W / 2 - bw - gap / 2, y: H * 0.5, w: bw, h: bh, label: '⚔️ Kes!', sub: 'Rekor: ' + best.slice, c1: '#22d3ee', c2: '#a78bfa', action: () => startGame('slice') },
+    { x: W / 2 + gap / 2, y: H * 0.5, w: bw, h: bh, label: '👉 Parmak Tabancası', sub: 'Rekor: ' + best.gun, c1: '#f472b6', c2: '#facc15', action: () => startGame('gun') },
+  ];
+}
+let btnCache = { key: '', btns: [] };
+function getButtons(key, make) {
+  const k = key + W + 'x' + H;
+  if (btnCache.key !== k) btnCache = { key: k, btns: make() };
+  return btnCache.btns;
+}
+
+// ================= Mod 1: Kes! =================
+const FRUITS = ['🍉', '🍊', '🍎', '🍋', '🍍', '🥝', '🍑', '🍇', '🍓', '🥥'];
+const JUICE = { '🍉': '#ff3b5c', '🍊': '#ff9f1a', '🍎': '#ff2d2d', '🍋': '#ffe14d', '🍍': '#ffd23f', '🥝': '#7bdc3a', '🍑': '#ffab76', '🍇': '#a855f7', '🍓': '#ff3366', '🥥': '#f5f5f5' };
+
+function startGame(mode) {
+  lastMode = mode; scene = mode; parts.length = 0; floats.length = 0;
+  game = { mode, score: 0, t: 0, objs: [], halves: [], spawnT: 1.0, lives: 3, timeLeft: 60, combo: 0, lastTick: 60 };
+  btnCache.key = '';
+  floatText(W / 2, H / 2, mode === 'slice' ? 'KES!' : 'ATEŞ!', mode === 'slice' ? '#22d3ee' : '#f472b6', 14);
+}
+function endGame() {
+  const key = game.mode;
+  const isBest = game.score > best[key];
+  if (isBest) { best[key] = game.score; store.set('pa_best_' + key, game.score); }
+  game.isBest = isBest; scene = 'over'; btnCache.key = '';
+}
+
+function spawnSlice() {
+  const diff = Math.min(1, game.t / 90);
+  const n = 1 + Math.floor(Math.random() * (2 + diff * 3));
+  const g = H * 1.15, R = U * 6.5;
+  for (let i = 0; i < n; i++) {
+    const bomb = Math.random() < 0.12 + diff * 0.12 && game.t > 4;
+    const x = W * (0.15 + Math.random() * 0.7);
+    const h = H * (0.45 + Math.random() * 0.4);
+    const vy = -Math.sqrt(2 * g * h);
+    const vx = (W / 2 - x) * (0.3 + Math.random() * 0.5) / (Math.abs(vy) / g * 2);
+    game.objs.push({ kind: bomb ? 'bomb' : 'fruit', e: bomb ? '💣' : FRUITS[Math.random() * FRUITS.length | 0],
+      x, y: H + R, vx, vy, g, r: R, rot: 0, vr: (Math.random() - 0.5) * 6, alive: true, entered: false });
+  }
+  game.spawnT = Math.max(0.55, 1.6 - diff * 0.9) * (0.7 + Math.random() * 0.6);
+}
+
+function segCircle(a, b, c, r) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / l2));
+  return Math.hypot(a.x + dx * t - c.x, a.y + dy * t - c.y) < r;
+}
+
+function updateSlice(dt, now, ptrs) {
+  game.t += dt;
+  game.spawnT -= dt; if (game.spawnT <= 0) spawnSlice();
+  for (const o of game.objs) { o.vy += o.g * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.vr * dt; if (o.y < H) o.entered = true; }
+  for (const h of game.halves) { h.vy += h.g * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vr * dt; }
+  game.halves = game.halves.filter(h => h.y < H + 200);
+
+  // Kesme
+  for (const p of ptrs) {
+    const tr = p.mem.trail; if (tr.length < 2) continue;
+    const a = tr[tr.length - 2], b = tr[tr.length - 1];
+    const speed = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(0.001, (b.t - a.t) / 1000);
+    if (speed < H * 1.1) continue;
+    if (now - (p.mem.swishT || 0) > 250) { sfx.swish(); p.mem.swishT = now; }
+    for (const o of game.objs) {
+      if (!o.alive || !segCircle(a, b, o, o.r)) continue;
+      o.alive = false;
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      if (o.kind === 'bomb') {
+        sfx.boom(); shake = U * 3; flash = 1; game.lives--; burst(o.x, o.y, '#ff6b2b', 80, 1.6); burst(o.x, o.y, '#ffe14d', 40, 1.2);
+        floatText(o.x, o.y - o.r, 'BOM! -1 ❤', '#ff6b6b', 6);
+        if (game.lives <= 0) return endGame();
+      } else {
+        sfx.slice(); game.score += 1;
+        burst(o.x, o.y, JUICE[o.e] || '#fff', 28);
+        for (const s of [-1, 1]) {
+          const nx = Math.cos(ang + Math.PI / 2) * s, ny = Math.sin(ang + Math.PI / 2) * s;
+          game.halves.push({ e: o.e, side: s, cut: ang, x: o.x, y: o.y, vx: o.vx + nx * H * 0.25, vy: o.vy * 0.4 + ny * H * 0.25 - H * 0.1, g: o.g, r: o.r, rot: o.rot, vr: s * 4 });
+        }
+        if (now - p.mem.sliceT < 280) p.mem.sliceN++; else p.mem.sliceN = 1;
+        p.mem.sliceT = now;
+        if (p.mem.sliceN >= 3) {
+          const bonus = p.mem.sliceN - 2;
+          game.score += bonus; sfx.combo(p.mem.sliceN);
+          floatText(o.x, o.y - o.r * 1.5, `${p.mem.sliceN}x KOMBO +${bonus}`, '#facc15', 5.5);
+        }
+      }
+    }
+  }
+  // Kaçırılanlar
+  for (const o of game.objs) {
+    if (o.alive && o.entered && o.y > H + o.r && o.vy > 0) {
+      o.alive = false;
+      if (o.kind === 'fruit') {
+        game.lives--; sfx.bad(); floatText(Math.max(40, Math.min(W - 40, o.x)), H - U * 8, 'KAÇTI -1 ❤', '#ff6b6b', 4.5);
+        if (game.lives <= 0) return endGame();
+      }
+    }
+  }
+  game.objs = game.objs.filter(o => o.alive);
+}
+
+function drawEmoji(e, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.font = `${r * 2}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e, 0, r * 0.08);
+  ctx.restore();
+}
+function drawSlice(now) {
+  for (const o of game.objs) {
+    if (o.kind === 'bomb') {
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now / 80);
+      ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 1.15, 0, 7); ctx.fill(); ctx.restore();
+    }
+    drawEmoji(o.e, o.x, o.y, o.r, o.rot);
+  }
+  for (const h of game.halves) {
+    ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.cut);
+    ctx.beginPath(); ctx.rect(-h.r * 1.5, h.side > 0 ? 0 : -h.r * 1.5, h.r * 3, h.r * 1.5); ctx.clip();
+    ctx.rotate(-h.cut + h.rot);
+    ctx.font = `${h.r * 2}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(h.e, 0, h.r * 0.08);
+    ctx.restore();
+  }
+  // HUD
+  hud(`🍉 ${game.score}`, '❤'.repeat(Math.max(0, game.lives)) + '🖤'.repeat(Math.max(0, 3 - game.lives)));
+}
+
+// ================= Mod 2: Parmak Tabancası =================
+const TARGETS = [
+  { e: '🛸', pts: 1, w: 50, speed: [0.18, 0.3], r: 6 },
+  { e: '👾', pts: 2, w: 30, speed: [0.25, 0.4], r: 5.5 },
+  { e: '⭐', pts: 5, w: 8, speed: [0.45, 0.6], r: 4.5 },
+  { e: '🐥', pts: -3, w: 18, speed: [0.15, 0.25], r: 5.5 },
+];
+function pickTarget() {
+  let s = Math.random() * TARGETS.reduce((a, t) => a + t.w, 0);
+  for (const t of TARGETS) { if ((s -= t.w) <= 0) return t; }
+  return TARGETS[0];
+}
+function spawnGun() {
+  const T = pickTarget(), dir = Math.random() < 0.5 ? 1 : -1, R = T.r * U;
+  const sp = (T.speed[0] + Math.random() * (T.speed[1] - T.speed[0])) * W * (1 + game.t / 120);
+  game.objs.push({ ...T, R, x: dir > 0 ? -R * 2 : W + R * 2, by: H * (0.14 + Math.random() * 0.55), y: 0,
+    vx: sp * dir, amp: H * (0.02 + Math.random() * 0.06), freq: 1 + Math.random() * 2.5, ph: Math.random() * 6, alive: true });
+  game.spawnT = Math.max(0.35, 0.9 - game.t / 100) * (0.6 + Math.random() * 0.8);
+}
+function fire(x, y, now) {
+  sfx.shot(); flash = Math.max(flash, 0.25);
+  burst(x, y, '#fff7c2', 10, 0.6);
+  let hit = null;
+  for (const o of game.objs) if (o.alive && Math.hypot(o.x - x, o.y - y) < o.R * 1.25) { hit = o; break; }
+  if (!hit) return;
+  hit.alive = false; game.score = Math.max(0, game.score + hit.pts);
+  if (hit.pts < 0) { sfx.bad(); shake = U * 2; burst(hit.x, hit.y, '#ffe14d', 40); floatText(hit.x, hit.y, `${hit.pts} Civciv olmaz!`, '#ff6b6b', 4.5); }
+  else { sfx.hit(); burst(hit.x, hit.y, hit.pts >= 5 ? '#facc15' : hit.e === '👾' ? '#a78bfa' : '#22d3ee', 45, 1.2); floatText(hit.x, hit.y, '+' + hit.pts, hit.pts >= 5 ? '#facc15' : '#ffffff', hit.pts >= 5 ? 7 : 5); }
+}
+function updateGun(dt, now, ptrs) {
+  game.t += dt; game.timeLeft -= dt;
+  if (game.timeLeft <= 0) return endGame();
+  const sec = Math.ceil(game.timeLeft);
+  if (sec <= 5 && sec < game.lastTick) { game.lastTick = sec; sfx.tick(); }
+  game.spawnT -= dt; if (game.spawnT <= 0) spawnGun();
+  for (const o of game.objs) { o.x += o.vx * dt; o.y = o.by + Math.sin(game.t * o.freq + o.ph) * o.amp; if (o.x < -o.R * 3 || o.x > W + o.R * 3) o.alive = false; }
+
+  for (const p of ptrs) {
+    const m = p.mem;
+    if (p.mouse) { if (mouse.clicked) fire(p.x, p.y, now); continue; }
+    const h = p.hand;
+    // Tetik: başparmak yukarıdayken kurulur, indirince ateşler
+    if (h.thumb > 0.55) m.cocked = true;
+    if (h.gunPose && m.cocked && h.thumb < 0.38 && now - m.lastShot > 180) {
+      m.cocked = false; m.lastShot = now; m.recoil = 1;
+      fire(m.aim.x, m.aim.y, now);
+    }
+    m.recoil = (m.recoil || 0) * 0.82;
+  }
+  game.objs = game.objs.filter(o => o.alive);
+}
+function drawGun(now, ptrs) {
+  for (const o of game.objs) {
+    if (o.pts >= 5) { ctx.save(); ctx.globalAlpha = 0.4; ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(o.x, o.y, o.R * 1.3, 0, 7); ctx.fill(); ctx.restore(); }
+    drawEmoji(o.e, o.x, o.y, o.R, Math.sin(game.t * 3 + o.ph) * 0.15);
+  }
+  for (const p of ptrs) {
+    const gun = p.mouse || p.hand.gunPose, rec = p.mem.recoil || 0, R = U * (4 + rec * 3);
+    ctx.save(); ctx.translate(p.x, p.y);
+    ctx.strokeStyle = gun ? (p.mem.cocked || p.mouse ? '#22ff88' : '#facc15') : 'rgba(255,255,255,.35)';
+    ctx.lineWidth = 2.5; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { ctx.beginPath(); ctx.moveTo(dx * R * 0.5, dy * R * 0.5); ctx.lineTo(dx * R * 1.5, dy * R * 1.5); ctx.stroke(); }
+    ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill();
+    ctx.restore();
+    if (!p.mouse && !gun) {
+      ctx.save(); ctx.font = `600 ${U * 2.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.fillText('👉 elini tabanca yap', p.x, p.y + R + U * 4); ctx.restore();
+    } else if (!p.mouse && !p.mem.cocked) {
+      ctx.save(); ctx.font = `600 ${U * 2.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(250,204,21,.9)';
+      ctx.fillText('👍 başparmağı kaldır', p.x, p.y + R + U * 4); ctx.restore();
+    }
+  }
+  const tl = Math.max(0, game.timeLeft);
+  hud(`🎯 ${game.score}`, `⏱ ${Math.ceil(tl)}`, tl < 6 ? '#ff6b6b' : '#fff');
+}
+
+// ================= Ortak çizimler =================
+function hud(left, right, rc = '#fff') {
+  ctx.save(); ctx.font = `900 ${U * 6}px system-ui,sans-serif`; ctx.textBaseline = 'top';
+  ctx.lineWidth = U * 0.6; ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.textAlign = 'left'; ctx.strokeText(left, 16, 14); ctx.fillStyle = '#fff'; ctx.fillText(left, 16, 14);
+  ctx.textAlign = 'center'; ctx.strokeText(right, W / 2, 14); ctx.fillStyle = rc; ctx.fillText(right, W / 2, 14);
+  ctx.restore();
+}
+function drawTrails(ptrs, now) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalCompositeOperation = 'lighter';
+  ptrs.forEach((p, i) => {
+    const tr = p.mem.trail; if (tr.length < 2) return;
+    const col = i % 2 ? '244,114,182' : '34,211,238';
+    for (let k = 1; k < tr.length; k++) {
+      const a = 1 - (now - tr[k].t) / 180; if (a <= 0) continue;
+      ctx.strokeStyle = `rgba(${col},${a})`; ctx.lineWidth = U * 1.6 * a + 1;
+      ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.moveTo(tr[k - 1].x, tr[k - 1].y); ctx.lineTo(tr[k].x, tr[k].y); ctx.stroke();
+    }
+  });
+  ctx.restore();
+}
+function drawSkeletons() {
+  for (const h of hands) {
+    const p = h.pts;
+    if (opts.skel) {
+      ctx.save(); ctx.globalAlpha = 0.85; ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); for (const [a, b] of CONN) { ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[b].x, p[b].y); } ctx.stroke();
+      ctx.fillStyle = '#ef4444'; for (const q of p) { ctx.beginPath(); ctx.arc(q.x, q.y, 3.5, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+    ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[8].x, p[8].y, 8, 0, 7); ctx.stroke(); ctx.restore();
+  }
+}
+function drawCursorDots(ptrs) {
+  for (const p of ptrs) {
+    ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(p.x, p.y, U * 1.2, 0, 7); ctx.fill(); ctx.restore();
+  }
+}
+function title(text, sub, y) {
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `900 ${U * 11}px system-ui,sans-serif`;
+  const g = ctx.createLinearGradient(W / 2 - U * 30, 0, W / 2 + U * 30, 0); g.addColorStop(0, '#22d3ee'); g.addColorStop(1, '#f472b6');
+  ctx.shadowColor = 'rgba(34,211,238,.6)'; ctx.shadowBlur = 25; ctx.fillStyle = g; ctx.fillText(text, W / 2, y);
+  ctx.shadowBlur = 0;
+  if (sub) { ctx.font = `500 ${U * 3}px system-ui,sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillText(sub, W / 2, y + U * 9); }
+  ctx.restore();
+}
+
+// ================= Ana döngü =================
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    try { updateHands(landmarker.detectForVideo(video, now), now); } catch (e) { console.warn(e); }
+  }
+  const ptrs = pointers(now);
+
+  // Arka plan
+  ctx.save();
+  if (shake > 0.3) ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+  ctx.fillStyle = '#05060a'; ctx.fillRect(-20, -20, W + 40, H + 40);
+  if (video.readyState >= 2) {
+    const r = vRect();
+    ctx.save(); ctx.globalAlpha = 0.5; ctx.translate(W, 0); ctx.scale(-1, 1);
+    ctx.drawImage(video, W - r.dx - r.dw, r.dy, r.dw, r.dh); ctx.restore();
+  } else {
+    const g = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, Math.max(W, H) * 0.7);
+    g.addColorStop(0, '#16213a'); g.addColorStop(1, '#05060a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  if (scene === 'menu') {
+    title('Parmak Arena', useCam ? 'Parmağını bir düğmenin üzerinde tut' : 'Bir mod seç', H * 0.25);
+    const btns = getButtons('menu', menuButtons);
+    hoverButtons(btns, ptrs, dt); btns.forEach(drawButton);
+    if (useCam && hands.length === 0) {
+      ctx.save(); ctx.textAlign = 'center'; ctx.font = `600 ${U * 3}px system-ui`; ctx.fillStyle = 'rgba(255,255,255,.7)';
+      ctx.fillText(landmarker ? '✋ Ellerini kameraya göster' : 'El modeli yükleniyor…', W / 2, H * 0.88); ctx.restore();
+    }
+    drawSkeletons(); drawCursorDots(ptrs);
+  } else if (scene === 'slice') {
+    updateSlice(dt, now, ptrs);
+    if (scene === 'slice') drawSlice(now);
+    drawSkeletons(); drawTrails(ptrs, now);
+  } else if (scene === 'gun') {
+    updateGun(dt, now, ptrs);
+    if (scene === 'gun') { drawSkeletons(); drawGun(now, ptrs); }
+  }
+  if (scene === 'over') {
+    ctx.save(); ctx.fillStyle = 'rgba(5,6,10,.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    title(game.isBest ? '🏆 YENİ REKOR!' : 'OYUN BİTTİ', `Skor: ${game.score}   ·   Rekor: ${best[game.mode]}`, H * 0.25);
+    const btns = getButtons('over', () => {
+      const bw = Math.min(W * 0.36, 320), bh = Math.max(64, H * 0.12), gap = 20;
+      return [
+        { x: W / 2 - bw - gap / 2, y: H * 0.55, w: bw, h: bh, label: '🔁 Tekrar', c1: '#22d3ee', c2: '#a78bfa', action: () => startGame(lastMode) },
+        { x: W / 2 + gap / 2, y: H * 0.55, w: bw, h: bh, label: '🏠 Menü', c1: '#f472b6', c2: '#facc15', action: () => { scene = 'menu'; btnCache.key = ''; } },
+      ];
+    });
+    hoverButtons(btns, ptrs, dt); btns.forEach(drawButton);
+    drawSkeletons(); drawCursorDots(ptrs);
+  }
+  stepFx(dt); drawFx();
+  ctx.restore();
+  if (flash > 0.02) { ctx.fillStyle = `rgba(255,240,200,${flash * 0.5})`; ctx.fillRect(0, 0, W, H); }
+
+  mouse.clicked = false;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ================= Başlat =================
+const startEl = document.getElementById('start');
+document.getElementById('btnMouse').onclick = () => { initAudio(); useCam = false; startEl.style.display = 'none'; };
+document.getElementById('btnCam').onclick = async () => {
+  initAudio(); useCam = true; startEl.style.display = 'none';
+  try { await initCamera(); await initTracker(); }
+  catch (e) {
+    console.error(e); useCam = false;
+    floatText(W / 2, H * 0.85, 'Kamera açılamadı, fareyle oynayabilirsin', '#ff6b6b', 3);
+    alert('Kamera veya el modeli başlatılamadı: ' + (e.message || e) + '\n\nSayfayı https veya localhost üzerinden açtığından ve kamera izni verdiğinden emin ol.');
+  }
+};
+</script>
+</body>
+</html>
