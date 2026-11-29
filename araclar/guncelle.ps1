@@ -37,6 +37,20 @@ try {
             if ($rel -like '*.bat') { $batChanged = $true }
         }
     }
+    # Artık kullanılmayan eski dosyaları sil (kişisel ayarlar ve önbellek hariç)
+    foreach ($folder in $projectFolders) {
+        $localDir = Join-Path $root $folder
+        if (-not (Test-Path $localDir)) { continue }
+        foreach ($old in Get-ChildItem $localDir -Recurse -File) {
+            $rel = $old.FullName.Substring($root.Length).TrimStart('\')
+            if ($old.Name -eq 'ayarlarim.py' -or $rel -like '*__pycache__*') { continue }
+            if (-not (Test-Path (Join-Path $src $rel))) {
+                Remove-Item $old.FullName -Force
+                Write-Host "  silindi (eski): $rel"
+                $changed++
+            }
+        }
+    }
     if ($changed -eq 0) { Write-Host '  En son surum zaten yuklu.' }
     else { Write-Host "  $changed dosya guncellendi." }
 }
