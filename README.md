@@ -12,7 +12,9 @@ Kameranın vücudunu tanıdığı 3B sonsuz koşu oyunu. Three.js ile neon şehi
 | Kollarını yana aç | Altın mıknatısı; altın kemerden geçince +10 altın |
 | Kollarını kapat | Mavi dar geçitlerden geç (kollar açıksa çarparsın) |
 
-**Haritalar:** Neon Şehir (gün batımında neon şehir) ve Doğa (karlı dağlar, çam ağaçları, çiçekli çayırlar, ahşap çitli toprak yol; engeller kütük, kaya ve yapraklı kiriş).
+**Haritalar:** Şehir (alacakaranlıkta ıslak asfalt, sokak lambaları, dükkânlı binalar; engeller konteyner, beton bariyer ve bariyer kolu) ve Doğa (fiziksel gökyüzü, 3B karlı dağlar, rüzgârda sallanan çimler, çam ve yapraklı ağaçlar, ahşap çitli toprak yol; engeller kütük, kaya ve yapraklı kiriş). Gerçek zamanlı gölgeler var.
+
+**Akıcılık:** Vücut takibi ayrı bir iş parçacığında (Web Worker) çalışır, sahne nesneleri GPU'da kaydırılır, shader'lar açılışta derlenir ve çözünürlük kare hızına göre otomatik ayarlanır.
 
 **Modlar:** Klasik (3 can, kalp +1 can verir, en fazla 5) ve Sınırsız can (oyun hiç bitmez; her çarpma −25 puan, kalp +5 altın verir; "Koşuyu bitir" düğmesi ya da kamerada iki eli 2 sn havada tutarak bitirilir).
 
