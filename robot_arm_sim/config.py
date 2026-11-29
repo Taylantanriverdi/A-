@@ -132,6 +132,12 @@ QUIT_BUTTON = None
 # Home'a dönüş gibi ani hedef değişimlerinde kolun fırlamasını engeller.
 MAX_SLEW_RATE = 1.5
 
+# Her eklemdeki servo ve servoların durma torku (N·m, 6 V).
+# Simülasyonda motorlar bu torktan fazlasını veremez; kol ağırsa gerçekteki gibi sarkar.
+SERVOS = ["DS3218", "DS3235", "DS3218", "MG996R", "MG996R", "MG996R"]
+SERVO_STALL_TORQUE = {"DS3218": 1.9, "DS3235": 3.1, "MG996R": 1.08}
+JOINT_MAX_TORQUE = [SERVO_STALL_TORQUE[s] for s in SERVOS]
+
 # PyBullet motor ayarları (POSITION_CONTROL).
 MOTOR_FORCE = 300.0
 MOTOR_POSITION_GAIN = 0.05

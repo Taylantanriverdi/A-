@@ -13,23 +13,28 @@ from . import mapping
 log = logging.getLogger("robot_arm_sim")
 
 
-def run(controller, sink, cfg, duration: float | None = None) -> None:
+def run(controller, sink, cfg, duration: float | None = None, start: list[float] | None = None) -> None:
     """
     controller : read() -> ControllerState döndüren nesne
     sink       : RobotSink uygulaması
     duration   : saniye; None ise Ctrl+C'ye (veya pencere kapanana) kadar çalışır
+    start      : kolun şu anki açıları; verilirse kol başlangıç duruşuna atlatılmaz
     """
     dt = 1.0 / cfg.CONTROL_HZ
     limits = sink.joint_limits()
     n = sink.joint_count()
 
     home = mapping.home_targets(cfg.HOME_POSITION, limits)
-    targets = list(home)      # kumandanın istediği açı
-    commanded = list(home)    # yumuşatılmış, gerçekten gönderilen açı
-    if hasattr(sink, "reset_to"):
-        sink.reset_to(home)
+    if start is not None:
+        targets = list(start)     # kaldığı yerden devam
+        commanded = list(start)
     else:
-        sink.apply_joint_targets(home)
+        targets = list(home)      # kumandanın istediği açı
+        commanded = list(home)    # yumuşatılmış, gerçekten gönderilen açı
+        if hasattr(sink, "reset_to"):
+            sink.reset_to(home)
+        else:
+            sink.apply_joint_targets(home)
 
     # Kontrolcü kendi eşlemesini getirebilir (ör. klavye); yoksa config'teki kumanda eşlemesi
     m = getattr(controller, "mapping", None) or {

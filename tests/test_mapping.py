@@ -172,5 +172,34 @@ class TestKeyboard(unittest.TestCase):
         self.assertTrue(any("BOSLUK" in l for l in help_lines({0: ("a", "q")}, ["taban"], " ")))
 
 
+class TestServoLoad(unittest.TestCase):
+    def test_servos_within_safe_load(self):
+        """Kol yatay uzanmışken hiçbir servo gücünün yarısından fazlasını kullanmamalı."""
+        try:
+            from robot_arm_sim import tork
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        for name, servo, need, stall, ratio in tork.worst_case_report():
+            self.assertLessEqual(ratio, tork.SAFE_RATIO, f"{name} ({servo}) %{ratio * 100:.0f}")
+
+    def test_run_can_continue_from_current_pose(self):
+        """Kumanda kopunca klavyeye geçerken kol başlangıca atlamamalı."""
+        try:
+            from robot_arm_sim.app import run
+            from robot_arm_sim.simulator import PyBulletSink
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        sink = PyBulletSink(config, headless=True)
+        try:
+            start = [0.5, 0.3, -0.4, 0.0, 0.2, 0.0]
+            sink.reset_to(start)
+            idle = FakeController([0.0] * 6, [False] * 15)
+            run(idle, sink, config, duration=0.3, start=start)
+            for a, b in zip(sink.joint_positions(), start):
+                self.assertAlmostEqual(a, b, delta=0.05)
+        finally:
+            sink.close()
+
+
 if __name__ == "__main__":
     unittest.main()

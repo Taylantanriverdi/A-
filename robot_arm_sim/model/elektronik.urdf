@@ -70,13 +70,18 @@
       <geometry><mesh filename="meshes/elektronik__kond.stl" scale="0.001 0.001 0.001"/></geometry>
       <material name="kond"><color rgba="0.12 0.18 0.55 1"/></material>
     </visual>
+    <visual>
+      <geometry><mesh filename="meshes/elektronik__kablo_yesil.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="kablo_yesil"><color rgba="0.20 0.65 0.20 1"/></material>
+    </visual>
     <collision>
       <origin xyz="0.14 -0.025 0.003"/>
       <geometry><box size="0.5 0.35 0.006"/></geometry>
     </collision>
     <inertial>
-      <mass value="2.0"/>
-      <inertia ixx="0.002" iyy="0.002" izz="0.002" ixy="0" ixz="0" iyz="0"/>
+      <origin xyz="0 0 0"/>
+      <mass value="2.0000"/>
+      <inertia ixx="2.000e-03" iyy="2.000e-03" izz="2.000e-03" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 

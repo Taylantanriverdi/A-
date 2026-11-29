@@ -1,7 +1,8 @@
 // =====================================================================
 //  6 eksenli 3D baskı robot kol — tüm parçalar (OpenSCAD)
 //
-//  Servolar : J1-J3 DS3218 (taban, omuz, dirsek), J4-J6 MG996R (bilek)
+//  Servolar : J1 DS3218 (taban), J2 DS3235 (omuz, 35 kg·cm), J3 DS3218 (dirsek),
+//             J4-J6 MG996R (bilek). DS3235 ile DS3218 aynı ölçüdedir.
 //  Rulmanlar: 1x 6008 (taban), 5x 6807 (her eklemin servo tarafı),
 //             3x 608ZZ (omuz, dirsek, bilek: karşı taraf)
 //
@@ -55,9 +56,9 @@ tb  = 11;    // rulman/cıvata duvarı kalınlığı
 te  = 5;     // uçtaki döndürme servosu plakası kalınlığı
 W   = 40;    // eklem çatalının iç genişliği
 R   = 28;    // göbek yarıçapı / duvar uç yarıçapı
-L1  = 120;   // omuz -> dirsek
-L2  = 110;   // dirsek -> bilek döndürme servosu plakası
-L3  = 72;    // bilek -> uç servosu plakası
+L1  = 110;   // omuz -> dirsek
+L2  = 100;   // dirsek -> bilek döndürme servosu plakası
+L3  = 70;    // bilek -> uç servosu plakası
 tt_axis = 45;   // döner tabla alt yüzünden omuz eksenine yükseklik
 z_ax5   = 40;   // bilek döndürme parçası tabanından bilek eksenine
 adapt_t = 4;    // bilek göbeği disk kalınlığı
@@ -186,6 +187,8 @@ module hub_solid(with_boss=true) {
 }
 module hub_cuts() {
     translate([x_hf,0,0]) rotate([0,90,0]) horn_seat(x_hf-boss_x0+1, 16);
+    // hafifletme: göbeğin servo tarafı yüzünde halka şeklinde oyuk
+    translate([hx0-0.01,0,0]) rotate([0,90,0]) difference() { cylinder(r=R-3.5, h=12); translate([0,0,-1]) cylinder(r=19.5, h=14); }
     translate([hx1-b608_w,0,0]) rotate([0,90,0]) cylinder(d=b608_d, h=b608_w+1);
 }
 module hub_hw() { translate([hx1-b608_w,0,0]) rotate([0,90,0]) bearing_vis(22, 8, b608_w); }
@@ -324,6 +327,14 @@ module taban_gobek() {
     }
 }
 
+// Hafifletme: boyun içinden geçen delik (göbeğin hemen arkası)
+module neck_hole() { translate([hx0-1, R-4, 0]) rotate([0,90,0]) cylinder(d=12, h=hx1-hx0+2); }
+// Yan duvarlarda yuvarlak uçlu pencere (YZ düzleminde)
+module wall_window(x0, t, ya, yb, zc, r) {
+    translate([x0-1, 0, 0]) rotate([90,0,90]) linear_extrude(t+2)
+        hull() { translate([ya, zc]) circle(r=r); translate([yb, zc]) circle(r=r); }
+}
+
 // 03 — Üst kol (omuz göbeği + dirsek çatalı, J3)
 module ust_kol() {
     difference() {
@@ -341,6 +352,10 @@ module ust_kol() {
         }
         hub_cuts();
         translate([0, L1, 0]) clevis_cuts("back");
+        // hafifletme (servo vida deliklerinden ve halkadan uzak)
+        neck_hole();
+        for (w=[[x_so, ts], [W/2, tb]]) wall_window(w[0], w[1], y0+17, L1-50, 0, 11);
+        translate([-12, y0+12, -R-1]) cube([24, L1-2*y0-24, 7]);
     }
 }
 
@@ -361,6 +376,10 @@ module servo_end_link(L) {
         }
         hub_cuts();
         translate([ax, L-te, 0]) multmatrix(M_end) { servo_cut(); ring_cut(te); }
+        // hafifletme
+        neck_hole();
+        if (L-te-16 > y0+16) for (xw=[x0, x1-4]) wall_window(xw, 4, y0+16, L-te-16, -4.5, 8);
+        translate([ax-10, y0+12, -R-1]) cube([40, L-te-10-(y0+12), 7]);
     }
 }
 module on_kol() { servo_end_link(L2); }
@@ -387,6 +406,9 @@ module bilek_dondurme() {
         cylinder(d=m8, h=20, center=true);
         for (a=[45:90:315]) rotate([0,0,a]) translate([horn_pcd/2,0,0]) cylinder(d=m3, h=50, center=true, $fn=20);
         translate([-hc, 0, z_ax5]) clevis_cuts("down");
+        // hafifletme: cıvata duvarında pencere
+        translate([-hc+W/2-1, 0, 0]) rotate([90,0,90]) linear_extrude(tb+2)
+            hull() for (yy=[-12,12]) translate([yy, 18]) circle(r=7);
     }
 }
 
@@ -425,7 +447,7 @@ module link_taban() {
 }
 module link_tabla() {
     P() { doner_tabla(); translate([0,0,hub_bot-disc_bot]) taban_gobek(); }
-    translate([-hc,0,tt_axis]) clevis_hw("down", "DS3218");
+    translate([-hc,0,tt_axis]) clevis_hw("down", "DS3235");
 }
 module link_ust_kol() {
     P() ust_kol();

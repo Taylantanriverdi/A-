@@ -84,6 +84,14 @@ class PyBulletSink(RobotSink):
             p.disconnect(self._client)
             raise RuntimeError(f"URDF'te hareketli eklem yok: {self.urdf_path}")
 
+        # Motor gücü: config'teki servo torkları eklem sayısına uyuyorsa onları kullan
+        # (kol ağırsa gerçekteki gibi sarkar); uymuyorsa (ör. KUKA) genel MOTOR_FORCE.
+        torques = getattr(self._cfg, "JOINT_MAX_TORQUE", None)
+        if torques and len(torques) == len(self._joint_ids):
+            self._forces = list(torques)
+        else:
+            self._forces = [self._cfg.MOTOR_FORCE] * len(self._joint_ids)
+
     # --- RobotSink ---------------------------------------------------------
 
     def joint_count(self) -> int:
@@ -103,11 +111,11 @@ class PyBulletSink(RobotSink):
 
     def apply_joint_targets(self, targets: list[float]) -> None:
         cfg = self._cfg
-        for jid, q in zip(self._joint_ids, targets):
+        for jid, q, force in zip(self._joint_ids, targets, self._forces):
             p.setJointMotorControl2(
                 self._robot, jid, p.POSITION_CONTROL,
                 targetPosition=q,
-                force=cfg.MOTOR_FORCE,
+                force=force,
                 positionGain=cfg.MOTOR_POSITION_GAIN,
                 maxVelocity=cfg.MOTOR_MAX_VELOCITY,
                 physicsClientId=self._client,

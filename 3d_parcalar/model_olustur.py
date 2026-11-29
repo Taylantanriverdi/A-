@@ -51,23 +51,26 @@ COLORS = {
     "kablo_sari":    "0.95 0.85 0.10 1",
     "kablo_gri":     "0.55 0.55 0.58 1",
     "kond":          "0.12 0.18 0.55 1",
+    "kablo_yesil":   "0.20 0.65 0.20 1",
 }
 ARM_LAYERS = ["plastik", "servo_govde", "servo_etiket", "metal",
               "kablo_kahve", "kablo_kirmizi", "kablo_turuncu"]
 ELK_LAYERS = ["kontrplak", "yazi", "pcb_mavi", "pcb_siyah", "metal", "plastik_siyah",
               "altin", "beyaz", "klemens", "kablo_kirmizi", "kablo_siyah", "kablo_mavi",
-              "kablo_sari", "kablo_kahve", "kablo_turuncu", "kablo_gri", "kond"]
+              "kablo_sari", "kablo_kahve", "kablo_turuncu", "kablo_gri", "kond", "kablo_yesil"]
 
-# bağlantı adı, kütle (kg; plastik + üzerindeki servo ve rulmanlar, yaklaşık)
-LINKS = [
-    ("taban", 0.70),
-    ("tabla", 0.25),
-    ("ust_kol", 0.20),
-    ("on_kol", 0.17),
-    ("bilek_dondurme", 0.11),
-    ("bilek", 0.10),
-    ("uc_flans", 0.01),
-]
+LINKS = ["taban", "tabla", "ust_kol", "on_kol", "bilek_dondurme", "bilek", "uc_flans"]
+
+# Kütle hesabı için katman yoğunlukları (g/mm³):
+#   plastik : PETG 1.27 g/cm³ x ~0.55 (4 duvar + %25-40 doluluk ortalaması)
+#   servo   : 60 g'lık servonun model hacmine bölünmesiyle
+#   metal   : rulman/cıvata/horn karışımı (6008 ≈ 190 g, 6807 ≈ 25 g, 608 ≈ 12 g ile uyumlu)
+DENSITY = {"plastik": 1.27e-3 * 0.55, "servo_govde": 1.9e-3, "metal": 5.5e-3,
+           "kablo_kahve": 1.5e-3, "kablo_kirmizi": 1.5e-3, "kablo_turuncu": 1.5e-3}
+# Az yük taşıyan bilek parçaları 3 duvar + %15 doluluk ile basılır (README'deki tablo)
+LIGHT_PRINT = {"bilek_dondurme": 1.27e-3 * 0.38, "bilek": 1.27e-3 * 0.38, "uc_flans": 1.27e-3 * 0.38}
+# Servo durma torku (N·m, 6 V) — robot_arm_sim/config.py ile aynı olmalı
+JOINT_EFFORT = [1.9, 3.1, 1.9, 1.08, 1.08, 1.08]
 SERVO_LIMIT = math.pi / 2  # servolar 180° döner: ortadan ±90°
 
 
@@ -113,6 +116,49 @@ def export_stl(scad: str, part, layer: str, dst: str) -> bool:
     return True
 
 
+def mesh_props(path: str):
+    """İkili STL'den hacim (mm³), ağırlık merkezi ve sınır kutusu."""
+    data = open(path, "rb").read()
+    n = struct.unpack("<I", data[80:84])[0]
+    vol = cx = cy = cz = 0.0
+    lo = [1e9] * 3; hi = [-1e9] * 3
+    for i in range(n):
+        v = struct.unpack("<12f", data[84 + i * 50: 84 + i * 50 + 48])
+        a, b, c = v[3:6], v[6:9], v[9:12]
+        d = (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+             + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+        vol += d
+        cx += d * (a[0] + b[0] + c[0]) / 4
+        cy += d * (a[1] + b[1] + c[1]) / 4
+        cz += d * (a[2] + b[2] + c[2]) / 4
+        for pt in (a, b, c):
+            for k in range(3):
+                lo[k] = min(lo[k], pt[k]); hi[k] = max(hi[k], pt[k])
+    if abs(vol) < 1e-9:
+        return 0.0, (0, 0, 0), lo, hi
+    return vol, (cx / vol, cy / vol, cz / vol), lo, hi
+
+
+def link_inertial(name: str, layers: list):
+    """Katman meshlerinden kütle (kg), ağırlık merkezi (m) ve yaklaşık eylemsizlik."""
+    m_tot = 0.0; com = [0.0, 0.0, 0.0]; lo = [1e9] * 3; hi = [-1e9] * 3
+    for layer in layers:
+        vol, c, l, h = mesh_props(os.path.join(MESH_DIR, f"{name}__{layer}.stl"))
+        rho = LIGHT_PRINT.get(name, DENSITY["plastik"]) if layer == "plastik" else DENSITY.get(layer, 0.0)
+        m = vol * rho / 1000.0
+        m_tot += m
+        for k in range(3):
+            com[k] += m * c[k]
+            if layer == "plastik":
+                lo[k] = min(lo[k], l[k]); hi[k] = max(hi[k], h[k])
+    com = [c / m_tot / 1000 for c in com]
+    d = [(hi[k] - lo[k]) / 1000 for k in range(3)]
+    # içi dolu kutu formülünün yarısı: parçalar kafes/boşluklu olduğu için
+    inertia = [m_tot / 24 * (d[1] ** 2 + d[2] ** 2), m_tot / 24 * (d[0] ** 2 + d[2] ** 2),
+               m_tot / 24 * (d[0] ** 2 + d[1] ** 2)]
+    return m_tot, com, inertia
+
+
 def fmt(*values) -> str:
     return " ".join(f"{v:.5f}".rstrip("0").rstrip(".") if v else "0" for v in values)
 
@@ -125,28 +171,30 @@ def visual(fname: str, layer: str) -> str:
 """
 
 
-def link_xml(name: str, mass: float, layers: list, collision: str) -> str:
+def link_xml(name: str, mass: float, layers: list, collision: str,
+             com=(0, 0, 0), inertia=None) -> str:
     visuals = "".join(visual(f"{name}__{l}.stl", l) for l in layers)
-    i = mass * 1e-3
+    ix, iy, iz = inertia or (mass * 1e-3,) * 3
     return f"""  <link name="{name}">
 {visuals}    <collision>
 {collision}    </collision>
     <inertial>
-      <mass value="{mass}"/>
-      <inertia ixx="{i}" iyy="{i}" izz="{i}" ixy="0" ixz="0" iyz="0"/>
+      <origin xyz="{fmt(*com)}"/>
+      <mass value="{mass:.4f}"/>
+      <inertia ixx="{ix:.3e}" iyy="{iy:.3e}" izz="{iz:.3e}" ixy="0" ixz="0" iyz="0"/>
     </inertial>
   </link>
 """
 
 
-def joint_xml(name, parent, child, xyz_mm, rpy, axis) -> str:
+def joint_xml(name, parent, child, xyz_mm, rpy, axis, effort=2.0) -> str:
     xyz = [v / 1000 for v in xyz_mm]
     return f"""  <joint name="{name}" type="revolute">
     <parent link="{parent}"/>
     <child link="{child}"/>
     <origin xyz="{fmt(*xyz)}" rpy="{fmt(*rpy)}"/>
     <axis xyz="{fmt(*axis)}"/>
-    <limit lower="{-SERVO_LIMIT:.4f}" upper="{SERVO_LIMIT:.4f}" effort="2.0" velocity="5.0"/>
+    <limit lower="{-SERVO_LIMIT:.4f}" upper="{SERVO_LIMIT:.4f}" effort="{effort}" velocity="5.0"/>
   </joint>
 """
 
@@ -154,18 +202,21 @@ def joint_xml(name, parent, child, xyz_mm, rpy, axis) -> str:
 def main() -> int:
     p = read_params()
     os.makedirs(MESH_DIR, exist_ok=True)
-    for old in os.listdir(MESH_DIR):           # eski meshleri temizle
-        if old.endswith(".stl"):
-            os.remove(os.path.join(MESH_DIR, old))
-
     jobs = [(SCAD, f"model_{name}", layer, f"{name}__{layer}.stl")
-            for name, _ in LINKS for layer in ARM_LAYERS]
+            for name in LINKS for layer in ARM_LAYERS]
     jobs += [(ELK_SCAD, None, layer, f"elektronik__{layer}.stl") for layer in ELK_LAYERS]
-    print(f"{len(jobs)} parça/renk katmanı üretiliyor (birkaç dakika sürebilir)...")
-    with ThreadPoolExecutor() as pool:
-        ok = list(pool.map(lambda j: export_stl(j[0], j[1], j[2], os.path.join(MESH_DIR, j[3])), jobs))
-    made = {j[3] for j, good in zip(jobs, ok) if good}
-    print(f"  {len(made)} mesh üretildi")
+
+    if "--sadece-urdf" in sys.argv:            # meshleri yeniden üretmeden URDF'i güncelle
+        made = {j[3] for j in jobs if os.path.exists(os.path.join(MESH_DIR, j[3]))}
+    else:
+        for old in os.listdir(MESH_DIR):       # eski meshleri temizle
+            if old.endswith(".stl"):
+                os.remove(os.path.join(MESH_DIR, old))
+        print(f"{len(jobs)} parça/renk katmanı üretiliyor (birkaç dakika sürebilir)...")
+        with ThreadPoolExecutor() as pool:
+            ok = list(pool.map(lambda j: export_stl(j[0], j[1], j[2], os.path.join(MESH_DIR, j[3])), jobs))
+        made = {j[3] for j, good in zip(jobs, ok) if good}
+    print(f"  {len(made)} mesh")
 
     # ------------------------------ Kol ------------------------------
     half_pi = math.pi / 2
@@ -182,11 +233,14 @@ def main() -> int:
     xml = ['<?xml version="1.0"?>',
            "<!-- 3d_parcalar/model_olustur.py ile üretildi. Elle düzenleme; betiği çalıştır. -->",
            '<robot name="robot_kol">']
-    for name, mass in LINKS:
+    print("  bağlantı kütleleri (plastik + servo + rulman + cıvata):")
+    for name in LINKS:
         layers = [l for l in ARM_LAYERS if f"{name}__{l}.stl" in made]
+        mass, com, inertia = link_inertial(name, layers)
+        print(f"    {name:16s} {mass * 1000:6.0f} g")
         coll = f'      <geometry><mesh filename="meshes/{name}__plastik.stl" scale="0.001 0.001 0.001"/></geometry>\n'
-        xml.append(link_xml(name, mass, layers, coll))
-    xml += [joint_xml(*j) for j in joints]
+        xml.append(link_xml(name, mass, layers, coll, com, inertia))
+    xml += [joint_xml(*j, effort=e) for j, e in zip(joints, JOINT_EFFORT)]
     xml.append("</robot>\n")
     with open(os.path.join(OUT, "robot_kol.urdf"), "w", encoding="utf-8") as f:
         f.write("\n".join(xml))

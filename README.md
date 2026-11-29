@@ -185,6 +185,7 @@ robot_arm_sim/
 ├── joy_test.py    # Kumanda test aracı
 ├── keyboard_input.py  # Kumanda yoksa klavye ile kontrol
 ├── tus_ata.py     # Tuş atama sihirbazı (TUS_ATA.bat)
+├── tork.py        # Servo yük hesabı: python -m robot_arm_sim.tork
 └── utils.py       # clamp, deadzone, slew, log yardımcıları
 tests/             # Testler: python -m unittest discover tests
 3d_parcalar/       # Gerçek kolun 3D baskı parçaları (STL) ve montaj kılavuzu

@@ -36,6 +36,7 @@ C = [
     ["kablo_turuncu", [1.00, 0.55, 0.00]],
     ["kablo_gri",     [0.55, 0.55, 0.58]],
     ["kond",          [0.12, 0.18, 0.55]],
+    ["kablo_yesil",   [0.20, 0.65, 0.20]],
 ];
 function col(n) = C[search([n], C)[0]][1];
 module K(n) { E(n, col(n)) children(); }
@@ -225,6 +226,8 @@ module kablolar() {
     // 220V şebeke kablosu
     wire([psu_term(0), [psu_term(0)[0]-8, psu_term(0)[1], Z0+3], [255, -195, Z0+3], [255, -240, Z0+3]], 4.5, "kablo_gri");
     wire([psu_term(1), [psu_term(1)[0]-8, psu_term(1)[1], Z0+3], [257, -170, Z0+3]], 3, "kablo_gri");
+    // koruma topraklaması (sarı-yeşil): metal kasalı güç kaynağında ŞART
+    wire([psu_term(2), [psu_term(2)[0]-10, psu_term(2)[1], Z0+3], [247, -170, Z0+3], [247, -240, Z0+3]], 1.8, "kablo_yesil");
 }
 
 // ------------------------------ Etiketler -----------------------------
@@ -236,7 +239,7 @@ module etiketler() {
     label("Anahtar", [256, -28], 5, 0);
     label("1000µF", [212, 82], 4.5);
     label("USB → Bilgisayar", [230, -150], 5, 90);
-    label("220V", [234, -196], 4.5);
+    label("220V + toprak →", [170, -196], 4.5);
     label("Servo kabloları (0-5)", [75, 24], 4, 0);
     label("3V3→VCC  GND→GND", [140, -107], 4);
     label("D21→SDA  D22→SCL", [140, -115], 4);

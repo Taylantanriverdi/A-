@@ -61,25 +61,34 @@ def main(argv=None) -> int:
             controller.close()
         return 1
 
-    if controller is None:
+    def keyboard():
         from .keyboard_input import KeyboardController, help_lines
-        controller = KeyboardController(sink.keyboard_events, config.KEYBOARD_TO_JOINT, config.KEYBOARD_HOME)
         lines = help_lines(config.KEYBOARD_TO_JOINT, config.KEYBOARD_JOINT_NAMES, config.KEYBOARD_HOME)
         for line in lines:
             log.info("%s", line)
         sink.show_text(lines)
+        return KeyboardController(sink.keyboard_events, config.KEYBOARD_TO_JOINT, config.KEYBOARD_HOME)
+
+    if controller is None:
+        controller = keyboard()
 
     log.info("URDF         : %s", sink.urdf_path)
     log.info("Eklem sayısı : %d  (%s)", sink.joint_count(), ", ".join(sink.joint_names()))
     log.info("Kapatmak için Ctrl+C ya da simülasyon penceresini kapat.")
 
     try:
-        run(controller, sink, config, duration=args.duration)
+        try:
+            run(controller, sink, config, duration=args.duration)
+        except NoGamepadError as exc:          # kumanda çalışırken koptu
+            log.warning("%s", exc)
+            controller.close()
+            if args.headless:
+                return 1
+            log.warning("Klavyeye geçiliyor; kol kaldığı yerden devam ediyor.")
+            controller = keyboard()
+            run(controller, sink, config, duration=args.duration, start=sink.joint_positions())
     except KeyboardInterrupt:
         log.info("Ctrl+C alındı, kapatılıyor...")
-    except NoGamepadError as exc:
-        log.error("%s", exc)
-        return 1
     finally:
         sink.close()        # p.disconnect()
         controller.close()  # pygame.quit()
