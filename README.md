@@ -20,7 +20,7 @@ Kameranın vücudunu tanıdığı 3B sonsuz koşu oyunu. Three.js ile neon şehi
 
 Altın puan verir.
 
-**Karakter:** Kamuflaj kapüşonlu, koyu saçlı bir çocuk. Menüdeki "Yüz fotoğrafı seç" ile bir yüz fotoğrafı yüklenirse karakterin yüzüne yerleşir ve her altın toplandığında ekranda belirir (fotoğraf yalnızca tarayıcıda saklanır, hiçbir yere gönderilmez). Oyun bitince iki elini başının üstüne kaldırıp 1 saniye tutarsan yeniden başlar.
+**Karakter:** Robot gövdeli, kafası fotoğraftan bir çocuk. Menüdeki "Yüz fotoğrafı seç" ile bir fotoğraf (tercihen arka planı silinmiş PNG kafa) yüklenirse robotun kafası olur; robot koşarken uygun anlarda kafasını kameraya çevirir ve her altın toplandığında ekranda belirir (fotoğraf yalnızca tarayıcıda saklanır, hiçbir yere gönderilmez). Oyun bitince iki elini başının üstüne kaldırıp 1 saniye tutarsan yeniden başlar.
 
 ### Nasıl açılır
 Kamera izni yalnızca `https://` veya `localhost` üzerinde çalışır:
