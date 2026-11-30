@@ -2,6 +2,7 @@ import copy
 
 import pytest
 
+from conftest import TEST_CONFIG
 from dentalcnc.config import MachineConfig
 from dentalcnc.ops import Output, Pause, Probe, SetTool, SetToolLength, WaitInput
 from dentalcnc.render import render
@@ -41,7 +42,7 @@ M30
 
 @pytest.fixture
 def cfg():
-    return MachineConfig.load()
+    return MachineConfig.load(TEST_CONFIG)
 
 
 def auto_cfg(cfg):

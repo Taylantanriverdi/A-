@@ -13,6 +13,7 @@ from PySide6.QtCore import QSettings  # noqa: E402
 
 from dentalcnc.config import DEFAULT_CONFIG, MachineConfig  # noqa: E402
 from test_translator import SAMPLE  # noqa: E402
+from conftest import TEST_CONFIG  # noqa: E402
 
 A1 = Path("/tmp/claude-0/-home-user-A-/3c7e98c9-798c-5762-ac3a-05429c0922b6/scratchpad/up1/tttt/"
           "A1 14 ST20250507_2038.nc")
@@ -41,7 +42,7 @@ def wait_until(app, cond, timeout=10.0):
 def win(app, tmp_path):
     from dentalcnc.gui.main_window import MainWindow
     cfg_path = tmp_path / "machine.json"
-    shutil.copy(DEFAULT_CONFIG, cfg_path)
+    shutil.copy(TEST_CONFIG, cfg_path)
     w = MainWindow(MachineConfig.load(cfg_path), state_path=tmp_path / "state.json",
                    settings=QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat))
     w.quiet = True

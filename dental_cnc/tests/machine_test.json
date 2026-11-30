@@ -1,0 +1,67 @@
+{
+  "_aciklama": "Dental 5 eksen makine ayarlari. Degerler Eding cnc.ini (V4.03.54, CPU5B-6D) dosyasindan alindi.",
+
+  "axes": {
+    "X": {"steps_per_unit": 1000.0,    "min": -129.0,  "max": 1.0,    "max_rate": 3600.0, "accel": 800.0, "home_dir": "+"},
+    "Y": {"steps_per_unit": 1000.0,    "min": -104.8,  "max": 1.0,    "max_rate": 3600.0, "accel": 800.0, "home_dir": "+"},
+    "Z": {"steps_per_unit": 1000.0,    "min": -70.1,   "max": 2.9,    "max_rate": 3600.0, "accel": 800.0, "home_dir": "+"},
+    "A": {"steps_per_unit": 1388.8889, "min": -6.1,    "max": 45.8,   "max_rate": 3600.0, "accel": 800.0, "home_dir": "-"},
+    "B": {"steps_per_unit": 277.7778,  "min": -3600.0, "max": 3600.0, "max_rate": 3600.0, "accel": 800.0, "home_dir": "-"}
+  },
+
+  "_machine_offset": "grblHAL makine koordinati = Eding makine koordinati + offset. Devreye alma sirasinda olculecek; simdilik 0.",
+  "machine_offset": {"X": 0.0, "Y": 0.0, "Z": 0.0, "A": 0.0, "B": 0.0},
+
+  "spindle": {"rpm_min": 100.0, "rpm_max": 42000.0, "pwm_freq": 5000, "ramp_up_s": 1.0},
+
+  "_io": "grblHAL aux port numaralari (M64/M65 Pn cikis, M66 Pn giris). Baglanti asamasinda kesinlesecek.",
+  "io": {
+    "out_clamp_open": 0,
+    "out_blow": 1,
+    "in_air_pressure": 0
+  },
+
+  "positions": {
+    "g28": {"X": 0.9, "Y": 0.9, "Z": 2.8, "A": -5.0795, "B": -2.8008},
+    "g30": {"X": 0.9, "Y": 0.9, "Z": 2.8, "A": -5.0795, "B": -2.8008},
+    "g54": {"X": -53.298, "Y": -50.839, "Z": 208.898, "A": 20.225, "B": -2.574},
+    "g92": {"X": 0.0, "Y": 0.0, "Z": -247.002, "A": 0.0, "B": 0.0}
+  },
+
+  "_vars": "Eding kalici degiskenleri (#4000-#4038), macro.cnc ile ayni anlam.",
+  "vars": {
+    "4000": -44.2,
+    "4001": -25.0,
+    "4002": 31.116,
+    "4003": -1.0,
+    "4004": -13.0,
+    "4005": 0.2,
+    "4006": 1.0,
+    "4010": -125.557,
+    "4011": -89.166,
+    "4012": -77.166,
+    "4013": -65.166,
+    "4014": -35.166,
+    "4015": -23.166,
+    "4016": -11.166,
+    "4017": 23.0,
+    "4018": 0.0,
+    "4020": -125.743,
+    "4021": -51.456,
+    "4030": 1.0,
+    "4031": -64.25,
+    "4032": -52.0,
+    "4033": 0.0
+  },
+
+  "timing": {
+    "air_wait_timeout_s": 60.0,
+    "probe_feed": 50.0,
+    "pick_feed": 800.0
+  },
+
+  "simulation": {
+    "_probe_touch_z": "Simulasyonda takim sensorunun degdigi varsayilan makine Z'si (gercek G92 degerinden hesaplandi).",
+    "probe_touch_z": -6.988
+  }
+}

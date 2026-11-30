@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from conftest import TEST_CONFIG
 from dentalcnc.config import MachineConfig
 from dentalcnc.fakegrbl import FakeGrbl
 from dentalcnc.grbl import GrblClient
@@ -14,7 +15,7 @@ from test_translator import SAMPLE
 
 @pytest.fixture
 def cfg():
-    return MachineConfig.load()
+    return MachineConfig.load(TEST_CONFIG)
 
 
 def make(cfg, tmp_path, rx=128, delay=0.0, tool=0, pause_answer=True):
