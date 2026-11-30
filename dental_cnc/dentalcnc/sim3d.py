@@ -217,13 +217,22 @@ def write_html(data: dict, out_dir: Path, title: str = "") -> Path:
     return page
 
 
+def yielding(it, every: int = 1000):
+    """Uzun Python dongusunde ara ara GIL'i birakir: arka plan hesabi arayuzu kilitlemez."""
+    import time as _t
+    for i, x in enumerate(it, 1):
+        if i % every == 0:
+            _t.sleep(0.001)
+        yield x
+
+
 def simulate_file(cfg: MachineConfig, path: Path, out_dir: Path, start_tool: int = 0,
                   progress: Optional[Callable[[int], None]] = None, stock=None,
                   thickness: float = 18.0, tool_names: Optional[dict] = None) -> Path:
     path = Path(path)
     with open(path, encoding="latin-1", newline=None) as fh:
         lines = fh.read().splitlines()
-    ops = Translator(cfg, start_tool=start_tool).translate(lines)
+    ops = yielding(Translator(cfg, start_tool=start_tool).translate(lines))
     data = build_timeline(cfg, ops, lines, progress)
     from .stock import compute, payload
     if stock is None:

@@ -87,20 +87,24 @@ class AnalyzeWorker(QThread):
     finished_ok = Signal(object, int, float)   # SimReport, satir sayisi, sure
     failed = Signal(str)
 
-    def __init__(self, path: Path, cfg: MachineConfig, start_tool: int, parent=None):
+    def __init__(self, path: Path, cfg: MachineConfig, start_tool: int, parent=None, preview: bool = False):
         super().__init__(parent)
         self.path = Path(path)
         self.cfg = cfg
         self.start_tool = start_tool
+        self.preview = preview          # takim yolu onizlemesi (arayuzde gosterilmiyor; varsayilan kapali)
 
     def run(self) -> None:
         t0 = time.time()
         try:
             total = count_lines(self.path)
-            tp = extract_toolpath(self.path, lambda n: self.progress.emit(int(40 * n / max(total, 1)),
-                                                                          "Önizleme hazırlanıyor"),
-                                  total)
-            self.preview_ready.emit(tp)
+            base = 0
+            if self.preview:
+                base = 40
+                tp = extract_toolpath(self.path, lambda n: self.progress.emit(int(40 * n / max(total, 1)),
+                                                                              "Önizleme hazırlanıyor"),
+                                      total)
+                self.preview_ready.emit(tp)
             sim = Simulator(self.cfg)
             tr = Translator(self.cfg, start_tool=self.start_tool)
             step = max(1, total // 100)
@@ -108,9 +112,11 @@ class AnalyzeWorker(QThread):
             def lines():
                 with open(self.path, encoding="latin-1", newline=None) as fh:
                     for n, line in enumerate(fh, 1):
+                        if n % 1000 == 0:
+                            time.sleep(0.001)   # GIL'i birak: arayuz akici kalsin
                         if n % step == 0:
-                            self.progress.emit(40 + int(60 * n / max(total, 1)),
-                                               "Çeviri ve simülasyon")
+                            self.progress.emit(base + int((100 - base) * n / max(total, 1)),
+                                               f"satır {n:,} / {total:,} kontrol ediliyor".replace(",", "."))
                         yield line
 
             report = sim.run(tr.translate(lines()))

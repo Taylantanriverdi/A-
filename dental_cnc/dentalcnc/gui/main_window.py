@@ -166,7 +166,16 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, lambda: self.job.load_file(Path(d["file"])))
         else:
             self.bottom.show_message("info", "DentalMill hazır")
-        QApplication.instance().installEventFilter(self)
+        # Esc = ACIL STOP her pencerede. Uygulama geneli Python olay filtresi KULLANILMAZ: her olayda
+        # (cizim, zamanlayici) Python'a girmek, arka planda analiz/gonderim calisirken arayuzu
+        # saniyelerce kilitliyordu. Qt kisayolu C++ tarafinda eslesir.
+        self._esc = QShortcut(QKeySequence(Qt.Key_Escape), self)
+        self._esc.setContext(Qt.ApplicationShortcut)
+        self._esc.setAutoRepeat(False)
+        self._esc.activated.connect(self._esc_pressed)
+        self._modal_timer = QTimer(self)          # modal diyalog acikken Esc filtresi (bkz. _arm_modal_esc)
+        self._modal_timer.timeout.connect(self._arm_modal_esc)
+        self._modal_timer.start(250)
 
         # canli 3B simulasyon (DentalMill ile es zamanli)
         from .live import LiveSimServer
@@ -236,8 +245,8 @@ class MainWindow(QMainWindow):
 
     def _thickness_changed(self, v: float) -> None:
         self.settings.setValue("blok/kalinlik", v)
-        if self.job.report is not None and not self.job.running:
-            self.job.start_stock()
+        if getattr(self.job, "stock", None) is not None and not self.job.running:
+            self.job.start_stock()          # hesaplanmis parca yeni kalinlikla yenilenir
 
     def _conn_chip(self) -> None:
         if self.ctl.is_connected:
@@ -273,11 +282,29 @@ class MainWindow(QMainWindow):
         self.settings.setValue("estop", "false")
         self.bottom.release.setVisible(False)
 
-    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 - Qt adlandirmasi
+    def _esc_pressed(self) -> None:
         # Esc her pencerede (diyaloglar dahil) ACIL STOP'tur (PrimerMill 2 ile ayni)
-        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape and not ev.isAutoRepeat() \
-                and self.isVisible():
+        import time as _t
+        now = _t.monotonic()
+        if self.isVisible() and now - getattr(self, "_esc_t", 0.0) > 0.3:   # iki kisayol ayni tusa
+            self._esc_t = now
             QTimer.singleShot(0, self.emergency_stop)
+
+    def _arm_modal_esc(self) -> None:
+        """Modal diyalog acikken (yalniz o sure) uygulama geneli Esc filtresi takilir; diyalog kapaninca
+        kaldirilir. Boylece diyaloglarda da Esc = ACIL STOP olur, normal calismada filtre yuku olmaz."""
+        app = QApplication.instance()
+        want = QApplication.activeModalWidget() is not None
+        if want and not getattr(self, "_esc_filter_on", False):
+            app.installEventFilter(self)
+            self._esc_filter_on = True
+        elif not want and getattr(self, "_esc_filter_on", False):
+            app.removeEventFilter(self)
+            self._esc_filter_on = False
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 - Qt adlandirmasi
+        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape and not ev.isAutoRepeat():
+            self._esc_pressed()
         return False
 
     def _update_pill(self) -> None:
@@ -404,7 +431,9 @@ class MainWindow(QMainWindow):
                     != QMessageBox.Yes:
                 ev.ignore()
                 return
-        QApplication.instance().removeEventFilter(self)
+        if getattr(self, "_esc_filter_on", False):
+            QApplication.instance().removeEventFilter(self)
+            self._esc_filter_on = False
         self.ctl.shutdown()
         if getattr(self, "live_server", None):
             self.live_server.stop()

@@ -55,6 +55,10 @@ class JobTab(QWidget):
     job_state_changed = Signal(bool)
     stock_changed = Signal(object)      # StockResult | None (isin sonunda olusacak parca)
     stock_progress = Signal(object)     # parca hesabi yuzdesi (int) | None (bitti/iptal)
+    analyze_started = Signal()
+    analyze_progress = Signal(int, str)  # yuzde, asama
+    analyze_finished = Signal(bool)      # basarili mi
+    sim_progress = Signal(object)        # 3B dosya simulasyonu yuzdesi | None (bitti)
 
     def __init__(self, ctl: MachineController, settings: QSettings, parent=None):
         super().__init__(parent)
@@ -194,6 +198,9 @@ class JobTab(QWidget):
         self.path = Path(path)
         self.report = None
         self.stock = None
+        self._drop_stock_worker()
+        self._stock_then = None
+        self.ctl.job_stock = None
         self.stock_changed.emit(None)
         self.file_lbl.setText(str(self.path))
         self.report_view.setHtml("<i>Analiz ediliyor...</i>")
@@ -209,11 +216,13 @@ class JobTab(QWidget):
         self.worker.finished_ok.connect(self._on_analyzed)
         self.worker.failed.connect(self._on_analyze_failed)
         self.worker.start()
+        self.analyze_started.emit()
         self.update_buttons()
 
     def _on_analyze_progress(self, pct: int, stage: str) -> None:
         self.analyze_bar.setValue(pct)
         self.analyze_lbl.setText(stage)
+        self.analyze_progress.emit(pct, stage)
 
     def _on_preview(self, tp: Toolpath) -> None:
         self.preview.set_toolpath(tp)
@@ -227,7 +236,8 @@ class JobTab(QWidget):
         self.analyze_lbl.setText("")
         self.report_view.setHtml(report_html(self.path.name, report, lines, secs))
         self._analyze_secs = secs
-        self.start_stock()
+        self.analyze_finished.emit(True)
+        # parca gorseli agir oldugu icin otomatik hesaplanmaz: PARCA STL / DOSYA 3B istendiginde
         self.progress.setRange(0, 1000)
         self.progress.setValue(0)
         self.progress.setFormat("%0")
@@ -240,24 +250,21 @@ class JobTab(QWidget):
         self.analyze_bar.setVisible(False)
         self.report = None
         self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
+        self.analyze_finished.emit(False)
         self.update_buttons()
 
     # ------------------------------------------------- parca (malzeme kaldirma)
     def disc_thickness(self) -> float:
         return float(self.settings.value("blok/kalinlik", 18.0))
 
-    def start_stock(self) -> None:
+    def start_stock(self, then: Optional[str] = None) -> None:
+        """Parca hesabi; then: bitince yapilacak is ('stl' / 'sim')."""
+        self._stock_then = then
         if self.path is None:
             return
         names = {int(k): v.get("name", "") for k, v in self.ctl.state.tools.items() if str(k).isdigit()}
         w = StockWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.disc_thickness(), names, self)
-        old = getattr(self, "stock_worker", None)
-        if old is not None:                       # eski hesap sonucu yenisini ezmesin
-            for sig in (old.done, old.failed, old.progress):
-                try:
-                    sig.disconnect()
-                except (RuntimeError, TypeError):
-                    pass
+        self._drop_stock_worker()
         w.done.connect(self._on_stock)
         w.failed.connect(self._on_stock_failed)
         w.progress.connect(self.stock_progress.emit)
@@ -265,9 +272,21 @@ class JobTab(QWidget):
         self.stock_progress.emit(0)
         w.start()
 
+    def _drop_stock_worker(self) -> None:
+        old = getattr(self, "stock_worker", None)
+        if old is not None:                       # eski hesap sonucu yenisini ezmesin
+            for sig in (old.done, old.failed, old.progress):
+                try:
+                    sig.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            self.stock_worker = None
+            self.stock_progress.emit(None)
+
     def _on_stock_failed(self, m: str) -> None:
         self.stock_worker = None
         self.stock_progress.emit(None)
+        self._stock_then = None
         self.ctl.log.emit("warn", f"Parça simülasyonu yapılamadı: {m}")
 
     def _on_stock(self, sr) -> None:
@@ -280,11 +299,23 @@ class JobTab(QWidget):
             self.report_view.append(f"<div style='color:#ff4d4f'><b>ÇARPIŞMA RİSKİ:</b> hızlı hareket (G0) ile "
                                     f"diskte kalan malzemeye dalış, satır {ex}</div>")
         self.stock_changed.emit(sr)
+        then, self._stock_then = getattr(self, "_stock_then", None), None
+        if then == "stl":
+            self.export_part_stl(getattr(self, "_stl_out", None))
+        elif then == "sim":
+            self.open_simulation()
+
+    @property
+    def stock_busy(self) -> bool:
+        return getattr(self, "stock_worker", None) is not None
 
     # ------------------------------------------------------------- STL
     def export_stl(self, out: Optional[Path] = None) -> None:
         if getattr(self, "stock", None) is not None and self.stl_worker is None:
             return self.export_part_stl(out)
+        if self.report is not None and not self.stock_busy:      # once parca hesaplanir
+            self._stl_out = out
+            return self.start_stock(then="stl")
         if self.toolpath is None or self.toolpath.empty or self.stl_worker is not None:
             return
         if out is None:
@@ -356,11 +387,17 @@ class JobTab(QWidget):
     def open_simulation(self) -> None:
         if self.path is None or self.report is None or self.sim_worker is not None:
             return
+        if getattr(self, "stock", None) is None:
+            if not self.stock_busy:
+                self.start_stock(then="sim")
+            return
         self.sim_btn.setText("3B simülasyon hazırlanıyor...")
         w = Sim3DWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.sim_dir(),
                         self.total_lines, self, stock=getattr(self, "stock", None),
                         thickness=self.disc_thickness())
         w.progress.connect(lambda p: self.sim_btn.setText(f"3B simülasyon hazırlanıyor... %{p}"))
+        w.progress.connect(self.sim_progress.emit)
+        self.sim_progress.emit(0)
         w.done.connect(self._on_sim_ready)
         w.failed.connect(self._on_sim_failed)
         self.sim_worker = w
@@ -369,6 +406,7 @@ class JobTab(QWidget):
 
     def _sim_finished(self) -> None:
         self.sim_worker = None
+        self.sim_progress.emit(None)
         self.sim_btn.setText("Dosya simülasyonu")
         self.update_buttons()
 

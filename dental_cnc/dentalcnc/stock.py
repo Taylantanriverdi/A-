@@ -25,7 +25,7 @@ from typing import Callable, Iterable, Optional
 import numpy as np
 
 from .config import AXES, MachineConfig
-from .sim3d import _Recorder
+from .sim3d import _Recorder, yielding
 from .translator import Translator
 
 DISK_R = 49.0
@@ -125,7 +125,7 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
             yield op
 
     rec = _CutRecorder(cfg)
-    rec.run(ops())
+    rec.run(yielding(ops()))
     report(40)
     n = int(math.ceil(2 * DISK_R / res))
     x0 = -n * res / 2

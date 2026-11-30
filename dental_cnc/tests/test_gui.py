@@ -213,10 +213,8 @@ def test_real_file_preview_loads_fast(app, win):
     t0 = time.time()
     win.job.load_file(A1)
     assert wait_until(app, lambda: win.job.report is not None, 30)
-    assert win.job.preview.tp is not None and not win.job.preview.tp.empty
     assert win.job.report.ok
     assert time.time() - t0 < 10
-    win.job.preview.repaint()
 
 
 def test_open_3d_simulation(app, win, tmp_path):
@@ -272,7 +270,6 @@ def test_export_stl(app, win, tmp_path):
     nc.write_text("\n".join(SAMPLE) + "\n")
     win.job.load_file(nc)
     assert wait_until(app, lambda: win.job.report is not None, 20)
-    assert win.job.stl_btn.isEnabled()
     out = tmp_path / "iş.stl"
     win.job.export_stl(out)
     assert wait_until(app, lambda: win.job.last_stl is not None, 60)
@@ -438,8 +435,32 @@ def test_escape_anywhere_is_estop(app, win):
     connect(app, win)
     win.tabs.setCurrentWidget(win.console)
     win.console.mdi.setFocus()
-    app.sendEvent(win.console.mdi, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+    from PySide6.QtTest import QTest
+    win.activateWindow()
+    QTest.keyClick(win.console.mdi, Qt.Key_Escape)
     assert wait_until(app, lambda: win.ctl.estop, 3)
+    win.release_estop()
+
+
+def test_escape_in_modal_dialog_is_estop(app, win):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog, QLineEdit, QVBoxLayout
+    connect(app, win)
+    d = QDialog(win)
+    QVBoxLayout(d).addWidget(QLineEdit())
+    hit = []
+
+    def press():
+        win._arm_modal_esc()
+        QTest.keyClick(d.focusWidget() or d, Qt.Key_Escape)
+        hit.append(getattr(win, "_esc_filter_on", False))
+        QTimer.singleShot(100, d.accept)
+    QTimer.singleShot(300, press)
+    d.exec()
+    assert wait_until(app, lambda: win.ctl.estop, 3), hit
+    win._arm_modal_esc()
+    assert not win._esc_filter_on                    # diyalog kapandi: filtre kaldirildi
     win.release_estop()
 
 
@@ -507,21 +528,25 @@ def test_home_is_timed_and_sequential(app, win):
     assert all(abs(fake.m[a] - win.ctl.cfg.mach(a, 0.0)) < 1e-9 for a in "XYZAB")
 
 
-def test_part_view_and_part_stl(app, win, tmp_path):
+def test_no_part_visual_on_load_and_part_stl_on_demand(app, win, tmp_path):
     nc = tmp_path / "is.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
     seen = []
     win.job.stock_progress.connect(seen.append)
+    act = win.production.activity
     win.job.load_file(nc)
-    assert wait_until(app, lambda: getattr(win.job, "stock", None) is not None, 30)
-    assert win.production.stock_view.sr is win.job.stock and win.production.stock_view.imgs
-    assert seen[0] == 0 and seen[-1] is None and 100 in seen     # yüzde çubuğu
-    assert win.production.stock_view.busy is None
-    assert win.ctl.live.stock is win.job.stock               # canli 3B sayfaya da gider
+    assert act.active and act.title == "Analiz ediliyor"           # yüzde göstergesi
+    assert wait_until(app, lambda: win.job.report is not None, 30)
+    app.processEvents()
+    assert not act.active and any(lab == "Analiz" for lab, _ in act.idle_lines)
+    assert win.job.stock is None and not win.job.stock_busy and not [x for x in seen if x is not None]  # otomatik parça hesabı yok
     out = tmp_path / "parca.stl"
-    win.job.export_stl(out)
+    win.job.export_stl(out)                                         # PARÇA STL: önce parça hesaplanır
+    assert wait_until(app, lambda: out.exists(), 30)
+    assert 100 in seen and seen[-1] is None and not act.active
     data = out.read_bytes()
     assert int.from_bytes(data[80:84], "little") == win.job.last_stl["triangles"] > 1000
+    assert win.ctl.live.stock is win.job.stock
     import json
     import urllib.request
     p = json.loads(urllib.request.urlopen(win.live_server.url + "stock.json", timeout=5).read())

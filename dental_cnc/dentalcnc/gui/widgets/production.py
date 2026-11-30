@@ -83,16 +83,8 @@ class ProductionPage(QWidget):
         tc.v.addWidget(self.tool_info)
         g.addWidget(tc, 0, 2)
 
-        # ---------------- SİMÜLASYON kartı (önizleme)
-        sc = Card("Simülasyon", "◎")
-        self.view_part = QPushButton("PARÇA")
-        self.view_path = QPushButton("YOL")
-        for b in (self.view_part, self.view_path):
-            b.setCheckable(True)
-            b.setMinimumWidth(64)
-            sc.head.addWidget(b)
-        self.view_part.clicked.connect(lambda: self._sim_view(True))
-        self.view_path.clicked.connect(lambda: self._sim_view(False))
+        # ---------------- İŞLEM DURUMU kartı (görsel yok: analiz/hesap göstergesi + 3B sayfalar)
+        sc = Card("İşlem durumu", "◎")
         for text, fn in (("CANLI 3B", lambda: self.job.live_btn.click()),
                          ("DOSYA 3B", lambda: self.job.open_simulation())):
             b = QPushButton(text)
@@ -100,16 +92,14 @@ class ProductionPage(QWidget):
             b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;}}")
             b.clicked.connect(fn)
             sc.head.addWidget(b)
-        from .stock_view import StockView
-        self.stock_view = StockView()
-        self.stock_view.message = "Parça hesaplanıyor…"
-        sc.v.addWidget(self.stock_view, 1)
-        sc.v.addWidget(self.job.preview, 1)
-        self.job.preview.setMinimumHeight(120)
-        self.job.preview.setMinimumWidth(200)
-        self.job.stock_changed.connect(self._on_stock)
-        self.job.stock_progress.connect(self.stock_view.set_busy)
-        self._sim_view(True)
+        from .activity import ActivityView
+        self.activity = ActivityView()
+        sc.v.addWidget(self.activity, 1)
+        self.job.analyze_started.connect(lambda: self.activity.start("Analiz ediliyor", "dosya okunuyor"))
+        self.job.analyze_progress.connect(self.activity.set_progress)
+        self.job.analyze_finished.connect(lambda ok: self.activity.finish(self._summary()))
+        self.job.stock_progress.connect(self._on_stock_progress)
+        self.job.sim_progress.connect(lambda pct: self._on_busy("3B simülasyon hazırlanıyor", pct, "sayfa hazırlanıyor"))
         g.addWidget(sc, 1, 0)
 
         # ---------------- KONUM kartı
@@ -223,17 +213,33 @@ class ProductionPage(QWidget):
         self.refresh()
 
     # ------------------------------------------------------------ eylemler
-    def _sim_view(self, part: bool) -> None:
-        """PARÇA: kazınan yerler boyalı disk (varsayılan). YOL: takım yolu çizgileri."""
-        self.view_part.setChecked(part)
-        self.view_path.setChecked(not part)
-        self.stock_view.setVisible(part)
-        self.job.preview.setVisible(not part)
+    def _on_stock_progress(self, pct) -> None:
+        stage = "" if pct is None else ("takım yolu okunuyor" if pct < 40 else "kazıma hesaplanıyor"
+                                        if pct < 95 else "tamamlanıyor")
+        self._on_busy("Parça hesaplanıyor", pct, stage)
 
-    def _on_stock(self, sr) -> None:
-        if sr is None:
-            self.stock_view.message = "Parça hesaplanıyor…"
-        self.stock_view.set_stock(sr)
+    def _on_busy(self, title: str, pct, stage: str) -> None:
+        if pct is None:
+            if self.activity.active and self.activity.title == title:
+                self.activity.finish(self._summary())
+            return
+        if not self.activity.active or self.activity.title != title:
+            self.activity.start(title, stage)
+        self.activity.set_progress(pct, stage)
+
+    def _summary(self) -> list:
+        job = self.job
+        r = job.report
+        if r is None:
+            return [("", "Analiz yapılamadı: ANALİZ RAPORU'na bakın" if job.path else "İş seçin")]
+        n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
+        tools = " · ".join(f"T{b}" for b in sorted({b for _, _, b in r.tool_changes if b})) or "—"
+        secs = getattr(job, "_analyze_secs", 0.0)
+        return [("Analiz", "UYGUN" if r.ok else f"{n} sorun (ANALİZ RAPORU)"),
+                ("Satır", f"{job.total_lines:,}".replace(",", ".")),
+                ("Takımlar", tools),
+                ("Tahmini süre", hms(r.total_s)),
+                ("Analiz süresi", f"{secs:.1f} sn")]
 
     def _coord(self, machine: bool) -> None:
         self.show_machine = machine
@@ -375,15 +381,6 @@ class ProductionPage(QWidget):
             self.status.setText("Analiz ediliyor…")
         else:
             self.status.setText("")
-        # Parca gorunumu: calisirken kazinan kisim, aksi halde isin sonu
-        if self.stock_view.isVisible() and self.stock_view.sr is not None:
-            now = time.monotonic()
-            if running or job.cur_line:
-                if now - getattr(self, "_sv_t", 0) > 1.0:
-                    self._sv_t = now
-                    self.stock_view.set_progress(job.cur_line)
-            else:
-                self.stock_view.set_progress(None)
         # Takım kartı
         t = ctl.state.tool
         self.tool_big.setText(f"T{t}" if t else "—")
@@ -443,7 +440,6 @@ class ProductionPage(QWidget):
         self.s_alarm.setEnabled(con and not running)
         self.s_resume.setEnabled(job.can_start())
         self.s_report.setEnabled(job.report is not None)
-        self.s_stl.setEnabled(getattr(job, "stock", None) is not None or
-                              (job.toolpath is not None and not job.toolpath.empty))
+        self.s_stl.setEnabled(job.report is not None and not job.stock_busy and not running)
         for b in (self.ov_minus, self.ov_plus):
             b.setEnabled(con)
