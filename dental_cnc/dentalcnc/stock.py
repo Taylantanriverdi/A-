@@ -109,10 +109,24 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
             tool_names: Optional[dict] = None, res: float = 0.15, start_tool: int = 0,
             progress: Optional[Callable[[int], None]] = None) -> StockResult:
     tool_names = tool_names or {}
+    lines = list(lines)
+    total = max(len(lines), 1)
+    last = [-1]
+
+    def report(pct: int) -> None:
+        if progress and pct != last[0]:
+            last[0] = pct
+            progress(pct)
+
+    def ops():
+        for op in Translator(cfg, start_tool=start_tool).translate(lines):
+            if isinstance(op.src, int):
+                report(min(40, int(40 * op.src / total)))
+            yield op
+
     rec = _CutRecorder(cfg)
-    rec.run(Translator(cfg, start_tool=start_tool).translate(lines))
-    if progress:
-        progress(40)
+    rec.run(ops())
+    report(40)
     n = int(math.ceil(2 * DISK_R / res))
     x0 = -n * res / 2
     xs = x0 + (np.arange(n) + 0.5) * res
@@ -155,6 +169,8 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
 
     up = ty >= 0
     tools_used = sorted(set(int(x) for x in np.unique(T)))
+    work_total = max(int((~R).sum()), 1)
+    work_done = 0
     for tool in tools_used:
         r, ball = tool_shape(tool_names.get(tool, ""))
         kr = int(math.ceil(r / res))
@@ -173,6 +189,8 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
             cj = np.floor((pts[:, 1] - x0) / res).astype(np.int64)
             chunk = max(1, 3_000_000 // max(len(oi), 1))
             for s0 in range(0, len(pts), chunk):
+                work_done += min(chunk, len(pts) - s0)
+                report(40 + int(55 * work_done / work_total))
                 ii = (ci[s0:s0 + chunk, None] + oi[None, :]).ravel()
                 jj = (cj[s0:s0 + chunk, None] + oj[None, :]).ravel()
                 z = pts[s0:s0 + chunk, 2:3]
@@ -197,8 +215,6 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
                     better = h_c > bot_best[idx_c]
                     bot_tool[idx_c[better]] = tool
                     np.maximum.at(bot_best, idx_c[better], h_c[better])
-        if progress:
-            progress(40 + int(55 * (tools_used.index(tool) + 1) / len(tools_used)))
     # carpisma kontrolu: hizli hareket / A-B donusu sirasinda takim ucu, isin sonunda hala
     # duran malzemenin icine girdi mi? (kesilmis cepten geri cekilme carpisma degildir)
     crash = []
@@ -218,6 +234,7 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
     bot_line[bot_line == big] = 0
     ins = inside.ravel()
     removed = float(np.nansum((half - top[ins]) + (bot[ins] + half)) * res * res)
+    report(100)
     return StockResult(res, x0, x0, n, thickness, top.reshape(n, n), bot.reshape(n, n),
                        top_line.reshape(n, n), bot_line.reshape(n, n),
                        top_tool.reshape(n, n), bot_tool.reshape(n, n), removed, tools_used, crash)

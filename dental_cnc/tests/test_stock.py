@@ -54,3 +54,12 @@ def test_sample_job_flip_cuts_bottom_and_stl_is_closed(tmp_path):
     assert r["triangles"] == len(f) and abs(r["size"][2] - 18.0) < 1e-3
     img = stock.shaded_rgb(sr, "top")
     assert img.shape[2] == 3 and img.dtype == np.uint8
+
+
+def test_progress_is_monotonic_and_reaches_100():
+    lines = ["GOSUB CHECK_EMPTY_TOOL", "T1 M6", "S22000 M3", "G0 G90 X-20 Y0 Z12", "G1 Z7 F500"]
+    lines += [f"G1 X{x} Y{(x % 7) - 3}" for x in range(-20, 21)]
+    lines += ["G0 Z12", "M5", "T0 M6", "M30"]
+    seen = []
+    stock.compute(cfg(), lines, 18.0, {1: "Ø1.0 küre"}, progress=seen.append)
+    assert seen == sorted(seen) and seen[-1] == 100 and len(seen) > 5

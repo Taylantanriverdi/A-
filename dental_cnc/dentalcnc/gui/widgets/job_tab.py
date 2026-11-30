@@ -54,6 +54,7 @@ def report_html(name: str, r: SimReport, lines: int, secs: float) -> str:
 class JobTab(QWidget):
     job_state_changed = Signal(bool)
     stock_changed = Signal(object)      # StockResult | None (isin sonunda olusacak parca)
+    stock_progress = Signal(object)     # parca hesabi yuzdesi (int) | None (bitti/iptal)
 
     def __init__(self, ctl: MachineController, settings: QSettings, parent=None):
         super().__init__(parent)
@@ -250,15 +251,30 @@ class JobTab(QWidget):
             return
         names = {int(k): v.get("name", "") for k, v in self.ctl.state.tools.items() if str(k).isdigit()}
         w = StockWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.disc_thickness(), names, self)
+        old = getattr(self, "stock_worker", None)
+        if old is not None:                       # eski hesap sonucu yenisini ezmesin
+            for sig in (old.done, old.failed, old.progress):
+                try:
+                    sig.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
         w.done.connect(self._on_stock)
-        w.failed.connect(lambda m: self.ctl.log.emit("warn", f"Parça simülasyonu yapılamadı: {m}"))
+        w.failed.connect(self._on_stock_failed)
+        w.progress.connect(self.stock_progress.emit)
         self.stock_worker = w
+        self.stock_progress.emit(0)
         w.start()
+
+    def _on_stock_failed(self, m: str) -> None:
+        self.stock_worker = None
+        self.stock_progress.emit(None)
+        self.ctl.log.emit("warn", f"Parça simülasyonu yapılamadı: {m}")
 
     def _on_stock(self, sr) -> None:
         self.stock = sr
         self.ctl.job_stock = sr
         self.stock_worker = None
+        self.stock_progress.emit(None)
         if sr.crash_lines and self.report is not None:
             ex = ", ".join(str(x) for x in sr.crash_lines[:8])
             self.report_view.append(f"<div style='color:#ff4d4f'><b>ÇARPIŞMA RİSKİ:</b> hızlı hareket (G0) ile "

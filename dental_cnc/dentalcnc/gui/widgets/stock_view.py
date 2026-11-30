@@ -18,11 +18,19 @@ class StockView(QWidget):
         self.imgs: list = []
         self.upto: Optional[int] = None
         self.message = "Parça görünümü: iş seçin"
+        self.busy: Optional[int] = None    # hesaplama yüzdesi (None: hesaplanmıyor)
         self.setMinimumSize(200, 120)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
+    def set_busy(self, pct: Optional[int]) -> None:
+        """Parça hesaplanırken yüzde çubuğu; None: çubuğu kaldır."""
+        self.busy = None if pct is None else max(0, min(100, int(pct)))
+        self.update()
+
     def set_stock(self, sr: Optional[StockResult]) -> None:
         self.sr = sr
+        if sr is not None:
+            self.busy = None
         self.upto = None
         self._render()
 
@@ -46,6 +54,9 @@ class StockView(QWidget):
     def paintEvent(self, ev) -> None:  # noqa: N802
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#0B0D11"))
+        if self.busy is not None:
+            self._paint_bar(p)
+            return
         if not self.imgs:
             p.setPen(QColor("#9AA0AA"))
             p.drawText(self.rect(), Qt.AlignCenter, self.message)
@@ -76,3 +87,30 @@ class StockView(QWidget):
         if self.upto is not None:
             p.setPen(QColor("#9AA0AA"))
             p.drawText(QRectF(0, H - 18, W - 8, 16), Qt.AlignRight | Qt.AlignVCenter, f"satır {self.upto:,}".replace(",", "."))
+
+    def _paint_bar(self, p: QPainter) -> None:
+        p.setRenderHint(QPainter.Antialiasing)
+        W, H = self.width(), self.height()
+        bw = min(W - 40, 420)
+        bh = 22
+        x0, y0 = (W - bw) / 2, H / 2 - bh / 2 + 10
+        f = QFont()
+        f.setPointSize(10)
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor("#9AA0AA"))
+        p.drawText(QRectF(x0, y0 - 30, bw, 24), Qt.AlignLeft | Qt.AlignVCenter, "PARÇA HESAPLANIYOR")
+        p.setPen(QColor("#E7E8EA"))
+        p.drawText(QRectF(x0, y0 - 30, bw, 24), Qt.AlignRight | Qt.AlignVCenter, f"%{self.busy}")
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#1E222B"))
+        p.drawRoundedRect(QRectF(x0, y0, bw, bh), bh / 2, bh / 2)
+        if self.busy > 0:
+            p.setBrush(QColor("#3B82F6"))
+            p.drawRoundedRect(QRectF(x0, y0, max(bh, bw * self.busy / 100), bh), bh / 2, bh / 2)
+        step = "takım yolu okunuyor" if self.busy < 40 else "kazıma hesaplanıyor" if self.busy < 95 else "tamamlanıyor"
+        f.setBold(False)
+        f.setPointSize(9)
+        p.setFont(f)
+        p.setPen(QColor("#9AA0AA"))
+        p.drawText(QRectF(x0, y0 + bh + 6, bw, 20), Qt.AlignCenter, step)

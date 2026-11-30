@@ -108,6 +108,7 @@ class ProductionPage(QWidget):
         self.job.preview.setMinimumHeight(120)
         self.job.preview.setMinimumWidth(200)
         self.job.stock_changed.connect(self._on_stock)
+        self.job.stock_progress.connect(self.stock_view.set_busy)
         self._sim_view(True)
         g.addWidget(sc, 1, 0)
 

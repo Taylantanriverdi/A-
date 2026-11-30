@@ -510,9 +510,13 @@ def test_home_is_timed_and_sequential(app, win):
 def test_part_view_and_part_stl(app, win, tmp_path):
     nc = tmp_path / "is.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
+    seen = []
+    win.job.stock_progress.connect(seen.append)
     win.job.load_file(nc)
     assert wait_until(app, lambda: getattr(win.job, "stock", None) is not None, 30)
     assert win.production.stock_view.sr is win.job.stock and win.production.stock_view.imgs
+    assert seen[0] == 0 and seen[-1] is None and 100 in seen     # yüzde çubuğu
+    assert win.production.stock_view.busy is None
     assert win.ctl.live.stock is win.job.stock               # canli 3B sayfaya da gider
     out = tmp_path / "parca.stl"
     win.job.export_stl(out)
