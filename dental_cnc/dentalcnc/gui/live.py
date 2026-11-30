@@ -34,7 +34,7 @@ class LiveState:
         self.port_clamp = cfg.io.get("out_clamp_open", 0)
         self.port_blow = cfg.io.get("out_blow", 1)
         self.m = {a: 0.0 for a in AXES}
-        self.state = "Bagli degil"
+        self.state = "Bağlı değil"
         self.connected = ""
         self.speed = 0.0          # programlanan devir (durum raporu / S)
         self.spin = False
@@ -113,7 +113,7 @@ class LiveState:
         with self.lock:
             self.connected = desc
             if not desc:
-                self.state = "Bagli degil"
+                self.state = "Bağlı değil"
                 self.spin = self.acc_spin = False
                 self.clamp = self.blow = self.cool = self.probe = 0
 
@@ -170,7 +170,7 @@ class _Handler(BaseHTTPRequestHandler):
             elif path in ("/three.min.js", "/OrbitControls.js"):
                 self._send((ASSETS / path[1:]).read_bytes(), "application/javascript")
             elif path == "/data.js":
-                cfg = dict(geometry(live.state.cfg), title="Canli")
+                cfg = dict(geometry(live.state.cfg), title="Canlı")
                 self._send(("window.SIMLIVE=" + json.dumps(cfg) + ";\n").encode(),
                            "application/javascript")
             elif path == "/state":

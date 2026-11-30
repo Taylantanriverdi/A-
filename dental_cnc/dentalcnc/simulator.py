@@ -92,7 +92,7 @@ class Simulator:
 
     def _note(self, lst: list, text: str) -> None:
         if len(lst) < MAX_REPORTED:
-            lst.append(f"satir {self._src}: {text}")
+            lst.append(f"satır {self._src}: {text}")
 
     def _move_to(self, target: dict, rapid: bool) -> None:
         d = {a: target[a] - self.m[a] for a in AXES}
@@ -157,7 +157,7 @@ class Simulator:
         if g53 and self.motion not in (0, 1):
             self._note(self.r.errors, "G53 sadece G0/G1 ile kullanilabilir")
         if any(g in (2, 3) for g in gs) or self.motion in (2, 3) and axes:
-            self._note(self.r.unsupported, "G2/G3 simulasyonda yok")
+            self._note(self.r.unsupported, "G2/G3 simülasyonda yok")
             return
         if not axes:
             return
@@ -198,12 +198,12 @@ class Simulator:
             elif isinstance(op, LengthCheck):
                 ref = self.ref_touch.get(op.tool)
                 if ref is None:
-                    self._note(self.r.errors, f"T{op.tool} icin referans olcum yok")
+                    self._note(self.r.errors, f"T{op.tool} için referans ölçüm yok")
                 else:
                     diff = abs(self.last_touch - ref)
                     self.r.length_checks.append((op.src, op.tool, diff))
                     if diff > op.tolerance:
-                        self._note(self.r.errors, f"T{op.tool} boy farki {diff:.3f} mm")
+                        self._note(self.r.errors, f"T{op.tool} boy farkı {diff:.3f} mm")
             elif isinstance(op, SetTool):
                 if not op.released:
                     self.r.tool_changes.append((op.src, self._tool_before_change, op.tool))
@@ -225,11 +225,11 @@ class Simulator:
             target["Z"] = touch
             self.last_touch = touch
             if op.purpose == "check_empty":
-                self._note(self.r.errors, "bos mil kontrolunde temas: milde takim var")
+                self._note(self.r.errors, "boş mil kontrolünde temas: milde takım var")
         else:
             target["Z"] = end
             if op.purpose != "check_empty":
-                self._note(self.r.errors, "prob temas etmedi (milde takim yok?)")
+                self._note(self.r.errors, "prob temas etmedi (milde takım yok?)")
         saved = self.feed
         self.feed = op.feed
         self._move_to(target, rapid=False)

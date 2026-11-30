@@ -91,7 +91,7 @@ class GrblClient:
             try:
                 data = self.t.read(0.05)
             except Exception as e:  # baglanti koptu
-                self.alarm = f"baglanti: {e}"
+                self.alarm = f"bağlantı: {e}"
                 with self._space:
                     self._space.notify_all()
                 return
@@ -172,7 +172,7 @@ class GrblClient:
         """Satiri tampon yer actiginda gonderir (cevabi beklemez)."""
         data = (line.strip() + "\n").encode("ascii")
         if len(data) > self.rx_buffer:
-            raise GrblError(f"satir cok uzun: {line[:40]}")
+            raise GrblError(f"satır çok uzun: {line[:40]}")
         deadline = time.time() + timeout
         with self._space:
             while sum(e[0] for e in self._inflight) + len(data) > self.rx_buffer:
@@ -212,7 +212,7 @@ class GrblClient:
             if self.alarm:
                 raise GrblError(self.alarm)
             if time.time() > deadline:
-                raise GrblError("cevap zaman asimi")
+                raise GrblError("cevap zaman aşımı")
 
     def query_status(self, timeout: float = 1.0) -> Status:
         self._status_evt.clear()
@@ -232,7 +232,7 @@ class GrblClient:
             if self.alarm or st.state.startswith("Alarm"):
                 raise GrblError(self.alarm or st.state)
             if time.time() > deadline:
-                raise GrblError(f"Idle beklenirken zaman asimi ({st.state})")
+                raise GrblError(f"Idle beklenirken zaman aşımı ({st.state})")
             time.sleep(poll)
 
     def command(self, line: str, timeout: float = 30.0) -> None:

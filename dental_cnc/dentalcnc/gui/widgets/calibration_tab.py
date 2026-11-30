@@ -14,18 +14,18 @@ from ..controller import MachineController
 from .control import default_confirm
 
 PARAMS = [
-    (4000, "Alma Z (pens kapanir), makine Z"),
-    (4001, "Yaklasma Z (yuva ustu), makine Z"),
-    (4002, "Sensor temasinda is Z degeri (G92)"),
-    (4003, "Prob baslangic Z (yavas), makine Z"),
-    (4004, "Prob alt sinir Z, makine Z"),
-    (4005, "Boy degisimi siniri (mm)"),
-    (4006, "Birakmadan sonra bos mil kontrolu (1=evet)"),
-    (4033, "Manuel degisim noktasi Z (0 = en ust)"),
+    (4000, "Alma Z (pens kapanır), makine Z"),
+    (4001, "Yaklaşma Z (yuva üstü), makine Z"),
+    (4002, "Sensör temasında iş Z değeri (G92)"),
+    (4003, "Prob başlangıç Z (yavaş), makine Z"),
+    (4004, "Prob alt sınır Z, makine Z"),
+    (4005, "Boy değişimi sınırı (mm)"),
+    (4006, "Bırakmadan sonra boş mil kontrolü (1=evet)"),
+    (4033, "Manuel değişim noktası Z (0 = en üst)"),
 ]
 
-VAR_NAMES = {4010: "Yuva X", 4017: "Yuva A", 4018: "Yuva B", 4020: "Sensor X", 4021: "Sensor Y",
-             4031: "Degisim X", 4032: "Degisim Y", 4033: "Degisim Z"}
+VAR_NAMES = {4010: "Yuva X", 4017: "Yuva A", 4018: "Yuva B", 4020: "Sensör X", 4021: "Sensör Y",
+             4031: "Değişim X", 4032: "Değişim Y", 4033: "Değişim Z"}
 for _t in range(1, 7):
     VAR_NAMES[4010 + _t] = f"T{_t} yuva Y"
 
@@ -40,33 +40,33 @@ class CalibrationTab(QScrollArea):
         self.setWidget(body)
         v = QVBoxLayout(body)
 
-        pos = QGroupBox("Konum kaydet (makineyi jog ile konuma getirin, sonra butona basin)")
+        pos = QGroupBox("Konum kaydet (makineyi jog ile konuma getirin, sonra butona basın)")
         g = QGridLayout(pos)
         self.slot_btns = []
         for t in range(1, 7):
-            b = QPushButton(f"Su anki konum = Yuva T{t}")
+            b = QPushButton(f"Şu anki konum = Yuva T{t}")
             b.clicked.connect(lambda _=False, tt=t: self.save_slot(tt))
             g.addWidget(b, (t - 1) // 3, (t - 1) % 3)
             self.slot_btns.append(b)
-        self.sensor_btn = QPushButton("Su anki konum = Takim sensoru")
-        self.manual_btn = QPushButton("Su anki konum = Manuel degisim noktasi")
-        self.pickz_btn = QPushButton("Su anki Z = Alma Z (#4000)")
+        self.sensor_btn = QPushButton("Şu anki konum = Takım sensörü")
+        self.manual_btn = QPushButton("Şu anki konum = Manuel değişim noktası")
+        self.pickz_btn = QPushButton("Şu anki Z = Alma Z (#4000)")
         g.addWidget(self.sensor_btn, 2, 0)
         g.addWidget(self.manual_btn, 2, 1)
         g.addWidget(self.pickz_btn, 2, 2)
         v.addWidget(pos)
 
         self.values = QTableWidget(0, 3)
-        self.values.setHorizontalHeaderLabels(["Degisken", "Aciklama", "Deger"])
+        self.values.setHorizontalHeaderLabels(["Değişken", "Açıklama", "Değer"])
         self.values.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.values.verticalHeader().setVisible(False)
         self.values.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.values.setMinimumHeight(260)
-        box = QGroupBox("Kayitli konumlar (Eding makine koordinati)")
+        box = QGroupBox("Kayıtlı konumlar (Eding makine koordinatı)")
         QVBoxLayout(box).addWidget(self.values)
         v.addWidget(box)
 
-        pbox = QGroupBox("Olcum ve degisim parametreleri")
+        pbox = QGroupBox("Ölçüm ve değişim parametreleri")
         pg = QGridLayout(pbox)
         self.param_spins = {}
         for i, (n, desc) in enumerate(PARAMS):
@@ -83,7 +83,7 @@ class CalibrationTab(QScrollArea):
         pg.addWidget(self.save_params_btn, len(PARAMS), 2)
         v.addWidget(pbox)
 
-        wbox = QGroupBox("Is sifiri (G54)")
+        wbox = QGroupBox("İş sıfırı (G54)")
         wl = QGridLayout(wbox)
         self.g54_lbl = QLabel()
         self.g54_lbl.setProperty("role", "dro_small")
@@ -95,7 +95,7 @@ class CalibrationTab(QScrollArea):
             wl.addWidget(b, 1, i)
             self.zero_btns[a] = b
         self.read_g54_btn = QPushButton("Karttan oku ($#)")
-        self.write_g54_btn = QPushButton("Kayitli G54'u karta yaz")
+        self.write_g54_btn = QPushButton("Kayıtlı G54'u karta yaz")
         wl.addWidget(self.read_g54_btn, 2, 0, 1, 3)
         wl.addWidget(self.write_g54_btn, 2, 3, 1, 3)
         v.addWidget(wbox)
@@ -116,7 +116,7 @@ class CalibrationTab(QScrollArea):
     def _mpos(self) -> dict | None:
         st = self.ctl.status
         if not self.ctl.is_connected or not st.mpos:
-            QMessageBox.warning(self, "Konum", "Kart bagli degil veya konum bilinmiyor.")
+            QMessageBox.warning(self, "Konum", "Kart bağlı değil veya konum bilinmiyor.")
             return None
         return {a: self.ctl.cfg.eding(a, st.mpos[a]) for a in AXES}
 
@@ -141,12 +141,12 @@ class CalibrationTab(QScrollArea):
     def save_sensor(self) -> None:
         m = self._mpos()
         if m:
-            self._store({4020: m["X"], 4021: m["Y"]}, "Takim sensoru konumu")
+            self._store({4020: m["X"], 4021: m["Y"]}, "Takım sensörü konumu")
 
     def save_manual(self) -> None:
         m = self._mpos()
         if m:
-            self._store({4031: m["X"], 4032: m["Y"], 4033: m["Z"]}, "Manuel degisim noktasi")
+            self._store({4031: m["X"], 4032: m["Y"], 4033: m["Z"]}, "Manuel değişim noktası")
 
     def save_pick_z(self) -> None:
         m = self._mpos()
@@ -162,26 +162,26 @@ class CalibrationTab(QScrollArea):
         problems = param_problems(trial)
         if problems:
             QMessageBox.critical(self, "Parametreler kaydedilmedi",
-                                 "Bu degerlerle makine zarar gorebilir:\n\n- " + "\n- ".join(problems))
+                                 "Bu değerlerle makine zarar görebilir:\n\n- " + "\n- ".join(problems))
             self.last_param_error = problems
             return
         self.last_param_error = []
         for n, sp in self.param_spins.items():
             self.ctl.cfg.set_var(n, sp.value())
         self.ctl.cfg.save()
-        self.ctl.log.emit("info", "Olcum parametreleri kaydedildi")
+        self.ctl.log.emit("info", "Ölçüm parametreleri kaydedildi")
         self.refresh()
 
     def zero_axis(self, axis: str) -> None:
         if not self.ctl.is_connected:
             return
-        self.ctl.command(f"G10 L20 P1 {axis}0", f"Is sifiri {axis}")
+        self.ctl.command(f"G10 L20 P1 {axis}0", f"İş sıfırı {axis}")
         self.ctl.read_offsets()
 
     def write_g54(self) -> None:
         g54 = self.ctl.cfg.positions["g54"]
         words = " ".join(f"{a}{self.ctl.cfg.mach(a, g54[a]):.4f}" for a in AXES)
-        if self.confirm(self, "G54", f"Kayitli G54 karta yazilacak:\n{words}"):
+        if self.confirm(self, "G54", f"Kayıtlı G54 karta yazılacak:\n{words}"):
             self.ctl.command(f"G10 L2 P1 {words}", "G54 karta yaz")
 
     def _on_offsets(self, data: dict) -> None:

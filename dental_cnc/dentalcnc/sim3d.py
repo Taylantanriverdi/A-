@@ -23,15 +23,15 @@ ASSETS = Path(__file__).resolve().parent / "sim3d_assets"
 MAX_FRAMES = 600_000
 
 PROBE_LABEL = {
-    "measure": "Takim boyu olcumu (G38.2)",
-    "length_check": "Takim boyu kontrolu - kirik frez? (M100)",
-    "check_empty": "Bos mil kontrolu (G38.3) - temas OLMAMALI",
+    "measure": "Takım boyu ölçümü (G38.2)",
+    "length_check": "Takım boyu kontrolü - kırık frez? (M100)",
+    "check_empty": "Boş mil kontrolü (G38.3) - temas OLMAMALI",
 }
 PROBE_CODE = {"measure": 1, "length_check": 2, "check_empty": 3}
 GOSUB_LABEL = {
-    "GOSUB Z_SAFE": "Z guvenli yukseklige",
-    "GOSUB AZXY_SAFE": "Sensor ustune guvenli gidis",
-    "GOSUB CHECK_EMPTY_TOOL": "Bos mil kontrolu",
+    "GOSUB Z_SAFE": "Z güvenli yüksekliğe",
+    "GOSUB AZXY_SAFE": "Sensör üstüne güvenli gidiş",
+    "GOSUB CHECK_EMPTY_TOOL": "Boş mil kontrolü",
 }
 
 
@@ -108,9 +108,9 @@ class _Recorder(Simulator):
 def build_timeline(cfg: MachineConfig, ops: Iterable[Op], source_lines: Optional[list] = None,
                    progress: Optional[Callable[[int], None]] = None) -> dict:
     sim = _Recorder(cfg)
-    sim.set_label("Baslangic: makine G28 konumunda")
+    sim.set_label("Başlangıç: makine G28 konumunda")
     sim.key(0.0)
-    phase = "Hazirlik: guvenli konuma gidis"
+    phase = "Hazırlık: güvenli konuma gidiş"
     prog = "Kesim"
     n = 0
     for op in ops:
@@ -119,7 +119,7 @@ def build_timeline(cfg: MachineConfig, ops: Iterable[Op], source_lines: Optional
             progress(op.src or 0)
         sim._src = op.src
         if isinstance(op, Comment):
-            if op.text.startswith("TAKIM DEGISIMI"):
+            if op.text.startswith("TAKIM DEĞİŞİMİ"):
                 phase = op.text
             elif len(op.text) < 80:
                 prog = op.text
@@ -146,7 +146,7 @@ def build_timeline(cfg: MachineConfig, ops: Iterable[Op], source_lines: Optional
             continue
         elif isinstance(op, WaitInput):
             sim.set_g(render_op(op)[0])
-            sim.set_label("Hava basinci kontrolu (M66)")
+            sim.set_label("Hava basıncı kontrolü (M66)")
             sim.run([op])
             sim.key(0.5)
             sim.set_label(phase)

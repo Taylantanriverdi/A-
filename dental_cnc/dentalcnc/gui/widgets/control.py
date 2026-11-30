@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout
 from ...translator import Translator
 from ..controller import MachineController
 
-STEPS = [("0.01", 0.01), ("0.1", 0.1), ("1", 1.0), ("10", 10.0), ("Surekli", 0.0)]
+STEPS = [("0.01", 0.01), ("0.1", 0.1), ("1", 1.0), ("10", 10.0), ("Sürekli", 0.0)]
 
 
 def _btn(text: str, role: str | None = None, tip: str = "") -> QPushButton:
@@ -35,16 +35,16 @@ class MachinePanel(QGroupBox):
         self.ctl = ctl
         self.confirm: Callable[[QWidget, str, str], bool] = default_confirm
         g = QGridLayout(self)
-        self.home = _btn("HOME (tum eksenler)", "primary", "Proximity switch ile Z, X, Y, A, B sifirlama ($H)")
-        self.unlock = _btn("Kilit ac ($X)")
+        self.home = _btn("HOME (tüm eksenler)", "primary", "Proximity switch ile Z, X, Y, A, B sıfırlama ($H)")
+        self.unlock = _btn("Kilit aç ($X)")
         self.reset = _btn("Soft reset")
         self.hold = _btn("Duraklat (Hold)", "warn")
         self.resume = _btn("Devam", "ok")
-        self.stop = _btn("STOP", "danger", "Isi iptal eder ve karti resetler")
+        self.stop = _btn("STOP", "danger", "İşi iptal eder ve kartı resetler")
         self.stop.setMinimumHeight(48)
-        self.zsafe = _btn("Z guvenli")
-        self.sensor = _btn("Sensore git")
-        self.manual = _btn("Degisim noktasi")
+        self.zsafe = _btn("Z güvenli")
+        self.sensor = _btn("Sensöre git")
+        self.manual = _btn("Değişim noktası")
         self.park = _btn("Park (G30)")
         g.addWidget(self.home, 0, 0, 1, 2)
         g.addWidget(self.unlock, 0, 2)
@@ -63,15 +63,15 @@ class MachinePanel(QGroupBox):
         self.hold.clicked.connect(ctl.feed_hold)
         self.resume.clicked.connect(ctl.resume)
         self.stop.clicked.connect(self._stop)
-        self.zsafe.clicked.connect(lambda: ctl.run_lines("Z guvenli", ["GOSUB Z_SAFE"]))
+        self.zsafe.clicked.connect(lambda: ctl.run_lines("Z güvenli", ["GOSUB Z_SAFE"]))
         self.sensor.clicked.connect(self._go_sensor)
         self.manual.clicked.connect(self._go_manual)
         self.park.clicked.connect(lambda: ctl.run_lines("Park (G30)", ["G30"]))
         self.motion_buttons = [self.home, self.unlock, self.zsafe, self.sensor, self.manual, self.park]
 
     def _home(self) -> None:
-        if self.confirm(self, "Homing", "Tum eksenler sifirlanacak (Z, X, Y, A, B).\n"
-                        "Calisma alaninin bos oldugundan emin misiniz?"):
+        if self.confirm(self, "Homing", "Tüm eksenler sıfırlanacak (Z, X, Y, A, B).\n"
+                        "Çalışma alanının boş olduğundan emin misiniz?"):
             self.ctl.home()
 
     def _stop(self) -> None:
@@ -88,7 +88,7 @@ class MachinePanel(QGroupBox):
             tr.sensor_check()
             yield tr.g53(Z=cfg.safe_z)
             yield tr.g53(X=cfg.var(4020), Y=cfg.var(4021))
-        ctl.run_ops("Sensore git", ops)
+        ctl.run_ops("Sensöre git", ops)
 
     def _go_manual(self) -> None:
         cfg, ctl = self.ctl.cfg, self.ctl
@@ -99,7 +99,7 @@ class MachinePanel(QGroupBox):
             yield tr.g53(Z=cfg.safe_z)
             yield tr.g53(A=g54["A"], B=g54["B"])
             yield tr.g53(X=cfg.var(4031), Y=cfg.var(4032))
-        ctl.run_ops("Manuel degisim noktasina git", ops)
+        ctl.run_ops("Manuel değişim noktasına git", ops)
 
     def set_enabled_for(self, connected: bool, job: bool) -> None:
         for b in self.motion_buttons:
@@ -115,7 +115,7 @@ class JogPanel(QGroupBox):
         v = QVBoxLayout(self)
 
         steps = QHBoxLayout()
-        steps.addWidget(QLabel("Adim:"))
+        steps.addWidget(QLabel("Adım:"))
         self.step_group = QButtonGroup(self)
         for i, (label, val) in enumerate(STEPS):
             b = QPushButton(label)
@@ -147,7 +147,7 @@ class JogPanel(QGroupBox):
         v.addLayout(grid)
 
         feed = QHBoxLayout()
-        feed.addWidget(QLabel("Jog hizi:"))
+        feed.addWidget(QLabel("Jog hızı:"))
         self.feed = QSlider(Qt.Horizontal)
         self.feed.setRange(10, 3600)
         self.feed.setValue(1000)
@@ -188,7 +188,7 @@ class JogPanel(QGroupBox):
 
 class SpindlePanel(QGroupBox):
     def __init__(self, ctl: MachineController, parent=None):
-        super().__init__("Spindle ve cikislar", parent)
+        super().__init__("Spindle ve çıkışlar", parent)
         self.ctl = ctl
         self.confirm: Callable[[QWidget, str, str], bool] = default_confirm
         g = QGridLayout(self)
@@ -197,13 +197,13 @@ class SpindlePanel(QGroupBox):
         self.rpm.setSingleStep(1000)
         self.rpm.setValue(22000)
         self.rpm.setSuffix(" rpm")
-        self.on = _btn("Spindle AC (M3)", "ok")
+        self.on = _btn("Spindle AÇ (M3)", "ok")
         self.off = _btn("Spindle KAPAT (M5)", "danger")
-        self.clamp_open = _btn("Pens AC", "warn")
+        self.clamp_open = _btn("Pens AÇ", "warn")
         self.clamp_close = _btn("Pens KAPAT")
-        self.blow = _btn("Hava ufle")
-        self.mist_on = _btn("Sogutma AC (M7)")
-        self.mist_off = _btn("Sogutma KAPAT (M9)")
+        self.blow = _btn("Hava üfle")
+        self.mist_on = _btn("Soğutma AÇ (M7)")
+        self.mist_off = _btn("Soğutma KAPAT (M9)")
         g.addWidget(QLabel("Devir:"), 0, 0)
         g.addWidget(self.rpm, 0, 1)
         g.addWidget(self.on, 0, 2)
@@ -215,15 +215,15 @@ class SpindlePanel(QGroupBox):
         g.addWidget(self.mist_off, 2, 2, 1, 2)
 
         io = ctl.cfg.io
-        self.on.clicked.connect(lambda: ctl.command(f"M3 S{self.rpm.value()}", "Spindle AC"))
+        self.on.clicked.connect(lambda: ctl.command(f"M3 S{self.rpm.value()}", "Spindle AÇ"))
         self.off.clicked.connect(lambda: ctl.command("M5", "Spindle KAPAT"))
         self.clamp_open.clicked.connect(self._open_clamp)
         self.clamp_close.clicked.connect(
             lambda: ctl.commands(["G4 P0", f"M65 P{io['out_clamp_open']}"], "Pens KAPAT"))
         self.blow.clicked.connect(lambda: ctl.commands(
-            ["G4 P0", f"M64 P{io['out_blow']}", "G4 P0.5", f"M65 P{io['out_blow']}"], "Hava ufle"))
-        self.mist_on.clicked.connect(lambda: ctl.command("M7", "Sogutma AC"))
-        self.mist_off.clicked.connect(lambda: ctl.command("M9", "Sogutma KAPAT"))
+            ["G4 P0", f"M64 P{io['out_blow']}", "G4 P0.5", f"M65 P{io['out_blow']}"], "Hava üfle"))
+        self.mist_on.clicked.connect(lambda: ctl.command("M7", "Soğutma AÇ"))
+        self.mist_off.clicked.connect(lambda: ctl.command("M9", "Soğutma KAPAT"))
         self.all = [self.on, self.off, self.clamp_open, self.clamp_close, self.blow,
                     self.mist_on, self.mist_off]
 
@@ -231,13 +231,13 @@ class SpindlePanel(QGroupBox):
         # Spindle durumu: kartin |A: raporu + kartin isledigi M3/M5 (programlanan
         # devir degil; o deger spindle dururken de dolu olabilir)
         if self.ctl.live.snapshot()["rpm"] > 0:
-            QMessageBox.warning(self, "Pens", "Spindle donerken pens acilamaz. Once spindle'i durdurun.")
+            QMessageBox.warning(self, "Pens", "Spindle dönerken pens açılamaz. Önce spindle'i durdurun.")
             return
-        if not self.confirm(self, "Pens ac", "Pens acilacak, mildeki frez dusebilir.\n"
-                            "Frezi tuttugunuzdan emin misiniz?"):
+        if not self.confirm(self, "Pens aç", "Pens açılacak, mildeki frez düşebilir.\n"
+                            "Frezi tuttuğunuzdan emin misiniz?"):
             return
         port = self.ctl.cfg.io["out_clamp_open"]
-        self.ctl.commands(["M5", "G4 P0", f"M64 P{port}"], "Pens AC")
+        self.ctl.commands(["M5", "G4 P0", f"M64 P{port}"], "Pens AÇ")
 
     def set_enabled_for(self, connected: bool, job: bool) -> None:
         for b in self.all:

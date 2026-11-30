@@ -94,7 +94,7 @@ def test_jog_outside_travel_is_rejected(app, win):
 
 def test_full_job_through_gui(app, win, tmp_path):
     fake = connect(app, win)
-    nc = tmp_path / "is.nc"
+    nc = tmp_path / "iş.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
     pauses = []
     win.ctl.pause_handler = lambda text, code: pauses.append(code) or True
@@ -119,7 +119,7 @@ def test_full_job_through_gui(app, win, tmp_path):
 
 def test_job_cancel_at_pause(app, win, tmp_path):
     connect(app, win)
-    nc = tmp_path / "is.nc"
+    nc = tmp_path / "iş.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
     win.ctl.pause_handler = lambda text, code: False
     win.job.load_file(nc)
@@ -202,10 +202,10 @@ def test_pause_dialog_text():
     from dentalcnc.gui.widgets.dialogs import describe
     assert describe(1002)[2] == 2 and "TUTUN" in describe(1002)[0]
     assert "TAKIN" in describe(2003)[0]
-    assert "OLCULDU" in describe(4001)[0]
+    assert "ÖLÇÜLDÜ" in describe(4001)[0]
 
 
-@pytest.mark.skipif(not A1.exists(), reason="gercek hyperDENT dosyasi yok")
+@pytest.mark.skipif(not A1.exists(), reason="gerçek hyperDENT dosyası yok")
 def test_real_file_preview_loads_fast(app, win):
     t0 = time.time()
     win.job.load_file(A1)
@@ -217,7 +217,7 @@ def test_real_file_preview_loads_fast(app, win):
 
 
 def test_open_3d_simulation(app, win, tmp_path):
-    nc = tmp_path / "is.nc"
+    nc = tmp_path / "iş.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
     win.job.load_file(nc)
     assert wait_until(app, lambda: win.job.report is not None, 20)
@@ -264,12 +264,12 @@ def test_live_sim_follows_machine(app, win):
 
 
 def test_export_stl(app, win, tmp_path):
-    nc = tmp_path / "is.nc"
+    nc = tmp_path / "iş.nc"
     nc.write_text("\n".join(SAMPLE) + "\n")
     win.job.load_file(nc)
     assert wait_until(app, lambda: win.job.report is not None, 20)
     assert win.job.stl_btn.isEnabled()
-    out = tmp_path / "is.stl"
+    out = tmp_path / "iş.stl"
     win.job.export_stl(out)
     assert wait_until(app, lambda: win.job.last_stl is not None, 60)
     r = win.job.last_stl
@@ -305,4 +305,4 @@ def test_commands_do_not_drop_connection(app, win):
     win.ctl.command("M5")
     assert idle(app, win)
     app.processEvents()
-    assert drops == [] and win.conn.connected and win.dro.last_state != "Baglanti yok"
+    assert drops == [] and win.conn.connected and win.dro.last_state != "Bağlantı yok"

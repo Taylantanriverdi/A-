@@ -68,6 +68,7 @@ class MainWindow(QMainWindow):
         scroll = QScrollArea()
         scroll.setWidget(left)
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setMinimumWidth(580)
         scroll.setMaximumWidth(640)
         body.addWidget(scroll)
@@ -78,14 +79,14 @@ class MainWindow(QMainWindow):
         self.calib = CalibrationTab(self.ctl)
         self.settings_tab = SettingsTab(self.ctl)
         self.console = ConsoleTab(self.ctl)
-        self.tabs.addTab(self.job, "Is")
-        self.tabs.addTab(self.tools, "Takimlar")
+        self.tabs.addTab(self.job, "İş")
+        self.tabs.addTab(self.tools, "Takımlar")
         self.tabs.addTab(self.calib, "Kalibrasyon")
         self.tabs.addTab(self.settings_tab, "Ayarlar")
         self.tabs.addTab(self.console, "Konsol")
         body.addWidget(self.tabs, 1)
 
-        self.status_conn = QLabel("Bagli degil")
+        self.status_conn = QLabel("Bağlı değil")
         self.status_task = QLabel("")
         self.statusBar().addWidget(self.status_conn)
         self.statusBar().addWidget(self.status_task, 1)
@@ -160,14 +161,14 @@ class MainWindow(QMainWindow):
     def _disconnect(self) -> None:
         if self.ctl.job_active:
             if self.quiet or QMessageBox.question(
-                    self, "Baglanti", "Is calisiyor! Baglanti kesilirse is durur. Devam?") != QMessageBox.Yes:
+                    self, "Bağlantı", "İş çalışıyor! Bağlantı kesilirse iş durur. Devam?") != QMessageBox.Yes:
                 return
             self.ctl.abort_job()
         self.ctl.disconnect_board()
 
     def _on_connected(self, ok: bool, desc: str) -> None:
         self.conn.set_connected(ok, desc)
-        self.status_conn.setText(desc if ok else "Bagli degil")
+        self.status_conn.setText(desc if ok else "Bağlı değil")
         if not ok:
             self.dro.set_disconnected()
         self.update_enabled()
@@ -178,17 +179,17 @@ class MainWindow(QMainWindow):
         if st.state.startswith("Alarm") and not alarm:
             alarm = "ALARM"
         if alarm:
-            alarm += "  →  HOME yapin veya Kilit ac ($X)"
+            alarm += "  →  HOME yapın veya Kilit aç ($X)"
         self.dro.update_status(st, alarm)
         if st.mpos:
             self.job.preview.set_tool_position(st.wpos)
 
     def _on_busy(self, busy: bool, name: str) -> None:
-        self.status_task.setText(f"Calisiyor: {name}" if busy and name else "")
+        self.status_task.setText(f"Çalışıyor: {name}" if busy and name else "")
         self.update_enabled()
 
     def _on_task_failed(self, name: str, err: str) -> None:
-        if name.startswith("Is:"):
+        if name.startswith("İş:"):
             return  # is sekmesi kendi mesajini gosterir
         self.last_error = (name, err)
         if not self.quiet:
@@ -204,7 +205,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, ev) -> None:
         if self.ctl.job_active and not self.quiet:
-            if QMessageBox.question(self, "Cikis", "Is calisiyor! Cikilirsa is durdurulur. Cikilsin mi?") \
+            if QMessageBox.question(self, "Çıkış", "İş çalışıyor! Çıkılırsa iş durdurulur. Çıkılsın mı?") \
                     != QMessageBox.Yes:
                 ev.ignore()
                 return

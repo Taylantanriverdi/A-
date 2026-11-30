@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushB
 
 BAUDS = ["115200", "230400", "250000", "460800", "921600"]
 # Sahte kartta hareket hizi: 0 = aninda (test), 1 = gercek zaman, n = n kat hizli
-DEMO_SPEEDS = [("Anlik", 0.0), ("x1 gercek zaman", 1.0), ("x2", 2.0), ("x5", 5.0),
+DEMO_SPEEDS = [("Anlık", 0.0), ("x1 gerçek zaman", 1.0), ("x2", 2.0), ("x5", 5.0),
                ("x10", 10.0), ("x25", 25.0), ("x100", 100.0)]
 
 
@@ -46,18 +46,18 @@ class ConnectionBar(QWidget):
         self.ip = QLineEdit()
         self.ip.setPlaceholderText("192.168.1.50 veya 192.168.1.50:23")
         self.ip.setMinimumWidth(220)
-        self.btn = QPushButton("Baglan")
+        self.btn = QPushButton("Bağlan")
         self.btn.setProperty("role", "primary")
         self.btn.setMinimumWidth(130)
-        self.speed_lbl = QLabel("Demo hizi:")
+        self.speed_lbl = QLabel("Demo hızı:")
         self.speed = QComboBox()
         for label, v in DEMO_SPEEDS:
             self.speed.addItem(label, v)
-        self.speed.setToolTip("Sahte kartta islerin hizi. x1 = gercek makine suresi.")
-        self.info = QLabel("Bagli degil")
+        self.speed.setToolTip("Sahte kartta işlerin hızı. x1 = gerçek makine süresi.")
+        self.info = QLabel("Bağlı değil")
         self.info.setProperty("role", "muted")
 
-        for w in (QLabel("Baglanti:"), self.mode, self.port, self.refresh_btn, self.baud,
+        for w in (QLabel("Bağlantı:"), self.mode, self.port, self.refresh_btn, self.baud,
                   self.ip, self.btn, self.speed_lbl, self.speed, self.info):
             lay.addWidget(w)
         lay.addStretch(1)
@@ -93,7 +93,7 @@ class ConnectionBar(QWidget):
         for dev, label in ports:
             self.port.addItem(label, dev)
         if not ports:
-            self.port.addItem("(port bulunamadi)", "")
+            self.port.addItem("(port bulunamadı)", "")
         j = self.port.findData(cur)
         if j >= 0:
             self.port.setCurrentIndex(j)
@@ -120,23 +120,23 @@ class ConnectionBar(QWidget):
         m = self.mode.currentData()
         target = self.port.currentData() if m == "serial" else self.ip.text().strip()
         if m != "fake" and not target:
-            self.info.setText("Port veya IP secin")
+            self.info.setText("Port veya IP seçin")
             return
         self.settings.setValue("conn/mode", m)
         self.settings.setValue("conn/ip", self.ip.text().strip())
         self.settings.setValue("conn/baud", self.baud.currentText())
         self.settings.setValue("conn/port", self.port.currentData() or "")
         self.btn.setEnabled(False)
-        self.btn.setText("Baglaniliyor...")
+        self.btn.setText("Bağlanılıyor...")
         self.connect_requested.emit(m, target or "", int(self.baud.currentText()))
 
     def set_connected(self, ok: bool, desc: str) -> None:
         self.connected = ok
         self.btn.setEnabled(True)
-        self.btn.setText("Baglantiyi kes" if ok else "Baglan")
+        self.btn.setText("Bağlantıyı kes" if ok else "Bağlan")
         self.btn.setProperty("role", "warn" if ok else "primary")
         self.btn.style().unpolish(self.btn)
         self.btn.style().polish(self.btn)
-        self.info.setText(desc if ok else "Bagli degil")
+        self.info.setText(desc if ok else "Bağlı değil")
         for w in (self.mode, self.port, self.baud, self.ip, self.refresh_btn):
             w.setEnabled(not ok)

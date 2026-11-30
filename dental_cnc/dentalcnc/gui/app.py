@@ -35,7 +35,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="dentalmill")
     ap.add_argument("--config", help="machine.json yolu")
     ap.add_argument("--demo", action="store_true", help="sahte kartla otomatik baglan")
-    ap.add_argument("file", nargs="?", help="acilacak hyperDENT .nc dosyasi")
+    ap.add_argument("file", nargs="?", help="açılacak hyperDENT .nc dosyası")
     args, qt_args = ap.parse_known_args(argv)
     app = QApplication.instance() or QApplication([sys.argv[0], *qt_args])
     app.setApplicationName("DentalMill")

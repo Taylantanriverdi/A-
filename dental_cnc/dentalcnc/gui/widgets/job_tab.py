@@ -29,21 +29,21 @@ def report_html(name: str, r: SimReport, lines: int, secs: float) -> str:
     tools = " → ".join([f"T{a}" for _, a, _ in r.tool_changes[:1]] +
                        [f"T{b}" for _, _, b in r.tool_changes]) or "—"
     rows = [
-        ("Sonuc", f"<b style='color:{color}'>{'UYGUN' if ok else 'SORUN VAR'}</b>"),
-        ("Dosya", f"{name} ({lines:,} satir, analiz {secs:.1f} sn)".replace(",", ".")),
-        ("Hareket", f"G0 {r.g0_moves:,} · G1 {r.g1_moves:,} · 5 eksen es zamanli "
+        ("Sonuç", f"<b style='color:{color}'>{'UYGUN' if ok else 'SORUN VAR'}</b>"),
+        ("Dosya", f"{name} ({lines:,} satır, analiz {secs:.1f} sn)".replace(",", ".")),
+        ("Hareket", f"G0 {r.g0_moves:,} · G1 {r.g1_moves:,} · 5 eksen eş zamanlı "
                     f"{r.five_axis_moves:,}".replace(",", ".")),
-        ("Takimlar", tools),
-        ("Tahmini sure", f"{hms(r.total_s)} <span style='color:#8a93a3'>(ivmesiz alt sinir)</span>"),
+        ("Takımlar", tools),
+        ("Tahmini süre", f"{hms(r.total_s)} <span style='color:#8a93a3'>(ivmesiz alt sınır)</span>"),
         ("Spindle", ", ".join(str(s) for s in sorted(r.spindle_speeds)) + " rpm"),
-        ("Operator onayi", f"{len(r.pauses)} kez (manuel takim degisimi)"),
-        ("Makine araligi", "<br>".join(
+        ("Operatör onayı", f"{len(r.pauses)} kez (manuel takım değişimi)"),
+        ("Makine aralığı", "<br>".join(
             f"{a}: {r.mrange[a][0]:.2f} … {r.mrange[a][1]:.2f}" for a in AXES if a in r.mrange)),
     ]
     html = "<table cellspacing=4>" + "".join(
         f"<tr><td style='color:#8a93a3;padding-right:10px'>{k}</td><td>{v}</td></tr>" for k, v in rows)
     html += "</table>"
-    for title, lst in (("LIMIT ASIMI", r.limit_violations), ("DESTEKLENMEYEN", r.unsupported),
+    for title, lst in (("LİMİT AŞIMI", r.limit_violations), ("DESTEKLENMEYEN", r.unsupported),
                        ("HATA", r.errors)):
         for item in lst:
             html += f"<div style='color:#ff4d4f'>{title}: {item}</div>"
@@ -74,13 +74,13 @@ class JobTab(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         views = QHBoxLayout()
         self.preview = ToolpathView()
-        for name, label in (("iso", "3D"), ("ust", "Ust"), ("on", "On"), ("yan", "Yan")):
+        for name, label in (("iso", "3D"), ("ust", "Üst"), ("on", "Ön"), ("yan", "Yan")):
             b = QPushButton(label)
             b.clicked.connect(lambda _=False, n=name: self.preview.set_view(n))
             views.addWidget(b)
         views.addStretch(1)
         self.stl_btn = QPushButton("STL olarak kaydet")
-        self.stl_btn.setToolTip("3B gorunumu (takim ucunun gectigi yol) STL dosyasina cevirir.")
+        self.stl_btn.setToolTip("3B görünümü (takım ucunun geçtiği yol) STL dosyasına çevirir.")
         self.stl_btn.setEnabled(False)
         self.stl_btn.clicked.connect(self.export_stl)
         self.stl_worker: Optional[StlExportWorker] = None
@@ -96,29 +96,34 @@ class JobTab(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         fbox = QGroupBox("Dosya")
         fl = QVBoxLayout(fbox)
-        self.open_btn = QPushButton("hyperDENT dosyasi ac (.nc)")
+        self.open_btn = QPushButton("hyperDENT dosyası aç (.nc)")
         self.open_btn.setProperty("role", "primary")
-        self.file_lbl = QLabel("Dosya secilmedi")
+        self.file_lbl = QLabel("Dosya seçilmedi")
         self.file_lbl.setWordWrap(True)
         self.analyze_bar = QProgressBar()
         self.analyze_bar.setVisible(False)
         self.analyze_lbl = QLabel("")
         self.analyze_lbl.setProperty("role", "muted")
-        self.sim_btn = QPushButton("3B simulasyonu ac (gercek zamanli)")
-        self.sim_btn.setToolTip("Isin makinede nasil calisacagini 3B izleyin: eksenler, spindle,\n"
-                                "takim degisimi, prob. Hiz: x1 (gercek zaman), x5, x10 ...")
+        self.sim_btn = QPushButton("3B simülasyonu aç (gerçek zamanlı)")
+        self.sim_btn.setToolTip("İşin makinede nasıl çalışacağını 3B izleyin: eksenler, spindle,\n"
+                                "takım değişimi, prob. Hız: x1 (gerçek zaman), x5, x10 ...")
         self.sim_worker: Optional[Sim3DWorker] = None
         self.last_sim_page: Optional[str] = None
-        self.live_btn = QPushButton("Canli 3B simulasyon (makineyle es zamanli)")
-        self.live_btn.setToolTip("Makinenin (demo veya gercek kart) anlik hareketlerini 3B gosterir.")
-        self.live_auto = QCheckBox("DentalMill acilinca canli 3B simulasyonu da ac")
-        fl.addWidget(self.live_btn)
-        fl.addWidget(self.live_auto)
+        self.live_btn = QPushButton("Canlı 3B simülasyon (makineyle eş zamanlı)")
+        self.live_btn.setToolTip("Makinenin (demo veya gerçek kart) anlık hareketlerini 3B gösterir.")
+        self.live_auto = QCheckBox("DentalMill açılınca canlı 3B simülasyonu da aç")
+        self.open_btn.setMinimumHeight(40)
         fl.addWidget(self.open_btn)
-        fl.addWidget(self.sim_btn)
         fl.addWidget(self.file_lbl)
         fl.addWidget(self.analyze_bar)
         fl.addWidget(self.analyze_lbl)
+        sims = QHBoxLayout()
+        self.sim_btn.setText("Dosya simülasyonu")
+        self.live_btn.setText("Canlı 3B (eş zamanlı)")
+        sims.addWidget(self.sim_btn)
+        sims.addWidget(self.live_btn)
+        fl.addLayout(sims)
+        fl.addWidget(self.live_auto)
         rv.addWidget(fbox)
 
         rbox = QGroupBox("Analiz raporu")
@@ -129,9 +134,9 @@ class JobTab(QWidget):
         rl.addWidget(self.report_view)
         rv.addWidget(rbox, 1)
 
-        jbox = QGroupBox("Calistir")
+        jbox = QGroupBox("Çalıştır")
         jg = QGridLayout(jbox)
-        self.start_btn = QPushButton("BASLAT")
+        self.start_btn = QPushButton("BAŞLAT")
         self.start_btn.setProperty("role", "ok")
         self.pause_btn = QPushButton("DURAKLAT")
         self.pause_btn.setProperty("role", "warn")
@@ -140,8 +145,8 @@ class JobTab(QWidget):
         for b in (self.start_btn, self.pause_btn, self.stop_btn):
             b.setMinimumHeight(48)
         self.progress = QProgressBar()
-        self.line_lbl = QLabel("Satir: —")
-        self.time_lbl = QLabel("Gecen: 0:00:00   Kalan: —")
+        self.line_lbl = QLabel("Satır: —")
+        self.time_lbl = QLabel("Geçen: 0:00:00   Kalan: —")
         jg.addWidget(self.start_btn, 0, 0)
         jg.addWidget(self.pause_btn, 0, 1)
         jg.addWidget(self.stop_btn, 0, 2)
@@ -168,8 +173,8 @@ class JobTab(QWidget):
     # ------------------------------------------------------------ dosya
     def choose_file(self) -> None:
         start = self.settings.value("job/dir", str(Path.home()))
-        fn, _ = QFileDialog.getOpenFileName(self, "hyperDENT dosyasi", start,
-                                            "NC dosyalari (*.nc *.cnc *.tap *.gcode *.ngc);;Tumu (*)")
+        fn, _ = QFileDialog.getOpenFileName(self, "hyperDENT dosyası", start,
+                                            "NC dosyaları (*.nc *.cnc *.tap *.gcode *.ngc);;Tümü (*)")
         if fn:
             self.settings.setValue("job/dir", str(Path(fn).parent))
             self.load_file(Path(fn))
@@ -181,7 +186,7 @@ class JobTab(QWidget):
         self.report = None
         self.file_lbl.setText(str(self.path))
         self.report_view.setHtml("<i>Analiz ediliyor...</i>")
-        self.preview.message = "Onizleme hazirlaniyor..."
+        self.preview.message = "Önizleme hazırlanıyor..."
         self.preview.set_toolpath(None)
         self.toolpath = None
         self.stl_btn.setEnabled(False)
@@ -232,7 +237,7 @@ class JobTab(QWidget):
                 return
             out = Path(fn)
         self.stl_btn.setEnabled(False)
-        self.stl_btn.setText("STL hazirlaniyor...")
+        self.stl_btn.setText("STL hazırlanıyor...")
         w = StlExportWorker(self.toolpath, out, self)
         w.progress.connect(lambda p, s: self.stl_btn.setText(f"STL %{p}"))
         w.done.connect(self._on_stl_done)
@@ -252,10 +257,10 @@ class JobTab(QWidget):
             sx, sy, sz = r["size"]
             QMessageBox.information(
                 self, "STL kaydedildi",
-                f"{r['path']}\n\n{r['triangles']:,} ucgen, {r['bytes'] / 1e6:.1f} MB\n"
+                f"{r['path']}\n\n{r['triangles']:,} üçgen, {r['bytes'] / 1e6:.1f} MB\n"
                 f"Boyut: {sx:.1f} x {sy:.1f} x {sz:.1f} mm\n\n"
-                "Not: Bu, 3B gorunumdeki takim ucu yolunun (zarfinin) modelidir; "
-                "frezelenmis parcanin birebir modeli degildir.".replace(",", "."))
+                "Not: Bu, 3B görünümdeki takım ucu yolunun (zarfının) modelidir; "
+                "frezelenmiş parçanın birebir modeli değildir.".replace(",", "."))
 
     def _on_stl_failed(self, msg: str) -> None:
         self._stl_finished()
@@ -271,10 +276,10 @@ class JobTab(QWidget):
     def open_simulation(self) -> None:
         if self.path is None or self.report is None or self.sim_worker is not None:
             return
-        self.sim_btn.setText("3B simulasyon hazirlaniyor...")
+        self.sim_btn.setText("3B simülasyon hazırlanıyor...")
         w = Sim3DWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.sim_dir(),
                         self.total_lines, self)
-        w.progress.connect(lambda p: self.sim_btn.setText(f"3B simulasyon hazirlaniyor... %{p}"))
+        w.progress.connect(lambda p: self.sim_btn.setText(f"3B simülasyon hazırlanıyor... %{p}"))
         w.done.connect(self._on_sim_ready)
         w.failed.connect(self._on_sim_failed)
         self.sim_worker = w
@@ -283,7 +288,7 @@ class JobTab(QWidget):
 
     def _sim_finished(self) -> None:
         self.sim_worker = None
-        self.sim_btn.setText("3B simulasyonu ac (gercek zamanli)")
+        self.sim_btn.setText("Dosya simülasyonu")
         self.update_buttons()
 
     def _on_sim_ready(self, page: str) -> None:
@@ -295,7 +300,7 @@ class JobTab(QWidget):
     def _on_sim_failed(self, msg: str) -> None:
         self._sim_finished()
         if not getattr(self, "quiet", False):
-            QMessageBox.critical(self, "3B simulasyon", msg)
+            QMessageBox.critical(self, "3B simülasyon", msg)
 
     # ---------------------------------------------------------- calistir
     def can_start(self) -> bool:
@@ -316,11 +321,11 @@ class JobTab(QWidget):
         if confirm:
             warn = ""
             if not self.report.ok:
-                warn = "\n\nUYARI: Analiz raporunda sorun var! Yine de baslatilsin mi?"
+                warn = "\n\nUYARI: Analiz raporunda sorun var! Yine de başlatılsın mı?"
             if st != "Idle":
-                warn += f"\n\nMakine durumu: {st} (Idle degil)."
-            if QMessageBox.question(self, "Isi baslat",
-                                    f"{self.path.name} calistirilacak.\nMildeki takim: "
+                warn += f"\n\nMakine durumu: {st} (Idle değil)."
+            if QMessageBox.question(self, "İşi başlat",
+                                    f"{self.path.name} çalıştırılacak.\nMildeki takım: "
                                     f"T{self.ctl.state.tool}{warn}") != QMessageBox.Yes:
                 return
         self.running = True
@@ -352,7 +357,7 @@ class JobTab(QWidget):
     def _on_progress(self, line: int) -> None:
         self.cur_line = line
         self._show_progress()
-        self.line_lbl.setText(f"Satir: {line:,} / {self.total_lines:,}".replace(",", "."))
+        self.line_lbl.setText(f"Satır: {line:,} / {self.total_lines:,}".replace(",", "."))
         self.preview.set_progress(line)
 
     def _time_fraction(self) -> tuple[float, float]:
@@ -377,10 +382,10 @@ class JobTab(QWidget):
             rate = el / done
             left = (total - done) * rate
             finish = time.strftime("%H:%M", time.localtime(time.time() + left))
-            eta = f"{hms(left)}  (bitis ~{finish})"
+            eta = f"{hms(left)}  (bitiş ~{finish})"
         elif done > 0:
             eta = hms(el * (total - done) / done)
-        self.time_lbl.setText(f"Gecen: {hms(el)}   Kalan: {eta}")
+        self.time_lbl.setText(f"Geçen: {hms(el)}   Kalan: {eta}")
 
     def _on_finished(self, ok: bool, msg: str) -> None:
         self.running = False
@@ -396,6 +401,6 @@ class JobTab(QWidget):
         self.finished_message = (ok, msg)
         if not getattr(self, "quiet", False):
             if ok:
-                QMessageBox.information(self, "Is bitti", msg)
+                QMessageBox.information(self, "İş bitti", msg)
             else:
-                QMessageBox.critical(self, "Is durdu", msg)
+                QMessageBox.critical(self, "İş durdu", msg)

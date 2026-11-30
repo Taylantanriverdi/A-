@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QGridLayout, QGroupBox, QHBoxLayout, QLabel, QVBox
 
 from ...config import AXES
 from ...grbl import Status
-from ..theme import badge_style
+from ..theme import badge_style, state_text
 
 UNITS = {"X": "mm", "Y": "mm", "Z": "mm", "A": "°", "B": "°"}
 
@@ -16,9 +16,9 @@ class DroPanel(QGroupBox):
         super().__init__("Konum", parent)
         v = QVBoxLayout(self)
         top = QHBoxLayout()
-        self.badge = QLabel("Baglanti yok")
-        self.badge.setStyleSheet(badge_style("Baglanti yok"))
-        self.tool = QLabel("Takim: T0")
+        self.badge = QLabel("Bağlantı yok")
+        self.badge.setStyleSheet(badge_style("Bağlantı yok"))
+        self.tool = QLabel("Takım: T0")
         self.tool.setProperty("role", "title")
         top.addWidget(self.badge)
         top.addStretch(1)
@@ -27,7 +27,7 @@ class DroPanel(QGroupBox):
 
         g = QGridLayout()
         g.setHorizontalSpacing(14)
-        hdr_w = QLabel("Is (G54)")
+        hdr_w = QLabel("İş (G54)")
         hdr_m = QLabel("Makine")
         for h in (hdr_w, hdr_m):
             h.setProperty("role", "muted")
@@ -66,7 +66,7 @@ class DroPanel(QGroupBox):
         bottom.addStretch(1)
         v.addLayout(bottom)
         v.addWidget(self.alarm)
-        self.last_state = "Baglanti yok"
+        self.last_state = "Bağlantı yok"
 
     def update_status(self, st: Status, alarm: str | None = None) -> None:
         if st.mpos:
@@ -79,18 +79,18 @@ class DroPanel(QGroupBox):
         self.speed.setText(f"S {st.speed:.0f} rpm")
         if st.state != self.last_state:
             self.last_state = st.state
-            self.badge.setText(st.state)
+            self.badge.setText(state_text(st.state))
             self.badge.setStyleSheet(badge_style(st.state))
         self.alarm.setText(alarm or "")
 
     def set_disconnected(self) -> None:
-        self.last_state = "Baglanti yok"
-        self.badge.setText("Baglanti yok")
-        self.badge.setStyleSheet(badge_style("Baglanti yok"))
+        self.last_state = "Bağlantı yok"
+        self.badge.setText("Bağlantı yok")
+        self.badge.setStyleSheet(badge_style("Bağlantı yok"))
         for a in AXES:
             self.work[a].setText("—")
             self.mach[a].setText("—")
         self.alarm.setText("")
 
     def set_tool(self, tool: int) -> None:
-        self.tool.setText(f"Takim: T{tool}" if tool else "Takim: yok (T0)")
+        self.tool.setText(f"Takım: T{tool}" if tool else "Takım: yok (T0)")

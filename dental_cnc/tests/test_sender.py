@@ -42,8 +42,8 @@ def test_full_job_with_fake_grbl(cfg, tmp_path):
     assert not fake.overflow
     assert runner.state.tool == 0
     assert len(pauses) == 3 + 2          # T1 manuel (3) + T0 manuel (2)
-    assert ("info", "Is tamamlandi") in msgs
-    assert any("boy kontrolu tamam" in t for _, t in msgs)
+    assert ("info", "İş tamamlandı") in msgs
+    assert any("boy kontrolü tamam" in t for _, t in msgs)
     assert prog[-1] >= len(SAMPLE) - 2
     # durum dosyaya yazildi
     assert MachineState.load(tmp_path / "state.json").tool == 0
@@ -84,7 +84,7 @@ def test_check_empty_detects_tool(cfg, tmp_path):
     c.vars[4030] = 0.0                   # otomatik magazin
     fake, g, runner, *_ = make(c, tmp_path)
     fake.tool_in_spindle = True          # mil bos sanildi ama takim var
-    with pytest.raises(JobError, match="milde takim var"):
+    with pytest.raises(JobError, match="milde takım var"):
         run(c, runner, ["T1 M6"])
     g.close()
 
@@ -98,7 +98,7 @@ def test_job_refuses_when_tool_loaded(cfg, tmp_path):
 
 def test_operator_cancel_at_pause(cfg, tmp_path):
     fake, g, runner, *_ = make(cfg, tmp_path, pause_answer=False)
-    with pytest.raises(JobError, match="operator"):
+    with pytest.raises(JobError, match="operatör"):
         run(cfg, runner, ["T1 M6"])
     assert 0 not in fake.outputs         # pens hic acilmadi
     g.close()
@@ -106,7 +106,7 @@ def test_operator_cancel_at_pause(cfg, tmp_path):
 
 def test_grbl_error_reports_source_line(cfg, tmp_path):
     fake, g, runner, *_ = make(cfg, tmp_path)
-    with pytest.raises(JobError, match="satir 3"):
+    with pytest.raises(JobError, match="satır 3"):
         run(cfg, runner, ["G0 G90", "G1 X-1 F100", "G2 X1 Y1 I1"])  # fake G2 bilmez
     g.close()
 
@@ -142,7 +142,7 @@ def test_simulator_flags_tool_in_empty_check(cfg):
     c.vars[4030] = 0.0
     lines = ["T1 M6", "G0 X0", "T2 M6", "T0 M6"]
     r = Simulator(c).run(Translator(c).translate(lines))
-    assert not any("milde takim var" in e for e in map(str, r.errors))
+    assert not any("milde takım var" in e for e in map(str, r.errors))
     assert [(a, b) for _, a, b in r.tool_changes] == [(0, 1), (1, 2), (2, 0)]
 
 

@@ -22,7 +22,7 @@ from .translator import fmt
 
 class JobError(Exception):
     def __init__(self, msg: str, line: Optional[int] = None):
-        super().__init__(f"satir {line}: {msg}" if line else msg)
+        super().__init__(f"satır {line}: {msg}" if line else msg)
         self.line = line
 
 
@@ -95,7 +95,7 @@ class JobRunner:
             self.on_progress(self.acked_line)
         if err:
             self._emergency()
-            raise JobError(f"grblHAL hatasi {err}", tag if isinstance(tag, int) else None)
+            raise JobError(f"grblHAL hatası {err}", tag if isinstance(tag, int) else None)
 
     def _emergency(self) -> None:
         try:
@@ -110,7 +110,7 @@ class JobRunner:
     def _send(self, line: str, src) -> None:
         if self._abort.is_set():
             self._emergency()
-            raise JobAborted("is operator tarafindan durduruldu", src)
+            raise JobAborted("iş operatör tarafından durduruldu", src)
         if self.g.alarm:
             raise JobError(f"kart alarmda: {self.g.alarm}", src)
         self.g.send(line, tag=src)
@@ -127,7 +127,7 @@ class JobRunner:
             for op in ops:
                 self._exec(op)
             self._sync()
-            self.on_message("info", "Is tamamlandi")
+            self.on_message("info", "İş tamamlandı")
         except GrblError as e:
             self._emergency()
             raise JobError(str(e), self.acked_line or None) from e
@@ -156,7 +156,7 @@ class JobRunner:
             self._sync()
             self.g.wait_idle()
             if not self.on_pause(op.text, op.code):
-                raise JobAborted("operator devam etmedi", src)
+                raise JobAborted("operatör devam etmedi", src)
         elif isinstance(op, Probe):
             self._probe(op)
         elif isinstance(op, SetToolLength):
@@ -176,7 +176,7 @@ class JobRunner:
             if self.state.tool != op.expected:
                 raise JobError(f"{op.text} (milde T{self.state.tool} var)", src)
         else:
-            raise JobError(f"bilinmeyen islem {op!r}", src)
+            raise JobError(f"bilinmeyen işlem {op!r}", src)
 
     def _probe(self, op: Probe) -> None:
         self._sync()
@@ -187,7 +187,7 @@ class JobRunner:
         try:
             self._sync()
         except (GrblError, JobError) as e:
-            raise JobError("prob temas etmedi: milde takim yok ya da sensor arizali "
+            raise JobError("prob temas etmedi: milde takım yok ya da sensör arızalı "
                            f"({e})", op.src) from e
         pr = self.g.last_probe
         if pr is None:
@@ -195,7 +195,7 @@ class JobRunner:
         if op.purpose == "check_empty":
             if pr.success:
                 self._retract()
-                raise JobError("milde takim var (bos olmaliydi)", op.src)
+                raise JobError("milde takım var (boş olmalıydı)", op.src)
             return
         if not pr.success:
             raise JobError("prob temas etmedi", op.src)
@@ -204,11 +204,11 @@ class JobRunner:
     def _length_check(self, op: LengthCheck) -> None:
         ref = self.state.ref_touch.get(str(op.tool))
         if ref is None or self.last_touch is None:
-            self.on_message("warn", f"T{op.tool} icin referans olcum yok, boy kontrolu atlandi")
+            self.on_message("warn", f"T{op.tool} için referans ölçüm yok, boy kontrolü atlandı")
             return
         diff = abs(self.last_touch - ref)
         if diff > op.tolerance:
             self._retract()
-            raise JobError(f"T{op.tool} boyu {diff:.3f} mm degismis (sinir "
+            raise JobError(f"T{op.tool} boyu {diff:.3f} mm değişmiş (sınır "
                            f"{op.tolerance} mm): frezi kontrol edin", op.src)
-        self.on_message("info", f"T{op.tool} boy kontrolu tamam, fark {diff:.3f} mm")
+        self.on_message("info", f"T{op.tool} boy kontrolü tamam, fark {diff:.3f} mm")

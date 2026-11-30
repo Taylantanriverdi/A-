@@ -354,7 +354,7 @@ function frame(now){
     lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7/M8)':'kapalı');
     lamp('lp',f[14],'var(--red)',s.probe===3?'boş mil kontrolü':s.probe===1?'prob ölçümü':s.pin_probe?'sensör temas':'—');
     $('ldot').classList.toggle('ok',Lok&&!!s.conn);
-    $('lstat').textContent=!Lok?'DentalMill kapalı veya bağlantı yok':(s.conn?('Canlı · '+s.conn+' · '+s.state):'DentalMill açık, kart bağlı değil');
+    $('lstat').textContent=!Lok?'DentalMill kapalı veya bağlantı yok':(s.conn?('Canlı · '+s.conn+' · '+({Idle:'Hazır',Run:'Çalışıyor',Hold:'Duraklatıldı',Jog:'Jog',Home:'Home yapılıyor',Alarm:'ALARM',Door:'Kapı açık'}[s.state.split(':')[0]]||s.state)):'DentalMill açık, kart bağlı değil');
     $('ljob').textContent=s.job?(s.job+(s.total?' · satır '+s.line.toLocaleString('tr-TR')+' / '+s.total.toLocaleString('tr-TR'):'')):'';
     $('lbl').textContent=s.msgs.length?s.msgs[s.msgs.length-1].slice(10):(s.conn?'Makine: '+s.state:'Kart bağlı değil');
     $('gc').textContent=s.gline||'';

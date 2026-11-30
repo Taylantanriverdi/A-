@@ -23,7 +23,7 @@ MAX_RACK_TOOL = 6
 
 class TranslationError(Exception):
     def __init__(self, msg: str, line: int | None = None):
-        super().__init__(f"satir {line}: {msg}" if line else msg)
+        super().__init__(f"satır {line}: {msg}" if line else msg)
         self.line = line
 
 
@@ -41,14 +41,14 @@ def param_problems(cfg: MachineConfig) -> list[str]:
     v = cfg.var
     out = []
     if v(4004) >= v(4003):
-        out.append(f"#4004 prob alt siniri ({v(4004):g}) #4003 prob baslangicinin "
-                   f"({v(4003):g}) altinda olmali: prob asagi inmeli")
+        out.append(f"#4004 prob alt sınırı ({v(4004):g}) #4003 prob başlangıcının "
+                   f"({v(4003):g}) altında olmalı: prob aşağı inmeli")
     if v(4003) >= cfg.safe_z:
-        out.append(f"#4003 prob baslangici ({v(4003):g}) guvenli Z'nin ({cfg.safe_z:g}) altinda olmali")
+        out.append(f"#4003 prob başlangıcı ({v(4003):g}) güvenli Z'nin ({cfg.safe_z:g}) altında olmalı")
     if not cfg.manual_tool_change and v(4010) != 0 and v(4001) <= v(4000):
-        out.append(f"#4001 yaklasma Z ({v(4001):g}) #4000 alma Z'nin ({v(4000):g}) ustunde olmali")
+        out.append(f"#4001 yaklaşma Z ({v(4001):g}) #4000 alma Z'nin ({v(4000):g}) üstünde olmalı")
     if v(4005) <= 0:
-        out.append(f"#4005 boy degisimi siniri ({v(4005):g}) pozitif olmali")
+        out.append(f"#4005 boy değişimi sınırı ({v(4005):g}) pozitif olmalı")
     return out
 
 
@@ -179,7 +179,7 @@ class Translator:
         for m in special:
             if m == 6:
                 if self.pending_tool is None:
-                    raise TranslationError("M6 icin T numarasi yok", self._src)
+                    raise TranslationError("M6 için T numarası yok", self._src)
                 yield from self.change_tool(self.pending_tool)
                 self._macro_stopped = False
                 self.prog_spindle, self.prog_coolant = 5, set()   # degisim spindle/sogutmayi kapatir
@@ -188,7 +188,7 @@ class Translator:
                 yield from self.sub_m100()
                 yield from self.restore_program_state()
             elif m == 101:
-                yield Comment(src=self._src, text="M101 (Eding'de bos makro)")
+                yield Comment(src=self._src, text="M101 (Eding'de boş makro)")
 
     # ------------------------------------------- program durumunu geri yukle
     def restore_program_state(self, motion_only: bool = False) -> Iterator[Op]:
@@ -203,7 +203,7 @@ class Translator:
         words.append(f"G{self.distance_mode}")
         if self.prog_feed:
             words.append(f"F{fmt(self.prog_feed)}")
-        yield Comment(src=self._src, text="PROGRAM DURUMU GERI YUKLENDI")
+        yield Comment(src=self._src, text="PROGRAM DURUMU GERİ YÜKLENDİ")
         yield self._g(" ".join(words))
         stopped, self._macro_stopped = self._macro_stopped, False
         if motion_only or not stopped:
@@ -217,10 +217,10 @@ class Translator:
     # ------------------------------------------------- dosyadaki GOSUB'lar
     def sub_check_empty_tool(self) -> Iterator[Op]:
         yield AssertTool(src=self._src, expected=0,
-                         text="Program baslamadan once milde takim olmamali.")
+                         text="Program başlamadan önce milde takım olmamalı.")
         if self.tool != 0:
             raise TranslationError(
-                f"programa baslarken milde T{self.tool} var (bos olmali)", self._src)
+                f"programa başlarken milde T{self.tool} var (boş olmalı)", self._src)
 
     def sub_z_safe(self) -> Iterator[Op]:
         yield self.g53(Z=self.cfg.safe_z)
@@ -237,7 +237,7 @@ class Translator:
     # ------------------------------------------------- macro.cnc karsiliklari
     def sensor_check(self) -> None:
         if self.v(4020) == 0 or self.v(4021) == 0:
-            raise TranslationError("takim sensoru konumu ayarli degil (#4020 #4021)", self._src)
+            raise TranslationError("takım sensörü konumu ayarlı değil (#4020 #4021)", self._src)
         for msg in param_problems(self.cfg):
             raise TranslationError(msg, self._src)
 
@@ -249,7 +249,7 @@ class Translator:
     def check_pressure(self, code: int = 0) -> Iterator[Op]:
         yield WaitInput(src=self._src, port=self.cfg.io["in_air_pressure"], state=True,
                         timeout=self.cfg.timing["air_wait_timeout_s"], name="in_air_pressure",
-                        text="hava basinci (dusukse kompresoru acin)")
+                        text="hava basıncı (düşükse kompresörü açın)")
 
     def probe_rel(self, purpose: str) -> Probe:
         return Probe(src=self._src, distance=self.v(4004) - self.v(4003),
@@ -292,21 +292,21 @@ class Translator:
     def change_tool(self, new: int) -> Iterator[Op]:
         cur = self.tool
         self.tool_changes.append((self._src, cur, new))
-        yield Comment(src=self._src, text=f"TAKIM DEGISIMI T{cur} -> T{new}")
+        yield Comment(src=self._src, text=f"TAKIM DEĞİŞİMİ T{cur} -> T{new}")
         self.sensor_check()
         manual = self.cfg.manual_tool_change
         if not manual and (self.v(4010) == 0 or self.v(4011) == 0):
-            raise TranslationError("takim magazini ayarli degil (#4010-#4018)", self._src)
+            raise TranslationError("takım magazini ayarlı değil (#4010-#4018)", self._src)
         yield self._g("M5")
         yield self._g("M9")
 
         if new == cur:
-            yield self._msg("Takim zaten milde")
+            yield self._msg("Takım zaten milde")
         elif manual:
             yield from self.manual_change(cur, new)
         else:
             if new > MAX_RACK_TOOL:
-                raise TranslationError(f"T{new}: 1-{MAX_RACK_TOOL} arasi takim secin", self._src)
+                raise TranslationError(f"T{new}: 1-{MAX_RACK_TOOL} arası takım seçin", self._src)
             yield self.g53(Z=self.cfg.safe_z)
             yield self.g53(A=self.g54["A"], B=self.g54["B"])
             yield self.g53(X=self.v(4020))
@@ -320,25 +320,25 @@ class Translator:
             yield from self.sub_user_1()
             if manual:
                 yield Pause(src=self._src, code=4000 + new,
-                            text=f"MANUEL: T{new} takildi ve olculdu, DEVAM ile kesim baslar")
+                            text=f"MANUEL: T{new} takıldı ve ölçüldü, DEVAM ile kesim başlar")
         yield self._g("G0")
 
     def manual_change(self, cur: int, new: int) -> Iterator[Op]:
         if self.v(4031) == 0 or self.v(4032) == 0:
-            raise TranslationError("manuel degisim noktasi ayarli degil (#4031 #4032)", self._src)
+            raise TranslationError("manuel değişim noktası ayarlı değil (#4031 #4032)", self._src)
         yield self.g53(Z=self.cfg.safe_z)
         yield self.g53(A=self.g54["A"], B=self.g54["B"])
         yield self.g53(X=self.v(4031), Y=self.v(4032))
         if self.v(4033) != 0:
             yield self.g53(Z=self.v(4033))
         yield Pause(src=self._src, code=1000 + new,
-                    text=f"MANUEL: T{cur} -> T{new}. Frezi tutun, DEVAM pensi acar")
+                    text=f"MANUEL: T{cur} -> T{new}. Frezi tutun, DEVAM pensi açar")
         yield from self.check_pressure()
         yield self.out("out_clamp_open", True)
         yield self.dwell(0.5)
         yield from self.blow_pulse()
-        text = (f"MANUEL: T{new} frezini takin ve tutun, DEVAM pensi kapatir" if new
-                else "MANUEL: frezi cikarin, DEVAM pensi kapatir")
+        text = (f"MANUEL: T{new} frezini takın ve tutun, DEVAM pensi kapatır" if new
+                else "MANUEL: frezi çıkarın, DEVAM pensi kapatır")
         yield Pause(src=self._src, code=2000 + new, text=text)
         yield self.out("out_clamp_open", False)
         yield self.dwell(1.0)
@@ -354,7 +354,7 @@ class Translator:
             yield self.out("out_clamp_open", True)
             yield self.dwell(1.0)
             yield self.g53(Z=self.cfg.safe_z)
-            yield self._msg("Takim 0 birakiliyor")
+            yield self._msg("Takım 0 bırakılıyor")
             return
         yield self.g53(Z=self.cfg.safe_z)
         yield self.g53(A=self.v(4017), B=self.v(4018))
@@ -369,14 +369,14 @@ class Translator:
         # (Eding #5008) icin hemen T0 kaydedilir.
         yield SetTool(src=self._src, tool=0, released=True)
         yield self.g53(A=self.g54["A"], B=self.g54["B"])
-        yield self._msg(f"Takim {t} birakildi")
+        yield self._msg(f"Takım {t} birakildi")
         if self.v(4006) != 0:
             yield self.out("out_clamp_open", False)
             yield from self.is_empty_tool()
             yield self.out("out_clamp_open", True)
 
     def pick_tool(self, t: int) -> Iterator[Op]:
-        yield self._msg(f"Takim {t} aliniyor")
+        yield self._msg(f"Takım {t} aliniyor")
         if t == 0:
             yield self.out("out_clamp_open", False)
             yield self.g53(Z=self.cfg.safe_z)

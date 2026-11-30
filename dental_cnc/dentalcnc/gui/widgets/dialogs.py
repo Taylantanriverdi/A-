@@ -5,11 +5,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 STEPS = {
-    1: ("1/3  FREZI TUTUN", "Milde takili frezi elinizle tutun.\nDEVAM'a basinca pens havayla ACILIR."),
-    2: ("2/3  YENI FREZI TAKIN", "Eski frezi cikarin, yeni frezi pense sonuna kadar takip tutun.\n"
-                                 "DEVAM'a basinca pens KAPANIR."),
-    3: ("HAVA BEKLENIYOR", "Hava basinci yok. Kompresoru acin."),
-    4: ("3/3  OLCULDU", "Frez takildi ve boyu olculdu.\nDEVAM'a basinca KESIM BASLAR."),
+    1: ("1/3  FREZİ TUTUN", "Milde takılı frezi elinizle tutun.\nDEVAM'a basınca pens havayla AÇILIR."),
+    2: ("2/3  YENİ FREZİ TAKIN", "Eski frezi çıkarın, yeni frezi pense sonuna kadar takıp tutun.\n"
+                                 "DEVAM'a basınca pens KAPANIR."),
+    3: ("HAVA BEKLENİYOR", "Hava basıncı yok. Kompresörü açın."),
+    4: ("3/3  ÖLÇÜLDÜ", "Frez takıldı ve boyu ölçüldü.\nDEVAM'a basınca KESİM BAŞLAR."),
 }
 
 
@@ -23,7 +23,7 @@ def describe(code: int) -> tuple[str, str, int]:
 class PauseDialog(QDialog):
     def __init__(self, text: str, code: int, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Operator onayi")
+        self.setWindowTitle("Operatör onayı")
         self.setModal(True)
         self.setMinimumWidth(560)
         title, body, tool = describe(code)
@@ -46,7 +46,7 @@ class PauseDialog(QDialog):
         m.setProperty("role", "muted")
         v.addWidget(m)
         row = QHBoxLayout()
-        self.cancel = QPushButton("IPTAL (isi durdur)")
+        self.cancel = QPushButton("İPTAL (işi durdur)")
         self.cancel.setProperty("role", "danger")
         self.ok = QPushButton("DEVAM")
         self.ok.setProperty("role", "ok")

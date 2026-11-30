@@ -49,9 +49,9 @@ class ConsoleTab(QWidget):
         v.addWidget(self.view, 1)
         row = QHBoxLayout()
         self.mdi = MdiLine()
-        self.mdi.setPlaceholderText("MDI: G-code veya $ komutu yazin, Enter ile gonderin "
+        self.mdi.setPlaceholderText("MDI: G-code veya $ komutu yazın, Enter ile gönderin "
                                     "(orn. G53 G0 Z0, $$, $#)")
-        self.send_btn = QPushButton("Gonder")
+        self.send_btn = QPushButton("Gönder")
         self.clear_btn = QPushButton("Temizle")
         row.addWidget(self.mdi, 1)
         row.addWidget(self.send_btn)

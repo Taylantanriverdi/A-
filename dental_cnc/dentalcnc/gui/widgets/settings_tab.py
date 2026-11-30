@@ -12,11 +12,11 @@ from ...grbl_settings import grbl_settings
 from ..controller import MachineController
 from .control import default_confirm
 
-COLS = [("steps_per_unit", "Adim/birim"), ("min", "Min"), ("max", "Max"),
-        ("max_rate", "Maks. hiz (/dk)"), ("accel", "Ivme (/s²)"), ("home_dir", "Home yonu")]
-IO_LABELS = {"out_clamp_open": "Pens ac cikisi (M64/M65 P)",
-             "out_blow": "Hava ufleme cikisi (M64/M65 P)",
-             "in_air_pressure": "Hava basinci girisi (M66 P)"}
+COLS = [("steps_per_unit", "Adım/birim"), ("min", "Min"), ("max", "Max"),
+        ("max_rate", "Maks. hız (/dk)"), ("accel", "İvme (/s²)"), ("home_dir", "Home yönü")]
+IO_LABELS = {"out_clamp_open": "Pens aç çıkışı (M64/M65 P)",
+             "out_blow": "Hava üfleme çıkışı (M64/M65 P)",
+             "in_air_pressure": "Hava basıncı girişi (M66 P)"}
 
 
 def settings_commands(cfg) -> list[str]:
@@ -46,7 +46,7 @@ class SettingsTab(QWidget):
         al.addWidget(self.table)
         v.addWidget(abox)
 
-        iobox = QGroupBox("I/O esleme (grblHAL aux port numaralari)")
+        iobox = QGroupBox("I/O eşleme (grblHAL aux port numaraları)")
         ig = QGridLayout(iobox)
         self.io_spins = {}
         for i, (key, label) in enumerate(IO_LABELS.items()):
@@ -58,9 +58,9 @@ class SettingsTab(QWidget):
         v.addWidget(iobox)
 
         row = QHBoxLayout()
-        self.save_btn = QPushButton("Ayarlari kaydet")
+        self.save_btn = QPushButton("Ayarları kaydet")
         self.save_btn.setProperty("role", "primary")
-        self.upload_btn = QPushButton("grblHAL ayarlarini karta yukle")
+        self.upload_btn = QPushButton("grblHAL ayarlarını karta yükle")
         self.upload_btn.setProperty("role", "warn")
         self.read_btn = QPushButton("Karttan oku ($$)")
         for b in (self.save_btn, self.upload_btn, self.read_btn):
@@ -70,7 +70,7 @@ class SettingsTab(QWidget):
 
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
-        self.out.setPlaceholderText("Karttan okunan $$ ayarlari burada gorunur")
+        self.out.setPlaceholderText("Karttan okunan $$ ayarları burada görünür")
         v.addWidget(self.out, 1)
 
         self.save_btn.clicked.connect(self.save)
@@ -97,26 +97,26 @@ class SettingsTab(QWidget):
                     text = self.table.item(r, c).text().strip()
                     if key == "home_dir":
                         if text not in ("+", "-"):
-                            raise ValueError(f"{a} home yonu '+' veya '-' olmali")
+                            raise ValueError(f"{a} home yönü '+' veya '-' olmalı")
                         cfg.axes[a][key] = text
                     else:
                         cfg.axes[a][key] = float(text.replace(",", "."))
         except ValueError as e:
-            QMessageBox.critical(self, "Ayarlar", f"Gecersiz deger: {e}")
+            QMessageBox.critical(self, "Ayarlar", f"Geçersiz değer: {e}")
             return False
         for key, sp in self.io_spins.items():
             cfg.io[key] = sp.value()
         cfg.save()
-        self.ctl.log.emit("info", "Ayarlar machine.json dosyasina kaydedildi")
+        self.ctl.log.emit("info", "Ayarlar machine.json dosyasına kaydedildi")
         return True
 
     def upload(self) -> None:
         if not self.save():
             return
         cmds = settings_commands(self.ctl.cfg)
-        if self.confirm(self, "grblHAL ayarlari",
-                        f"{len(cmds)} ayar karta yazilacak:\n\n" + "\n".join(cmds)):
-            self.ctl.commands(cmds, "grblHAL ayarlari yukleniyor")
+        if self.confirm(self, "grblHAL ayarları",
+                        f"{len(cmds)} ayar karta yazılacak:\n\n" + "\n".join(cmds)):
+            self.ctl.commands(cmds, "grblHAL ayarları yükleniyor")
 
     def set_enabled_for(self, connected: bool, job: bool) -> None:
         self.upload_btn.setEnabled(connected and not job)

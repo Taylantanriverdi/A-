@@ -98,7 +98,7 @@ class AnalyzeWorker(QThread):
         try:
             total = count_lines(self.path)
             tp = extract_toolpath(self.path, lambda n: self.progress.emit(int(40 * n / max(total, 1)),
-                                                                          "Onizleme hazirlaniyor"),
+                                                                          "Önizleme hazırlanıyor"),
                                   total)
             self.preview_ready.emit(tp)
             sim = Simulator(self.cfg)
@@ -110,14 +110,14 @@ class AnalyzeWorker(QThread):
                     for n, line in enumerate(fh, 1):
                         if n % step == 0:
                             self.progress.emit(40 + int(60 * n / max(total, 1)),
-                                               "Ceviri ve simulasyon")
+                                               "Çeviri ve simülasyon")
                         yield line
 
             report = sim.run(tr.translate(lines()))
             self.progress.emit(100, "Hazir")
             self.finished_ok.emit(report, total, time.time() - t0)
         except TranslationError as e:
-            self.failed.emit(f"Ceviri hatasi: {e}")
+            self.failed.emit(f"Çeviri hatası: {e}")
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
 
@@ -145,7 +145,7 @@ class Sim3DWorker(QThread):
                                  lambda n: self.progress.emit(int(100 * n / max(self.total, 1))))
             self.done.emit(str(page))
         except TranslationError as e:
-            self.failed.emit(f"Ceviri hatasi: {e}")
+            self.failed.emit(f"Çeviri hatası: {e}")
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
 

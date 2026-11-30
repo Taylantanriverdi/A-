@@ -159,7 +159,7 @@ class MachineController(QObject):
             self.live.set_tool(self.state.tool)
             self.connected_changed.emit(True, desc)
 
-        self.worker.submit("Baglaniliyor", task)
+        self.worker.submit("Bağlanılıyor", task)
 
     def set_demo_speed(self, speed: float) -> None:
         """Sahte kartin hareket hizi (0 = aninda, 1 = gercek zaman)."""
@@ -204,11 +204,11 @@ class MachineController(QObject):
             try:
                 g.realtime(RT_STATUS)
             except Exception as e:
-                self.log.emit("error", f"Baglanti hatasi: {e}")
+                self.log.emit("error", f"Bağlantı hatası: {e}")
                 self.disconnect_board()
 
     def _on_task_finished(self, name: str, ok: bool, err: str) -> None:
-        if name == "Baglaniliyor":
+        if name == "Bağlanılıyor":
             if ok:
                 self.poll.start()
             else:
@@ -222,7 +222,7 @@ class MachineController(QObject):
     # ---------------------------------------------------------- komutlar
     def _require(self) -> GrblClient:
         if self.grbl is None:
-            raise GrblError("kart bagli degil")
+            raise GrblError("kart bağlı değil")
         return self.grbl
 
     def command(self, line: str, name: str | None = None) -> None:
@@ -248,21 +248,21 @@ class MachineController(QObject):
             g = self._require()
             g.alarm = None
             g.command("$H", timeout=300)
-        self.worker.submit("Homing (tum eksenler)", task)
+        self.worker.submit("Homing (tüm eksenler)", task)
 
     def unlock(self) -> None:
         def task():
             g = self._require()
             g.alarm = None
             g.command("$X")
-        self.worker.submit("Kilit ac ($X)", task)
+        self.worker.submit("Kilit aç ($X)", task)
 
     def soft_reset(self) -> None:
         if self.runner:
             self.runner.abort()
         if self.grbl is not None:
             self.grbl.reset()
-            self.log.emit("warn", "Soft reset gonderildi")
+            self.log.emit("warn", "Soft reset gönderildi")
 
     def feed_hold(self) -> None:
         self.realtime(RT_HOLD)
@@ -355,9 +355,9 @@ class MachineController(QObject):
             try:
                 with open(path, encoding="latin-1", newline=None) as fh:
                     runner.run(Translator(self.cfg, start_tool=self.state.tool).translate(fh))
-                ok, msg = True, "Is tamamlandi"
+                ok, msg = True, "İş tamamlandı"
             except JobAborted as e:
-                msg = f"Is durduruldu: {e}"
+                msg = f"İş durduruldu: {e}"
             except (JobError, TranslationError, GrblError) as e:
                 msg = str(e)
             finally:
@@ -367,7 +367,7 @@ class MachineController(QObject):
                     self.tool_changed.emit(self.state.tool)
                 self.job_finished.emit(ok, msg)
         self.job_active = True
-        self.worker.submit(f"Is: {Path(path).name}", task)
+        self.worker.submit(f"İş: {Path(path).name}", task)
 
     def abort_job(self) -> None:
         r = self.runner
@@ -377,7 +377,7 @@ class MachineController(QObject):
             self._pause_evt.set()
             if self.grbl is not None:
                 self.grbl.reset()
-            self.log.emit("warn", "STOP: is iptal edildi, soft reset gonderildi")
+            self.log.emit("warn", "STOP: iş iptal edildi, soft reset gönderildi")
 
     # ------------------------------------------------------ operator onayi
     def _ask_pause(self, text: str, code: int) -> bool:

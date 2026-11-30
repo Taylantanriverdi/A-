@@ -61,7 +61,7 @@ class ToolpathView(QWidget):
         self.show_rapid = True
         self._cache = None
         self._drag = None
-        self.message = "Dosya acin: hyperDENT .nc"
+        self.message = "Dosya açın: hyperDENT .nc"
 
     # --------------------------------------------------------------- veri
     def set_toolpath(self, tp: Optional[Toolpath]) -> None:
@@ -171,10 +171,10 @@ class ToolpathView(QWidget):
         p.setPen(QColor("#6b7383"))
         info = f"{self.tp.total_points:,} nokta".replace(",", ".")
         if len(self.tp.pts) < self.tp.total_points:
-            info += f" (gosterilen {len(self.tp.pts):,})".replace(",", ".")
+            info += f" (gösterilen {len(self.tp.pts):,})".replace(",", ".")
         p.drawText(QRectF(8, self.height() - 22, self.width() - 16, 18), Qt.AlignLeft, info)
         p.drawText(QRectF(8, self.height() - 22, self.width() - 16, 18), Qt.AlignRight,
-                   "Sol: dondur  Sag: kaydir  Tekerlek: yakinlastir  Cift tik: sigdir")
+                   "Sol: döndür  Sağ: kaydır  Tekerlek: yakınlaştır  Çift tık: sığdır")
 
     def _draw_axes(self, p: QPainter) -> None:
         r = self._rotation()
