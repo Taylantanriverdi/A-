@@ -82,6 +82,7 @@ class MachineController(QObject):
     task_failed = Signal(str, str)         # gorev adi, hata
     job_progress = Signal(int)             # kaynak satir
     conn_lost = Signal(str)                # baglanti koptu (okuma is parcacigindan)
+    task_done = Signal(str, bool, str)     # gorev bitti (ad, basarili, hata) - ana is parcaciginda
     job_finished = Signal(bool, str)       # basarili, mesaj
     tool_changed = Signal(int)
     pause_requested = Signal(str, int)     # metin, kod (ana is parcacigina)
@@ -289,6 +290,7 @@ class MachineController(QObject):
             self.task_failed.emit(name, err)
             self.log.emit("error", f"{name}: {err}")
         self.busy_changed.emit(self.worker.busy or self.worker.queued > 0, "")
+        self.task_done.emit(name, ok, err)        # ana is parcaciginda (arayuz zincirleri icin)
 
     # ---------------------------------------------------------- komutlar
     def _require(self) -> GrblClient:

@@ -338,3 +338,44 @@ class JobPickDialog(QDialog):
     def _browse(self) -> None:
         self.browse = True
         self.accept()
+
+
+class ToolLeftDialog(QDialog):
+    """İş başlarken milde frez kaldı: otomatik yerine bırak / pensi aç (operatör alır) / vazgeç.
+    choice: 'drop' | 'open' | None."""
+
+    def __init__(self, tool: int, uncertain: bool, manual: bool, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Milde frez var")
+        self.setMinimumWidth(600)
+        self.choice = None
+        v = QVBoxLayout(self)
+        head = QLabel(f"⚠  İş mili boş değil{'' if uncertain else f': T{tool} takılı'}")
+        head.setStyleSheet(f"background:{WARN}; color:#111; font-size:15pt; font-weight:900; padding:12px 16px;")
+        v.addWidget(head)
+        txt = ("Önceki takım değişimi yarım kaldı; mildeki frez bilinmiyor.\n"
+               "Güvenli yol: pensi açıp frezi elle alın." if uncertain else
+               "Program boş milde başlamalı. Frez nasıl bırakılsın?")
+        t = QLabel(txt)
+        t.setWordWrap(True)
+        t.setStyleSheet("font-size:12pt; padding:8px 4px;")
+        v.addWidget(t)
+        self.b_drop = _btn(f"FREZİ YERİNE BIRAK  ·  T{tool} → {tool}. yuva" + ("  (manuel adımlarla)" if manual else
+                                                                                "  (otomatik)"), "#166534")
+        self.b_drop.setVisible(not uncertain and tool > 0)
+        self.b_drop.clicked.connect(lambda: self._pick("drop"))
+        v.addWidget(self.b_drop)
+        self.b_open = _btn("PENSİ AÇ, FREZİ BEN ALAYIM", "#3a2f0b", GOLD)
+        self.b_open.clicked.connect(lambda: self._pick("open"))
+        v.addWidget(self.b_open)
+        cancel = _btn("VAZGEÇ", "#2a2f38", h=44)
+        cancel.setDefault(True)
+        cancel.clicked.connect(self.reject)
+        v.addWidget(cancel)
+        note = QLabel("Seçimden sonra iş kendiliğinden başlar.")
+        note.setStyleSheet(f"color:{MUTED};")
+        v.addWidget(note)
+
+    def _pick(self, c: str) -> None:
+        self.choice = c
+        self.accept()

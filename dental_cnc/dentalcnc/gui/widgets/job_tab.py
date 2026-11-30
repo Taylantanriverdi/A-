@@ -273,7 +273,8 @@ class JobTab(QWidget):
                 except (RuntimeError, TypeError):
                     pass
             self._old_workers = [w for w in getattr(self, "_old_workers", []) if w.isRunning()] + [old]
-        self.worker = AnalyzeWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self)
+        # analiz her zaman bos milden (program boylesine yazilir); mildeki takim is baslarken ele alinir
+        self.worker = AnalyzeWorker(self.path, self.ctl.cfg, 0, self)
         self.worker.progress.connect(self._on_analyze_progress)
         self.worker.preview_ready.connect(self._on_preview)
         self.worker.finished_ok.connect(self._on_analyzed)
@@ -328,7 +329,7 @@ class JobTab(QWidget):
         if self.path is None:
             return
         names = {int(k): v.get("name", "") for k, v in self.ctl.state.tools.items() if str(k).isdigit()}
-        w = StockWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.disc_thickness(), names, self)
+        w = StockWorker(self.path, self.ctl.cfg, 0, self.disc_thickness(), names, self)
         self._drop_stock_worker()
         w.done.connect(self._on_stock)
         w.failed.connect(self._on_stock_failed)
@@ -466,7 +467,7 @@ class JobTab(QWidget):
                 self.start_stock(then="sim")
             return
         self.sim_btn.setText("3B simülasyon hazırlanıyor...")
-        w = Sim3DWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.sim_dir(),
+        w = Sim3DWorker(self.path, self.ctl.cfg, 0, self.sim_dir(),
                         self.total_lines, self, stock=getattr(self, "stock", None),
                         thickness=self.disc_thickness())
         w.progress.connect(lambda p: self.sim_btn.setText(f"3B simülasyon hazırlanıyor... %{p}"))
@@ -512,6 +513,10 @@ class JobTab(QWidget):
     def start(self, confirm: bool = True, start_line: int = 1) -> None:
         if not self.can_start():
             return
+        st = self.ctl.state
+        if confirm and start_line <= 1 and (st.tool != 0 or st.tc_pending) and not self.ctl.estop:
+            self._tool_left(start_line)          # milde frez: once birak / pensi ac, sonra is baslar
+            return
         items = preflight_items(self.ctl, self.report, start_line)
         self.last_preflight = items
         # is oncesi kontrol penceresi yok: engelleyici durum varsa is baslamaz ve nedeni gosterilir,
@@ -540,6 +545,58 @@ class JobTab(QWidget):
         self.ctl.start_job(self.path, self.total_lines, start_line)
         self.job_state_changed.emit(True)
         self.update_buttons()
+
+    def _tool_left(self, start_line: int) -> None:
+        """Milde frez kaldi: operatore bırak / pens ac secenegi; islem bitince is kendiliginden baslar."""
+        from .primer_dialogs import ToolLeftDialog
+        from ...ops import Gcode, Output, SetTool
+        st, ctl = self.ctl.state, self.ctl
+        uncertain = bool(st.tc_pending)
+        dlg = ToolLeftDialog(st.tool, uncertain, ctl.cfg.manual_tool_change, self)
+        if dlg.exec() != ToolLeftDialog.Accepted or dlg.choice is None:
+            return
+        port = ctl.cfg.io["out_clamp_open"]
+        if dlg.choice == "drop":
+            name = f"Frezi yerine bırak (T{st.tool} → yuva)"
+            ctl.run_lines(name, ["T0 M6"])
+        else:
+            if QMessageBox.question(self, "Pens açılacak", "Frezi elinizle tutun. Pens açılacak ve frez "
+                                    "serbest kalacak.\nHazır mısınız?") != QMessageBox.Yes:
+                return
+            name = "Pens aç (frezi operatör alır)"
+            ctl.run_ops(name, lambda: [Gcode(text="M5"), Output(port=port, on=True, name="out_clamp_open"),
+                                       SetTool(tool=0)])
+        self._after_task(name, lambda: self._tool_left_done(dlg.choice, start_line))
+
+    def _after_task(self, name: str, fn) -> None:
+        """Kuyruktaki 'name' gorevi basariyla bitince fn'i bir kez cagir."""
+        def handler(n, ok, err):
+            if n != name:
+                return
+            try:
+                self.ctl.task_done.disconnect(handler)
+            except (RuntimeError, TypeError):
+                pass
+            if ok:
+                fn()
+            else:
+                self.ctl.log.emit("error", f"{name} başarısız: iş başlatılmadı")
+        self.ctl.task_done.connect(handler)
+
+    def _tool_left_done(self, choice: str, start_line: int) -> None:
+        st, ctl = self.ctl.state, self.ctl
+        if choice == "open":
+            st.tc_pending = None
+            st.save()
+            if not getattr(self, "quiet", False):
+                QMessageBox.information(self, "Frezi alın", "Frezi aldıktan sonra TAMAM'a basın:\n"
+                                        "pens kapanacak ve iş başlayacak.")
+            port = ctl.cfg.io["out_clamp_open"]
+            name = "Pens kapat"
+            ctl.commands(["G4 P0", f"M65 P{port}"], name)
+            self._after_task(name, lambda: self.start(confirm=True, start_line=start_line))
+        else:
+            self.start(confirm=True, start_line=start_line)
 
     def resume_dialog(self) -> None:
         from PySide6.QtWidgets import QInputDialog

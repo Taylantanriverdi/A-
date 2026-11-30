@@ -776,3 +776,31 @@ def test_startup_reset_and_home(app, win, tmp_path):
     win.ctl.homed = False
     win._auto_home()                    # yalniz ilk acilista
     assert not win.ctl.homed and not win.ctl.worker.busy
+
+
+@pytest.mark.parametrize("choice", ["drop", "open"])
+def test_tool_left_in_spindle_offers_drop_or_open(app, win, tmp_path, monkeypatch, choice):
+    """Milde frez kaldıysa BAŞLAT engellenmez: bırak / pensi aç seçilir, ardından iş başlar."""
+    from PySide6.QtWidgets import QMessageBox
+    from dentalcnc.gui.widgets import primer_dialogs
+    fake = connect(app, win)
+    win.ctl.cfg.vars[4030] = 0.0                       # otomatik magazin
+    win.ctl.command("M61 Q2")
+    assert idle(app, win)
+    win.ctl.set_tool_state(2)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+
+    def fake_exec(self):
+        self.choice = choice
+        return primer_dialogs.ToolLeftDialog.Accepted
+    monkeypatch.setattr(primer_dialogs.ToolLeftDialog, "exec", fake_exec)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: QMessageBox.Ok))
+    win.job.start(confirm=True)
+    assert wait_until(app, lambda: win.job.running or hasattr(win.job, "finished_message"), 30)
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 60)
+    assert win.job.finished_message[0], win.job.finished_message
+    assert win.ctl.state.tool == 0 and win.ctl.state.tc_pending is None
