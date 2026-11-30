@@ -277,3 +277,20 @@ def test_export_stl(app, win, tmp_path):
     data = out.read_bytes()
     n = int.from_bytes(data[80:84], "little")
     assert n == r["triangles"] > 100 and len(data) == 84 + 50 * n
+
+
+def test_ctrl_arrows_in_text_field_do_not_jog(app, win):
+    fake = connect(app, win)
+    before = dict(fake.m)
+    win.tabs.setCurrentWidget(win.console)
+    win.console.mdi.setFocus()
+    app.processEvents()
+    win._key_jog("X", 1, "Ctrl+Right")
+    app.processEvents()
+    time.sleep(0.3)
+    assert fake.m == before
+    win.console.mdi.clearFocus()
+    win.tabs.setFocus()
+    app.processEvents()
+    win._key_jog("X", 1, "Ctrl+Right")
+    assert wait_until(app, lambda: fake.m["X"] != before["X"], 5)

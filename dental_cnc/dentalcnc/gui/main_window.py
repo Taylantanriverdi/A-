@@ -4,10 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollArea,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeyEvent, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QHBoxLayout, QLabel,
+                               QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QScrollArea,
+                               QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..config import MachineConfig
@@ -129,11 +130,17 @@ class MainWindow(QMainWindow):
                 "Ctrl+Down": ("Y", -1), "Ctrl+PgUp": ("Z", 1), "Ctrl+PgDown": ("Z", -1)}
         for seq, (axis, d) in keys.items():
             sc = QShortcut(QKeySequence(seq), self)
-            sc.activated.connect(lambda a=axis, dd=d: self._key_jog(a, dd))
+            sc.activated.connect(lambda a=axis, dd=d, q=seq: self._key_jog(a, dd, q))
         QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self.job.choose_file)
         QShortcut(QKeySequence("Escape"), self).activated.connect(self.ctl.feed_hold)
 
-    def _key_jog(self, axis: str, d: int) -> None:
+    def _key_jog(self, axis: str, d: int, seq: str = "") -> None:
+        # Yazi alaninda (MDI, ayarlar) Ctrl+ok tuslari metinde gezinsin, makine oynamasin
+        w = QApplication.focusWidget()
+        if isinstance(w, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit, QComboBox)):
+            ks = QKeySequence(seq)[0]
+            QApplication.sendEvent(w, QKeyEvent(QEvent.KeyPress, ks.key(), ks.keyboardModifiers()))
+            return
         if self.ctl.is_connected and not self.ctl.job_active:
             self.jog.key_jog(axis, d)
 

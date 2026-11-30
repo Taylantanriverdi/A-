@@ -228,7 +228,9 @@ class SpindlePanel(QGroupBox):
                     self.mist_on, self.mist_off]
 
     def _open_clamp(self) -> None:
-        if self.ctl.status.speed > 0:
+        # Spindle durumu: kartin |A: raporu + kartin isledigi M3/M5 (programlanan
+        # devir degil; o deger spindle dururken de dolu olabilir)
+        if self.ctl.live.snapshot()["rpm"] > 0:
             QMessageBox.warning(self, "Pens", "Spindle donerken pens acilamaz. Once spindle'i durdurun.")
             return
         if not self.confirm(self, "Pens ac", "Pens acilacak, mildeki frez dusebilir.\n"

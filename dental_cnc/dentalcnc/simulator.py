@@ -9,6 +9,7 @@ Kontroller:
 from __future__ import annotations
 
 import math
+from array import array
 from dataclasses import dataclass, field
 from typing import Iterable
 
@@ -44,6 +45,17 @@ class SimReport:
     unsupported: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     length_checks: list = field(default_factory=list)
+    # kaynak satir -> o satira kadar gecen tahmini sure (ilerleme/kalan sure icin)
+    line_no: array = field(default_factory=lambda: array("i"))
+    line_t: array = field(default_factory=lambda: array("d"))
+
+    def time_at_line(self, line: int) -> float:
+        """Kaynak satira kadar gecen tahmini sure (sn)."""
+        import bisect
+        if not self.line_no:
+            return 0.0
+        i = bisect.bisect_right(self.line_no, line) - 1
+        return self.line_t[i] if i >= 0 else 0.0
 
     @property
     def total_s(self) -> float:
@@ -161,7 +173,11 @@ class Simulator:
 
     # ------------------------------------------------------------- islemler
     def run(self, ops: Iterable[Op]) -> SimReport:
+        r = self.r
         for op in ops:
+            if op.src and (not r.line_no or op.src > r.line_no[-1]):
+                r.line_no.append(op.src)
+                r.line_t.append(r.total_s)
             self._src = op.src
             if isinstance(op, Gcode):
                 self.gcode(op.text)

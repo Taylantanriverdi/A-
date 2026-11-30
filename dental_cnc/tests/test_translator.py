@@ -158,3 +158,10 @@ def test_distance_mode_restored_after_probe(cfg):
     g = _gcodes(Translator(auto_cfg(cfg)).translate(lines))
     i = g.index("X1")
     assert "G91" in g[i - 1].split() and "G90" not in g[i - 1].split()
+
+
+def test_time_at_line_monotonic(cfg):
+    r = Simulator(cfg).run(Translator(cfg).translate(SAMPLE))
+    assert len(r.line_no) > 5
+    ts = [r.time_at_line(n) for n in range(1, len(SAMPLE) + 1)]
+    assert ts == sorted(ts) and ts[-1] <= r.total_s + 1e-9 and ts[-1] > 0.5 * r.total_s

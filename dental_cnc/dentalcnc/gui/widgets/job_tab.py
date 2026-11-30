@@ -62,6 +62,7 @@ class JobTab(QWidget):
         self.total_lines = 0
         self.worker: Optional[AnalyzeWorker] = None
         self.t_start = 0.0
+        self.cur_line = 0
         self.paused = False
 
         root = QHBoxLayout(self)
@@ -209,8 +210,9 @@ class JobTab(QWidget):
         self.analyze_bar.setVisible(False)
         self.analyze_lbl.setText("")
         self.report_view.setHtml(report_html(self.path.name, report, lines, secs))
-        self.progress.setRange(0, max(lines, 1))
+        self.progress.setRange(0, 1000)
         self.progress.setValue(0)
+        self.progress.setFormat("%0")
         self.update_buttons()
 
     def _on_analyze_failed(self, msg: str) -> None:
@@ -324,6 +326,7 @@ class JobTab(QWidget):
         self.running = True
         self.paused = False
         self.t_start = time.monotonic()
+        self.cur_line = 0
         self.progress.setValue(0)
         self.preview.set_progress(0)
         self.clock.start()
@@ -347,16 +350,36 @@ class JobTab(QWidget):
             self.ctl.abort_job()
 
     def _on_progress(self, line: int) -> None:
-        self.progress.setValue(line)
+        self.cur_line = line
+        self._show_progress()
         self.line_lbl.setText(f"Satir: {line:,} / {self.total_lines:,}".replace(",", "."))
         self.preview.set_progress(line)
 
+    def _time_fraction(self) -> tuple[float, float]:
+        """(gecen tahmini sure, toplam tahmini sure) - simulasyon zaman cizelgesinden."""
+        r = self.report
+        if r is None or not r.line_no or r.total_s <= 0:
+            return float(self.cur_line), float(max(self.total_lines, 1))
+        return r.time_at_line(self.cur_line), r.total_s
+
+    def _show_progress(self) -> None:
+        done, total = self._time_fraction()
+        self.progress.setRange(0, 1000)
+        self.progress.setValue(int(1000 * min(1.0, done / total)))
+        self.progress.setFormat(f"%{100 * min(1.0, done / total):.0f}")
+
     def _tick(self) -> None:
         el = time.monotonic() - self.t_start
-        done = self.progress.value()
+        done, total = self._time_fraction()
         eta = "—"
-        if done > 0 and self.total_lines:
-            eta = hms(el * (self.total_lines - done) / done)
+        if done > 1.0 and self.report is not None and self.report.line_no:
+            # gercek hiz / tahmin orani (ivme, duraklatma) kalan sureye yansitilir
+            rate = el / done
+            left = (total - done) * rate
+            finish = time.strftime("%H:%M", time.localtime(time.time() + left))
+            eta = f"{hms(left)}  (bitis ~{finish})"
+        elif done > 0:
+            eta = hms(el * (total - done) / done)
         self.time_lbl.setText(f"Gecen: {hms(el)}   Kalan: {eta}")
 
     def _on_finished(self, ok: bool, msg: str) -> None:
@@ -367,6 +390,7 @@ class JobTab(QWidget):
         self._tick()
         if ok:
             self.progress.setValue(self.progress.maximum())
+            self.progress.setFormat("%100")
         self.job_state_changed.emit(False)
         self.update_buttons()
         self.finished_message = (ok, msg)
