@@ -350,8 +350,7 @@ class MachineController(QObject):
         if self.runner:
             self.runner.abort()
         if self.grbl is not None:
-            self.grbl.reset()
-            self.homed = False
+            self.grbl.reset()                 # hareket sirasindaysa kart ALARM verir -> homed duser
             self.log.emit("warn", "Soft reset gönderildi")
 
     def feed_hold(self) -> None:
@@ -586,14 +585,31 @@ class MachineController(QObject):
         self.worker.submit(f"İş: {Path(path).name}", task)
 
     def abort_job(self) -> None:
+        """DURDUR: once feed hold ile yavaslayarak durur, sonra reset. Boylece grblHAL konumu
+        kaybetmez (hareket sirasindaki reset ALARM:3 verir ve HOME gerektirir)."""
         r = self.runner
         if r is not None:
             r.abort()
             self._pause_answer = False
             self._pause_evt.set()
-            if self.grbl is not None:
-                self.grbl.reset()
-            self.log.emit("warn", "STOP: iş iptal edildi, soft reset gönderildi")
+            g = self.grbl
+            if g is not None:
+                threading.Thread(target=self._stop_sequence, args=(g,), daemon=True).start()
+            self.log.emit("warn", "DURDUR: iş durduruluyor (yavaşlayarak durma, sonra reset)")
+
+    def _stop_sequence(self, g: GrblClient, timeout: float = 3.0) -> None:
+        try:
+            g.realtime(RT_HOLD)
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                st = self.status.state
+                if st in ("Hold:0", "Idle") or st.startswith("Alarm"):
+                    break
+                time.sleep(0.05)
+            g.reset()
+            self.log.emit("warn", "DURDUR: iş durduruldu, spindle kapatıldı (konum korundu)")
+        except Exception as e:
+            self.log.emit("error", f"DURDUR sırasında hata: {e}")
 
     # ------------------------------------------------------ operator onayi
     def _ask_pause(self, text: str, code: int) -> bool:
@@ -615,6 +631,7 @@ class MachineController(QObject):
     # ------------------------------------------------------- yardimci
     def set_tool_state(self, tool: int) -> None:
         self.state.tool = tool
+        self.state.tc_pending = None
         self.state.save()
         self.tool_changed.emit(tool)
 

@@ -454,3 +454,54 @@ def test_new_block_program_runs(app, win, tmp_path):
     assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 40)
     assert win.job.finished_message[0], win.job.finished_message
     assert "M61 Q2" in fake.log and win.ctl.state.tool == 0
+
+
+def test_stop_during_motion_keeps_position_and_no_alarm(app, win, tmp_path):
+    fake = connect(app, win)
+    win.ctl.homed = True
+    fake.time_scale = 20.0                       # gercek zamanli demo (x20)
+    nc = tmp_path / "uzun.nc"
+    nc.write_text("G90 G54 G1 F600\n" + "\n".join(f"X{-5 - i % 2 * 5} Y{-5 - i % 3}" for i in range(400)) + "\nM30\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.job.start(confirm=False)
+    assert wait_until(app, lambda: fake._anim is not None, 5)
+    win.job.stop()
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 10)
+    ok, msg = win.job.finished_message
+    assert not ok and "durdur" in msg.lower(), msg
+    assert wait_until(app, lambda: win.ctl.status.state == "Idle", 5)
+    assert fake.alarm is None                    # feed hold + reset: ALARM:3 yok
+    assert win.ctl.homed                         # konum kaybolmadi, HOME gerekmez
+
+
+def test_stop_after_last_line_sent_is_not_completed(tmp_path):
+    import threading
+    from conftest import TEST_CONFIG
+    from dentalcnc.config import MachineConfig
+    from dentalcnc.fakegrbl import FakeGrbl
+    from dentalcnc.grbl import GrblClient
+    from dentalcnc.sender import JobAborted, JobRunner, MachineState
+    from dentalcnc.translator import Translator
+    c = MachineConfig.load(TEST_CONFIG)
+    fake = FakeGrbl(c, time_scale=50.0)
+    g = GrblClient(fake)
+    assert g.wait_welcome(2)
+    r = JobRunner(g, c, MachineState.load(tmp_path / "s.json"))
+    lines = ["G90 G54 G1 F600", "X-20", "X-5", "X-20", "X-5"]   # hepsi tampona sigar
+    t = threading.Timer(0.15, lambda: (r.abort(), g.reset()))
+    t.start()
+    with pytest.raises(JobAborted):
+        r.run(Translator(c).translate(lines))
+    g.close()
+
+
+def test_home_is_timed_and_sequential(app, win):
+    fake = connect(app, win)
+    win.ctl.command("G53 G0 X-60 Y-50 Z-30 A10")
+    assert idle(app, win)
+    fake.time_scale = 2.0
+    win.ctl.home()
+    assert wait_until(app, lambda: win.ctl.status.state == "Home", 3)
+    assert wait_until(app, lambda: win.ctl.homed and win.ctl.status.state == "Idle", 15)
+    assert all(abs(fake.m[a] - win.ctl.cfg.mach(a, 0.0)) < 1e-9 for a in "XYZAB")

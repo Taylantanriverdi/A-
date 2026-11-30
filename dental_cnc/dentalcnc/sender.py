@@ -43,6 +43,7 @@ class MachineState:
     tools: dict = field(default_factory=dict)      # "n" -> {name, life_min, used_s, present}
     spindle_s: float = 0.0                         # toplam spindle calisma suresi
     devam: Optional[dict] = None                   # yarim is: {file, line, time}
+    tc_pending: Optional[str] = None               # yarim kalan takim degisimi (mildeki takim belirsiz)
     path: Optional[Path] = None
 
     @classmethod
@@ -51,14 +52,15 @@ class MachineState:
             d = json.loads(Path(path).read_text())
             return cls(tool=int(d.get("tool", 0)), ref_touch=d.get("ref_touch", {}),
                        tools=d.get("tools", {}), spindle_s=float(d.get("spindle_s", 0.0)),
-                       devam=d.get("devam"), path=Path(path))
+                       devam=d.get("devam"), tc_pending=d.get("tc_pending"), path=Path(path))
         except (OSError, ValueError):
             return cls(path=Path(path))
 
     def save(self) -> None:
         if self.path:
             data = {"tool": self.tool, "ref_touch": self.ref_touch, "tools": self.tools,
-                    "spindle_s": round(self.spindle_s, 1), "devam": self.devam}
+                    "spindle_s": round(self.spindle_s, 1), "devam": self.devam,
+                    "tc_pending": self.tc_pending}
             tmp = Path(str(self.path) + ".tmp")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
             tmp.replace(self.path)
@@ -158,8 +160,14 @@ class JobRunner:
             for op in ops:
                 self._exec(op)
             self._sync()
+            if self._abort.is_set():
+                # DURDUR son satirlar gonderildikten sonra basildiysa reset kuyrugu siler;
+                # is 'tamamlandi' sayilmamali
+                raise JobAborted("iş operatör tarafından durduruldu", self.acked_line or None)
             self.on_message("info", "İş tamamlandı")
         except GrblError as e:
+            if self._abort.is_set():      # operator DURDUR'a bastiysa sonuc 'durduruldu'dur
+                raise JobAborted("iş operatör tarafından durduruldu", self.acked_line or None) from e
             self._emergency()
             raise JobError(str(e), self.acked_line or None) from e
         finally:
@@ -170,7 +178,9 @@ class JobRunner:
         if isinstance(op, Gcode):
             self._send(op.text, src)
         elif isinstance(op, Comment):
-            pass
+            if op.text.startswith("TAKIM DEGISIMI"):
+                self.state.tc_pending = op.text          # takim degisimi basladi
+                self.state.save()
         elif isinstance(op, Output):
             for line in render_op(op):
                 self._send(line, src)
@@ -178,6 +188,9 @@ class JobRunner:
             self.on_message("info", f"Kontrol: {op.text}")
             for line in render_op(op):
                 self._send(line, src)
+            # M66 sonucu beklenmeden devam edilmez: grblHAL hatali satirdan sonra tampondaki
+            # satirlari calistirmaya devam eder (hava yokken pens acilabilirdi)
+            self._sync()
         elif isinstance(op, Message):
             self._sync()
             self.on_message(op.level, op.text)
@@ -201,6 +214,8 @@ class JobRunner:
             self._send(f"M61 Q{op.tool}", src)
             self._sync()
             self.state.tool = op.tool
+            if not op.released:
+                self.state.tc_pending = None              # takim degisimi tamamlandi
             self.state.save()
             self.on_tool(op.tool)
         elif isinstance(op, AssertTool):

@@ -42,6 +42,9 @@ def preflight_items(ctl, report, start_line: int = 1) -> list[tuple[str, str]]:
         n = len(report.errors) + len(report.limit_violations) + len(report.unsupported)
         items.append((WARN, f"Analizde {n} sorun var (rapora bakın)"))
 
+    if ctl.state.tc_pending:
+        items.append((BLOCK, f"Takım değişimi yarım kaldı ({ctl.state.tc_pending}): mildeki takımı kontrol edip "
+                             "Takımlar › Magazin › 'Mildeki takımı elle ayarla' ile kaydedin"))
     tool = ctl.state.tool
     if start_line <= 1:
         if tool == 0:

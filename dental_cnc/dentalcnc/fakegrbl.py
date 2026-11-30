@@ -55,6 +55,8 @@ class FakeGrbl(Transport):
                 if self._closed:
                     return
                 raw, self.inbuf = self.inbuf.split(b"\n", 1)
+            while self.state.startswith("Hold") and not self._closed and not self._anim_cancel:
+                time.sleep(0.01)
             if self.line_delay:
                 time.sleep(self.line_delay)
             line = raw.decode().strip()
@@ -114,6 +116,31 @@ class FakeGrbl(Transport):
         self._vend = start + held + dur
         self._anim = None
 
+    def _home(self) -> None:
+        """HOME: once Z, sonra X Y, sonra A B anahtarlara gider (time_scale>0 ise sureli)."""
+        target = {a: self.cfg.mach(a, 0.0) for a in AXES}
+        groups = (("Z",), ("X", "Y"), ("A", "B"))
+        self.state = "Home"
+        for grp in groups:
+            before = dict(self.m)
+            for a in grp:
+                self.m[a] = target[a]
+            if self.time_scale > 0:
+                d = max(abs(self.m[a] - before[a]) for a in grp)
+                dur = d / 1500.0 * 60.0 / self.time_scale      # arama hizi ~1500 mm/dk
+                if dur > 0:
+                    self._anim_cancel = False
+                    t0 = time.monotonic()
+                    self._anim = (before, dict(self.m), t0, dur)
+                    while time.monotonic() - t0 < dur and not self._anim_cancel and not self._closed:
+                        time.sleep(0.01)
+                    self._anim = None
+                    if self._anim_cancel:
+                        self.alarm = "6"           # home iptal edildi
+                        self._emit("ALARM:6")
+                        return
+        self.state = "Idle"
+
     def _live_pos(self) -> dict:
         if self._hold_pos is not None:
             return self._hold_pos
@@ -128,15 +155,21 @@ class FakeGrbl(Transport):
         self._closed = True
 
     def _reset_state(self):
-        self.state = "Idle"
+        """Guc verildigindeki durum (konum g28'de, ofsetler kayitli degerler)."""
         self.m = {a: self.cfg.mach(a, self.cfg.positions["g28"][a]) for a in AXES}
         self.g54 = {a: self.cfg.positions["g54"][a] + self.cfg.machine_offset[a] for a in AXES}
         self.g92 = {a: 0.0 for a in AXES}
-        self.absolute = True
-        self.motion = 0
         self.tool = 0
         self.outputs = set()
+        self._soft_reset_state()
         self.alarm = None
+
+    def _soft_reset_state(self):
+        """Soft reset (0x18): gercek kart gibi konum, G54/G92, takim ve aux cikislar KORUNUR;
+        modal durum, spindle ve sogutma sifirlanir."""
+        self.state = "Idle"
+        self.absolute = True
+        self.motion = 0
         self.spindle_on = False
         self.spindle_speed = 0.0
         self.feed = 0.0
@@ -169,7 +202,7 @@ class FakeGrbl(Transport):
             if c == b"?":
                 self._status()
             elif c == b"!":
-                if not self.alarm:
+                if not self.alarm and (self._anim is not None or b"\n" in self.inbuf):
                     self.state = "Hold:0"
             elif c == b"~":
                 if self.state.startswith("Hold"):
@@ -180,11 +213,16 @@ class FakeGrbl(Transport):
             elif c == b"\x85":
                 pass  # jog iptal: hareketler aninda bittigi icin bir sey yapma
             elif c == b"\x18":
+                moving = self._anim is not None and not self.state.startswith("Hold")
                 self._anim_cancel = True
                 with self.cv:
                     self.inbuf = b""
-                self._reset_state()
+                self._hold_pos = None
+                self._soft_reset_state()
                 self._emit("GrblHAL 1.1f ['$' or '$HELP' for help]")
+                if moving:  # hareket sirasinda reset: konum kaybi alarmi (grblHAL ALARM:3)
+                    self.alarm = "3"
+                    self._emit("ALARM:3")
             else:
                 with self.cv:
                     self.inbuf += c
@@ -260,8 +298,7 @@ class FakeGrbl(Transport):
             self.alarm = None
         elif up == "$H":
             self.alarm = None
-            self.state = "Idle"
-            self.m = {a: self.cfg.mach(a, 0.0) for a in AXES}
+            self._home()
         elif up == "$I":
             self._emit("[VER:1.1f.20250101:DENTAL]")
             self._emit(f"[OPT:VNMSL,35,{self.rx_buffer},5,0]")
