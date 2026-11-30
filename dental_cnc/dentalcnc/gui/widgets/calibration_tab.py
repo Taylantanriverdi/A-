@@ -154,6 +154,18 @@ class CalibrationTab(QScrollArea):
             self._store({4000: m["Z"]}, "Alma Z")
 
     def save_params(self) -> None:
+        import copy
+        from ...translator import param_problems
+        trial = copy.deepcopy(self.ctl.cfg)
+        for n, sp in self.param_spins.items():
+            trial.set_var(n, sp.value())
+        problems = param_problems(trial)
+        if problems:
+            QMessageBox.critical(self, "Parametreler kaydedilmedi",
+                                 "Bu degerlerle makine zarar gorebilir:\n\n- " + "\n- ".join(problems))
+            self.last_param_error = problems
+            return
+        self.last_param_error = []
         for n, sp in self.param_spins.items():
             self.ctl.cfg.set_var(n, sp.value())
         self.ctl.cfg.save()

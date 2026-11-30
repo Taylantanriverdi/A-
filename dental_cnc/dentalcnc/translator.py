@@ -36,6 +36,22 @@ def parse_words(text: str) -> list[tuple[str, float]]:
     return [(L, float(v)) for L, v in WORD_RE.findall(text)]
 
 
+def param_problems(cfg: MachineConfig) -> list[str]:
+    """Olcum/degisim parametrelerinde makineyi tehlikeye sokacak tutarsizliklar."""
+    v = cfg.var
+    out = []
+    if v(4004) >= v(4003):
+        out.append(f"#4004 prob alt siniri ({v(4004):g}) #4003 prob baslangicinin "
+                   f"({v(4003):g}) altinda olmali: prob asagi inmeli")
+    if v(4003) >= cfg.safe_z:
+        out.append(f"#4003 prob baslangici ({v(4003):g}) guvenli Z'nin ({cfg.safe_z:g}) altinda olmali")
+    if not cfg.manual_tool_change and v(4010) != 0 and v(4001) <= v(4000):
+        out.append(f"#4001 yaklasma Z ({v(4001):g}) #4000 alma Z'nin ({v(4000):g}) ustunde olmali")
+    if v(4005) <= 0:
+        out.append(f"#4005 boy degisimi siniri ({v(4005):g}) pozitif olmali")
+    return out
+
+
 class Translator:
     def __init__(self, cfg: MachineConfig, start_tool: int = 0):
         self.cfg = cfg
@@ -222,6 +238,8 @@ class Translator:
     def sensor_check(self) -> None:
         if self.v(4020) == 0 or self.v(4021) == 0:
             raise TranslationError("takim sensoru konumu ayarli degil (#4020 #4021)", self._src)
+        for msg in param_problems(self.cfg):
+            raise TranslationError(msg, self._src)
 
     def blow_pulse(self) -> Iterator[Op]:
         yield self.out("out_blow", True)

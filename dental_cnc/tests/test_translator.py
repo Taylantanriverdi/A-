@@ -165,3 +165,16 @@ def test_time_at_line_monotonic(cfg):
     assert len(r.line_no) > 5
     ts = [r.time_at_line(n) for n in range(1, len(SAMPLE) + 1)]
     assert ts == sorted(ts) and ts[-1] <= r.total_s + 1e-9 and ts[-1] > 0.5 * r.total_s
+
+
+def test_dangerous_probe_params_block_job(cfg):
+    from dentalcnc.translator import param_problems
+    assert param_problems(cfg) == []
+    c = copy.deepcopy(cfg)
+    c.vars[4004] = 5.0                   # prob yukari giderdi
+    assert any("#4004" in p for p in param_problems(c))
+    with pytest.raises(TranslationError, match="#4004"):
+        list(Translator(c).translate(["GOSUB CHECK_EMPTY_TOOL", "T1 M6"]))
+    c = auto_cfg(cfg)
+    c.vars[4001] = c.vars[4000] - 1      # yaklasma alma Z'nin altinda: yuvaya carpar
+    assert any("#4001" in p for p in param_problems(c))
