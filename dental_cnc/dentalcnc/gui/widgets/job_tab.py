@@ -210,6 +210,14 @@ class JobTab(QWidget):
         self.stl_btn.setEnabled(False)
         self.analyze_bar.setVisible(True)
         self.analyze_bar.setValue(0)
+        old = getattr(self, "worker", None)
+        if old is not None and old.isRunning():       # onceki dosyanin analizi sonucunu yazmasin
+            for sig in (old.progress, old.preview_ready, old.finished_ok, old.failed):
+                try:
+                    sig.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            self._old_workers = [w for w in getattr(self, "_old_workers", []) if w.isRunning()] + [old]
         self.worker = AnalyzeWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self)
         self.worker.progress.connect(self._on_analyze_progress)
         self.worker.preview_ready.connect(self._on_preview)

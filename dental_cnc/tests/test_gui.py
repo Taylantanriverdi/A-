@@ -660,3 +660,32 @@ def test_reset_clears_spindle_in_live_state(app, win):
     assert wait_until(app, lambda: win.ctl.live.snapshot()["rpm"] > 0, 3)
     win.ctl.reset_machine()
     assert wait_until(app, lambda: win.ctl.live.snapshot()["rpm"] == 0, 5)
+
+
+def test_estop_during_home_is_not_homed(app, win):
+    fake = connect(app, win)
+    win.ctl.command("G53 G0 X-60 Y-50 Z-30")
+    assert idle(app, win)
+    fake.time_scale = 2.0
+    win.ctl.home()
+    assert wait_until(app, lambda: win.ctl.status.state == "Home", 3)
+    win.ctl.emergency_stop()
+    assert idle(app, win, 10)
+    assert not win.ctl.homed
+    win.ctl.release_estop()
+
+
+def test_second_file_during_analysis_wins(app, win, tmp_path):
+    big = tmp_path / "buyuk.nc"
+    big.write_text("G90 G54 G1 F600\n" + "\n".join(f"X{-5 - i % 2 * 5} Y{-5 - i % 3}" for i in range(60000)) + "\nM30\n")
+    small = tmp_path / "kucuk.nc"
+    small.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(big)
+    win.job.load_file(small)
+    assert wait_until(app, lambda: win.job.report is not None, 30)
+    app.processEvents()
+    import time as _t
+    t = _t.time()
+    while _t.time() - t < 6:                 # buyuk dosyanin analizi de bitsin
+        app.processEvents()
+    assert win.job.path == small and win.job.total_lines < 1000

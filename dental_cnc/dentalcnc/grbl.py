@@ -74,6 +74,7 @@ class GrblClient:
         self.on_reset: Optional[Callable[[], None]] = None        # kart acildi / resetlendi (karsilama)
         self.on_dead: Optional[Callable[[str], None]] = None      # baglanti koptu (okuma hatasi)
         self.planner_size = 0     # planlayici blok sayisi ($I OPT ya da en buyuk Bf)
+        self.resets = 0           # gonderilen reset sayisi (bekleyen komut reset ile mi bitti?)
         self._collect: Optional[list] = None  # $$ / $# / $I cevaplarini toplamak icin
         self.status = Status()
         self.last_probe: Optional[Probe] = None
@@ -293,6 +294,7 @@ class GrblClient:
         while not self._acks.empty():
             self._acks.get_nowait()
         self.alarm = None
+        self.resets += 1
         self._welcome.clear()
         self.realtime(RT_RESET)
 

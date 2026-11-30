@@ -387,7 +387,14 @@ class MachineController(QObject):
                 g.wait_welcome(2.0)
             g.alarm = None
             self.homed = False
+            n_reset = g.resets
             g.command("$H", timeout=300)
+            # reset (ACIL STOP / DURDUR / RESET) bekleyen $H'yi cevapsiz bitirir: tamamlandi sayilmaz
+            if g.resets != n_reset or self.estop:
+                raise GrblError("HOME iptal edildi")
+            st = g.query_status(2.0)
+            if st.state.startswith("Alarm"):
+                raise GrblError(f"HOME tamamlanamadı ({st.state})")
             self.homed = True
             self.log.emit("ok", "HOME tamamlandı")
         self.worker.submit("Homing (tüm eksenler)", task)
