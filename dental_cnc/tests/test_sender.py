@@ -185,7 +185,7 @@ def test_resume_mid_path_approaches_from_above(cfg):
     k = g.index("G90 G0 Z10.42")
     assert g[k - 1] == "G90 G0 X-2.347 Y24.624" and g[k + 1] == "G1 Z7.42 F300"
     assert g[k + 2] == "G1 G90 F2000"                   # programin modal durumu (onceki G01 F2000)
-    assert g[k + 3].startswith("G01 X-1.902")
+    assert g[k + 3].startswith("G1 X-1.902")
 
 
 def test_tool_life_counter(cfg, tmp_path):
