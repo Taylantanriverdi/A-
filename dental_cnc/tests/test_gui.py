@@ -292,5 +292,5 @@ def test_ctrl_arrows_in_text_field_do_not_jog(app, win):
     win.console.mdi.clearFocus()
     win.tabs.setFocus()
     app.processEvents()
-    win._key_jog("X", 1, "Ctrl+Right")
+    win._key_jog("X", -1, "Ctrl+Left")      # X=0.9: +yon yazilim limitine takilir
     assert wait_until(app, lambda: fake.m["X"] != before["X"], 5)
