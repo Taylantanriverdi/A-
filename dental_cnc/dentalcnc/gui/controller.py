@@ -294,7 +294,8 @@ class MachineController(QObject):
         return JobRunner(self._require(), self.cfg, self.state,
                          on_message=lambda lvl, t: self.log.emit(lvl, t),
                          on_pause=self._ask_pause,
-                         on_progress=on_progress or (lambda line: None))
+                         on_progress=on_progress or (lambda line: None),
+                         on_tool=self.tool_changed.emit)
 
     def run_ops(self, name: str, make_ops: Callable[[], Iterable[Op]]) -> None:
         """Kisa islem akisini (takim degisimi, olcum, guvenli hareket) calistir."""

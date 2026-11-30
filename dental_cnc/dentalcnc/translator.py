@@ -293,6 +293,9 @@ class Translator:
         yield self.out("out_clamp_open", True)
         yield self.dwell(1.0)
         yield self.g53(Z=self.cfg.safe_z)
+        # Takim magazinde, mil bos: bos mil kontrolu ve kesinti sonrasi durum
+        # (Eding #5008) icin hemen T0 kaydedilir.
+        yield SetTool(src=self._src, tool=0, released=True)
         yield self.g53(A=self.g54["A"], B=self.g54["B"])
         yield self._msg(f"Takim {t} birakildi")
         if self.v(4006) != 0:

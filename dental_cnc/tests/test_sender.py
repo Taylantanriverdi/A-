@@ -117,3 +117,29 @@ def test_air_pressure_timeout(cfg, tmp_path):
         run(cfg, runner, ["T1 M6"])
     assert 0 not in fake.outputs         # hava yokken pens acilmadi
     g.close()
+
+
+def test_auto_change_between_tools_empty_check(cfg, tmp_path):
+    """T1 -> T2: T1 magazine birakildiktan sonra bos mil kontrolu temas etmemeli
+    (eskiden M61 hala T1 dedigi icin 'milde takim var' hatasi veriyordu)."""
+    c = copy.deepcopy(cfg)
+    c.vars[4030] = 0.0                   # otomatik magazin
+    c.vars[4006] = 1.0                   # birakmadan sonra bos mil kontrolu acik
+    fake, g, runner, msgs, pauses, prog = make(c, tmp_path)
+    tools = []
+    runner.on_tool = tools.append
+    run(c, runner, ["T1 M6", "G0 X0", "T2 M6", "G0 X0", "T0 M6"])
+    assert runner.state.tool == 0
+    assert tools == [1, 0, 2, 0, 0]      # arayuz her degisimde guncellenir
+    assert "M61 Q0" in fake.log
+    g.close()
+
+
+def test_simulator_flags_tool_in_empty_check(cfg):
+    from dentalcnc.simulator import Simulator
+    c = copy.deepcopy(cfg)
+    c.vars[4030] = 0.0
+    lines = ["T1 M6", "G0 X0", "T2 M6", "T0 M6"]
+    r = Simulator(c).run(Translator(c).translate(lines))
+    assert not any("milde takim var" in e for e in map(str, r.errors))
+    assert [(a, b) for _, a, b in r.tool_changes] == [(0, 1), (1, 2), (2, 0)]

@@ -58,13 +58,15 @@ class JobRunner:
     def __init__(self, grbl: GrblClient, cfg: MachineConfig, state: MachineState,
                  on_message: Callable[[str, str], None] = lambda lvl, t: None,
                  on_pause: Callable[[str, int], bool] = _default_pause,
-                 on_progress: Callable[[int], None] = lambda line: None):
+                 on_progress: Callable[[int], None] = lambda line: None,
+                 on_tool: Callable[[int], None] = lambda tool: None):
         self.g = grbl
         self.cfg = cfg
         self.state = state
         self.on_message = on_message
         self.on_pause = on_pause
         self.on_progress = on_progress
+        self.on_tool = on_tool
         self._abort = threading.Event()
         self.last_touch: Optional[float] = None
         self.acked_line = 0
@@ -169,6 +171,7 @@ class JobRunner:
             self._sync()
             self.state.tool = op.tool
             self.state.save()
+            self.on_tool(op.tool)
         elif isinstance(op, AssertTool):
             if self.state.tool != op.expected:
                 raise JobError(f"{op.text} (milde T{self.state.tool} var)", src)

@@ -82,8 +82,13 @@ class LengthCheck(Op):
 
 @dataclass
 class SetTool(Op):
-    """Mildeki takim numarasini kaydet (grblHAL: M61 Qn)."""
+    """Mildeki takim numarasini kaydet (grblHAL: M61 Qn).
+
+    released=True: takim degisiminin ortasinda eski takim magazine birakildi
+    (mil artik bos). Takim degisimi listesine ayri adim olarak yazilmaz.
+    """
     tool: int = 0
+    released: bool = False
 
 
 @dataclass

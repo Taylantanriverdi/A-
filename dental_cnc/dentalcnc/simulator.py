@@ -68,6 +68,7 @@ class Simulator:
         self.absolute = True
         self.feed = 100.0
         self.tool = 0
+        self._tool_before_change = 0
         self.ref_touch = {}  # takim -> olcumdeki temas Z'si (makine)
         self.last_touch = None
         self.r = SimReport()
@@ -188,7 +189,9 @@ class Simulator:
                     if diff > op.tolerance:
                         self._note(self.r.errors, f"T{op.tool} boy farki {diff:.3f} mm")
             elif isinstance(op, SetTool):
-                self.r.tool_changes.append((op.src, self.tool, op.tool))
+                if not op.released:
+                    self.r.tool_changes.append((op.src, self._tool_before_change, op.tool))
+                    self._tool_before_change = op.tool
                 self.tool = op.tool
             elif isinstance(op, AssertTool):
                 if self.tool != op.expected:
@@ -205,6 +208,8 @@ class Simulator:
         if has_tool and end <= touch <= start:
             target["Z"] = touch
             self.last_touch = touch
+            if op.purpose == "check_empty":
+                self._note(self.r.errors, "bos mil kontrolunde temas: milde takim var")
         else:
             target["Z"] = end
             if op.purpose != "check_empty":
