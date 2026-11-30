@@ -106,6 +106,9 @@ class JobRunner:
         self._held = threading.Event()
         self.last_touch: Optional[float] = None
         self.acked_line = 0
+        from .screwcomp import ScrewComp
+        sc = getattr(cfg, "screw_comp", {}) or {}
+        self.comp = ScrewComp({a: v for a, v in sc.items() if a in ("X", "Y", "Z")}, sc.get("enabled", False))
         self.acked_hist: deque = deque(maxlen=4096)   # karta ulasan (ok) kaynak satirlari, sirayla
         self.queued_blocks: Optional[int] = None      # planlayicida bekleyen blok (durum raporu Bf)
 
@@ -203,6 +206,8 @@ class JobRunner:
             raise JobAborted(self._why(), src)
         if self.g.alarm:
             raise JobError(f"kart alarmda: {self.g.alarm}", src)
+        if self.comp.enabled:
+            line = self.comp.apply(line)          # vida hatasi duzeltmesi (G90/G53 X Y Z)
         self.g.send(line, tag=src)
         self._drain()
 
@@ -213,6 +218,11 @@ class JobRunner:
 
     # ----------------------------------------------------------------- is
     def run(self, ops: Iterable[Op]) -> None:
+        if self.comp.enabled:
+            try:
+                self.comp.set_wco(self.g.query_status(2.0).wco)
+            except GrblError:
+                self.comp.set_wco(self.g.status.wco)
         try:
             for op in ops:
                 self._exec(op)
@@ -265,6 +275,13 @@ class JobRunner:
         elif isinstance(op, SetToolLength):
             self._send(f"G92 Z{fmt(op.work_z)}", src)
             self._sync()
+            if self.comp.enabled:                     # G92 is Z ofsetini degistirdi: WCO Z yeniden
+                try:
+                    mz = self.g.query_status(2.0).mpos.get("Z")
+                    if mz is not None:
+                        self.comp.set_wco({"Z": mz - op.work_z})
+                except GrblError:
+                    pass
             self.state.ref_touch[str(self.state.tool)] = self.last_touch
             self.state.save()
         elif isinstance(op, LengthCheck):

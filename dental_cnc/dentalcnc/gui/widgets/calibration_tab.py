@@ -40,6 +40,7 @@ class CalibrationTab(QScrollArea):
         self.ctl = ctl
         self.confirm: Callable[[QWidget, str, str], bool] = default_confirm
         self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)   # yatay kaydirma yok: icerik genislige uyar
         body = QWidget()
         self.setWidget(body)
         v = QVBoxLayout(body)
@@ -58,7 +59,8 @@ class CalibrationTab(QScrollArea):
         from PySide6.QtWidgets import QButtonGroup
         self.kb_group = QButtonGroup(self)
         for i, st in enumerate(KB_STEPS):
-            b = QPushButton(f"{i + 1}: {st:g}")
+            b = QPushButton(f"{i + 1}·{st:g}")
+            b.setMinimumWidth(48)
             b.setCheckable(True)
             b.setMinimumHeight(36)
             self.kb_group.addButton(b, i)
@@ -101,42 +103,47 @@ class CalibrationTab(QScrollArea):
             self.cal_t.addItem(f"{t:g} mm", t)
         self.cal_t.setCurrentIndex(2)
         ag.addWidget(self.cal_t, 0, 1)
-        ag.addWidget(QLabel("Ölçüm yarıçapı:"), 0, 2)
+        ag.addWidget(QLabel(f"Yarıçap (≤{ctl.CAL_R_MAX:g}):"), 0, 2)
         self.cal_r = QDoubleSpinBox()
         self.cal_r.setRange(5.0, ctl.CAL_R_MAX)
         self.cal_r.setDecimals(1)
         self.cal_r.setValue(35.0)
-        self.cal_r.setSuffix(f" mm (en çok {ctl.CAL_R_MAX:g})")
+        self.cal_r.setSuffix(" mm")
+        self.cal_r.setToolTip(f"En çok {ctl.CAL_R_MAX:g} mm (blok sınırı aşılmaz)")
         ag.addWidget(self.cal_r, 0, 3)
         self.cal_probe = QLabel("PROB: —")
         self.cal_probe.setAlignment(Qt.AlignCenter)
         self.cal_probe.setMinimumHeight(36)
         ag.addWidget(self.cal_probe, 0, 4)
-        self.cal_measure = QPushButton("1  PİN BOYUNU ÖLÇ (sensör)")
-        self.cal_center = QPushButton("2  MERKEZ = ŞU ANKİ KONUM")
+        self.cal_measure = QPushButton("1  PİN BOYUNU ÖLÇ")
+        self.cal_center = QPushButton("2  MERKEZ = BURASI")
         self.cal_run = QPushButton("3  ÖLÇÜMÜ BAŞLAT")
         self.cal_apply = QPushButton("4  UYGULA (yedekli)")
         self.cal_undo = QPushButton("GERİ AL")
-        for i, b in enumerate((self.cal_measure, self.cal_center, self.cal_run, self.cal_apply, self.cal_undo)):
+        for b in (self.cal_measure, self.cal_center, self.cal_run, self.cal_apply, self.cal_undo):
             b.setMinimumHeight(42)
-            ag.addWidget(b, 1, i)
+        ag.addWidget(self.cal_measure, 1, 0, 1, 2)
+        ag.addWidget(self.cal_center, 1, 2, 1, 2)
+        ag.addWidget(self.cal_run, 1, 4)
+        ag.addWidget(self.cal_apply, 2, 0, 1, 2)
+        ag.addWidget(self.cal_undo, 2, 2, 1, 2)
         self.cal_run.setProperty("role", "primary")
         self.cal_info = QLabel("Pini takın, PİN BOYUNU ÖLÇ'e basın. Sonra klavye jog ile pini bloğun ortasına, "
                                "yüzeyin 1–5 mm üstüne getirip MERKEZ'e basın.")
         self.cal_info.setWordWrap(True)
-        ag.addWidget(self.cal_info, 2, 0, 1, 5)
+        ag.addWidget(self.cal_info, 3, 0, 1, 5)
         self.cal_table = QTableWidget(5, 2)
         self.cal_table.setHorizontalHeaderLabels(["Nokta", "Üst yüz Z (iş)"])
         self.cal_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.cal_table.verticalHeader().setVisible(False)
         self.cal_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.cal_table.setMaximumHeight(190)
-        ag.addWidget(self.cal_table, 3, 0, 1, 2)
+        ag.addWidget(self.cal_table, 4, 0, 1, 2)
         self.cal_result = QLabel("")
         self.cal_result.setWordWrap(True)
         self.cal_result.setTextFormat(Qt.RichText)
         self.cal_result.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        ag.addWidget(self.cal_result, 3, 2, 1, 3)
+        ag.addWidget(self.cal_result, 4, 2, 1, 3)
         v.addWidget(abox)
         self.cal_center_pos = None      # (x, y, z) is koordinati
         self.cal_last = None            # son hesap
@@ -153,6 +160,78 @@ class CalibrationTab(QScrollArea):
         self._cal_timer = QTimer(self)
         self._cal_timer.timeout.connect(self._cal_tick)
         self._cal_timer.start(200)
+
+        # ================= VİDA HATASI DÜZELTME TABLOSU
+        sbox = QGroupBox("Vida hatası düzeltme tablosu (C7 vida → komparatörle ölçüp düzelt)")
+        sg = QGridLayout(sbox)
+        from PySide6.QtWidgets import QCheckBox, QComboBox, QSpinBox
+        self.sc_axis = QComboBox()
+        for a in ("X", "Y", "Z"):
+            self.sc_axis.addItem(a)
+        self.sc_start = QDoubleSpinBox()
+        self.sc_end = QDoubleSpinBox()
+        for sp in (self.sc_start, self.sc_end):
+            sp.setRange(-1000, 1000)
+            sp.setDecimals(1)
+            sp.setSuffix(" mm (MAK)")
+        self.sc_step = QDoubleSpinBox()
+        self.sc_step.setRange(2.0, 50.0)
+        self.sc_step.setDecimals(1)
+        self.sc_step.setValue(10.0)
+        self.sc_step.setSuffix(" mm adım")
+        self.sc_enabled = QCheckBox("Düzeltme AÇIK (işlerde uygula)")
+        self.sc_enabled.setChecked(bool(ctl.cfg.screw_comp.get("enabled", False)))
+        for sp in (self.sc_start, self.sc_end):
+            sp.setSuffix(" mm")
+        sg.addWidget(QLabel("Eksen:"), 0, 0)
+        sg.addWidget(self.sc_axis, 0, 1)
+        sg.addWidget(QLabel("Başlangıç (MAK):"), 0, 2)
+        sg.addWidget(self.sc_start, 0, 3)
+        sg.addWidget(QLabel("Bitiş (MAK):"), 0, 4)
+        sg.addWidget(self.sc_end, 0, 5)
+        sg.addWidget(self.sc_step, 0, 6)
+        self.sc_go = QPushButton("ÖLÇÜMÜ BAŞLAT")
+        self.sc_dev = QSpinBox()
+        self.sc_dev.setRange(-200, 200)
+        self.sc_dev.setSuffix(" µm sapma")
+        self.sc_next = QPushButton("KAYDET VE SONRAKİ (Enter)")
+        self.sc_save = QPushButton("TABLOYU KAYDET")
+        self.sc_clear = QPushButton("Ekseni temizle")
+        for b in (self.sc_go, self.sc_dev, self.sc_next, self.sc_save, self.sc_clear):
+            b.setMinimumHeight(40)
+        sg.addWidget(self.sc_go, 1, 0, 1, 2)
+        sg.addWidget(self.sc_dev, 1, 2, 1, 2)
+        sg.addWidget(self.sc_next, 1, 4, 1, 3)
+        sg.addWidget(self.sc_save, 2, 0, 1, 2)
+        sg.addWidget(self.sc_clear, 2, 2, 1, 2)
+        sg.addWidget(self.sc_enabled, 2, 4, 1, 3)
+        self.sc_info = QLabel("Komparatörü eksene dayayın. ÖLÇÜMÜ BAŞLAT → ilk noktada komparatörü SIFIRLAYIN, 0 girip Enter. "
+                              "Sonraki her noktada sapmayı µm olarak girin: eksen + yönünde FAZLA gittiyse +, eksik gittiyse −. "
+                              "Makine her noktaya hep aynı yönden (−'den +'ya) yaklaşır.")
+        self.sc_info.setWordWrap(True)
+        sg.addWidget(self.sc_info, 3, 0, 1, 7)
+        self.sc_table = QTableWidget(0, 2)
+        self.sc_table.setHorizontalHeaderLabels(["Makine konumu (mm)", "Hata (mm) = gerçek − komut"])
+        self.sc_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.sc_table.verticalHeader().setVisible(False)
+        self.sc_table.setMinimumHeight(160)
+        sg.addWidget(self.sc_table, 4, 0, 1, 7)
+        v.addWidget(sbox)
+        self.sc_tables = {a: [list(p) for p in ctl.cfg.screw_comp.get(a, [])] for a in ("X", "Y", "Z")}
+        self.sc_points = []          # sihirbaz: olculecek konumlar
+        self.sc_idx = -1
+        self.sc_axis.currentTextChanged.connect(self._sc_axis_changed)
+        self.sc_go.clicked.connect(self.sc_begin)
+        self.sc_next.clicked.connect(self.sc_record)
+        self.sc_dev.editingFinished.connect(lambda: None)
+        self.sc_save.clicked.connect(self.sc_store)
+        self.sc_clear.clicked.connect(self.sc_clear_axis)
+        self.sc_enabled.toggled.connect(self._sc_enable)
+        self.sc_table.itemChanged.connect(self._sc_edited)
+        sc_enter = QShortcut(QKeySequence(Qt.Key_Return), self.sc_dev)
+        sc_enter.setContext(Qt.WidgetShortcut)
+        sc_enter.activated.connect(self.sc_record)
+        self._sc_axis_changed("X")
 
         pos = QGroupBox("Konum kaydet (makineyi jog ile konuma getirin, sonra butona basın)")
         g = QGridLayout(pos)
@@ -224,7 +303,7 @@ class CalibrationTab(QScrollArea):
         ctl.offsets_read.connect(self._on_offsets)
         self.need_pos = self.slot_btns + [self.sensor_btn, self.manual_btn, self.pickz_btn] + \
             list(self.zero_btns.values()) + [self.read_g54_btn, self.write_g54_btn] + \
-            [self.cal_measure, self.cal_center, self.cal_run, self.kb_btn]
+            [self.cal_measure, self.cal_center, self.cal_run, self.kb_btn, self.sc_go, self.sc_next]
         self.refresh()
 
     # ----------------------------------------------------------- yardimci
@@ -381,8 +460,8 @@ class CalibrationTab(QScrollArea):
     def _kb_toggle(self, on: bool) -> None:
         for sc in self._kb_shortcuts:
             sc.setEnabled(on)
-        self.kb_btn.setText("⌨  KLAVYE JOG: AÇIK (ok tuşları makineyi hareket ettirir)" if on else
-                            "⌨  KLAVYE JOG: KAPALI")
+        self.kb_btn.setText("⌨  KLAVYE JOG: AÇIK" if on else "⌨  KLAVYE JOG: KAPALI")
+        self.kb_help.setStyleSheet("color:#F59E0B; font-weight:700;" if on else "color:#9AA0AA;")
         self.kb_btn.setStyleSheet("QPushButton{background:#B45309; color:white; font-weight:800;}" if on else "")
         if on:
             self.setFocus()
@@ -520,3 +599,121 @@ class CalibrationTab(QScrollArea):
         self.cal_undo.setEnabled(False)
         self.cal_prev = None
         self.refresh()
+
+    # ----------------------------------------------------------- vida hatasi tablosu
+    def _sc_axis_changed(self, a: str) -> None:
+        cfg = self.ctl.cfg
+        lo = cfg.mach(a, cfg.axes[a]["min"]) + 2.0
+        hi = cfg.mach(a, cfg.axes[a]["max"]) - 2.0
+        for sp in (self.sc_start, self.sc_end):
+            sp.setRange(lo, hi)
+        pts = self.sc_tables.get(a) or []
+        self.sc_start.setValue(pts[0][0] if pts else lo)
+        self.sc_end.setValue(pts[-1][0] if pts else hi)
+        self.sc_points, self.sc_idx = [], -1
+        self._sc_fill()
+
+    def _sc_fill(self) -> None:
+        a = self.sc_axis.currentText()
+        pts = self.sc_tables.get(a) or []
+        self.sc_table.blockSignals(True)
+        self.sc_table.setRowCount(len(pts))
+        for r, (m, e) in enumerate(pts):
+            it = QTableWidgetItem(f"{m:.3f}")
+            it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+            self.sc_table.setItem(r, 0, it)
+            self.sc_table.setItem(r, 1, QTableWidgetItem(f"{e:+.4f}"))
+        self.sc_table.blockSignals(False)
+
+    def _sc_edited(self, item) -> None:
+        if item.column() != 1:
+            return
+        a = self.sc_axis.currentText()
+        try:
+            self.sc_tables[a][item.row()][1] = float(item.text().replace(",", "."))
+        except (ValueError, IndexError):
+            self._sc_fill()
+
+    def _sc_move(self, a: str, m: float) -> None:
+        """Noktaya hep ayni yonden (-'den +'ya) yaklas: bosluk olcume karismasin."""
+        self.ctl.commands([f"G53 G0 {a}{m - 1.0:.4f}", f"G53 G1 {a}{m:.4f} F300"], f"Vida ölçümü {a}{m:.1f}")
+
+    def sc_begin(self) -> None:
+        a = self.sc_axis.currentText()
+        s0, s1, st = self.sc_start.value(), self.sc_end.value(), self.sc_step.value()
+        if s1 <= s0 + st:
+            QMessageBox.warning(self, "Vida ölçümü", "Bitiş, başlangıçtan en az bir adım büyük olmalı.")
+            return
+        if not self.ctl.homed:
+            QMessageBox.warning(self, "Vida ölçümü", "Önce HOME yapın.")
+            return
+        n = int((s1 - s0) / st + 1e-9)
+        self.sc_points = [round(s0 + i * st, 4) for i in range(n + 1)]
+        if self.sc_points[-1] < s1 - 1e-6:
+            self.sc_points.append(round(s1, 4))
+        if not self.confirm(self, "Vida ölçümü", f"{a} ekseni {s0:.1f} … {s1:.1f} mm arasında {len(self.sc_points)} "
+                            "noktaya gidecek. Komparatör dayalı ve yol boş mu?"):
+            return
+        self.sc_tables[a] = []
+        self.sc_idx = 0
+        self._sc_fill()
+        self._sc_move(a, self.sc_points[0])
+        self.sc_info.setText(f"Nokta 1/{len(self.sc_points)}: {a} {self.sc_points[0]:.3f}. "
+                             "Komparatörü SIFIRLAYIN, 0 µm girip Enter.")
+        self.sc_dev.setValue(0)
+        self.sc_dev.setFocus()
+        self.sc_dev.selectAll()
+
+    def sc_record(self) -> None:
+        if self.sc_idx < 0 or self.sc_idx >= len(self.sc_points):
+            return
+        if self.ctl.worker.busy or self.ctl.worker.queued:
+            self.ctl.log.emit("warn", "Vida ölçümü: makine noktaya varmadan değer girilmez")
+            return
+        a = self.sc_axis.currentText()
+        m = self.sc_points[self.sc_idx]
+        self.sc_tables[a].append([m, self.sc_dev.value() / 1000.0])
+        self._sc_fill()
+        self.sc_idx += 1
+        if self.sc_idx >= len(self.sc_points):
+            self.sc_info.setText(f"{a} ölçümü bitti ({len(self.sc_points)} nokta). Kontrol edip TABLOYU KAYDET'e basın.")
+            self.sc_idx = -1
+            return
+        nxt = self.sc_points[self.sc_idx]
+        self._sc_move(a, nxt)
+        self.sc_info.setText(f"Nokta {self.sc_idx + 1}/{len(self.sc_points)}: {a} {nxt:.3f}. "
+                             "Sapmayı µm girin (+ fazla gitti, − eksik), Enter.")
+        self.sc_dev.setFocus()
+        self.sc_dev.selectAll()
+
+    def sc_store(self) -> None:
+        from ...screwcomp import validate
+        tabs = {a: sorted(p) for a, p in self.sc_tables.items() if p}
+        probs = validate(tabs)
+        if probs:
+            QMessageBox.critical(self, "Tablo kaydedilmedi", "- " + "\n- ".join(probs))
+            return
+        old = self.ctl.cfg.screw_comp
+        rows = [(f"{a} tablosu", f"{len(old.get(a, []))} nokta", f"{len(tabs.get(a, []))} nokta"
+                 + (f", en büyük {max(abs(e) for _, e in tabs[a]) * 1000:.0f} µm" if tabs.get(a) else ""))
+                for a in ("X", "Y", "Z")]
+        if not self._danger("VİDA HATASI TABLOSU YAZILACAK", "Düzeltme işlerde gönderilen X/Y/Z koordinatlarına "
+                            "uygulanacak.", rows):
+            return
+        self.ctl.cfg.screw_comp = dict(tabs, enabled=self.sc_enabled.isChecked())
+        self.ctl.cfg.save()
+        self.ctl.log.emit("ok", "Vida hatası tablosu kaydedildi: " +
+                          ", ".join(f"{a} {len(p)} nokta" for a, p in tabs.items()))
+
+    def sc_clear_axis(self) -> None:
+        a = self.sc_axis.currentText()
+        if self.sc_tables.get(a) and self.confirm(self, "Temizle", f"{a} tablosu silinsin mi? (Kaydet'e basınca kalıcı)"):
+            self.sc_tables[a] = []
+            self._sc_fill()
+
+    def _sc_enable(self, on: bool) -> None:
+        sc = dict(self.ctl.cfg.screw_comp)
+        sc["enabled"] = on
+        self.ctl.cfg.screw_comp = sc
+        self.ctl.cfg.save()
+        self.ctl.log.emit("warn" if on else "info", f"Vida hatası düzeltmesi {'AÇIK' if on else 'KAPALI'}")

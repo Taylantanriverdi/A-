@@ -849,3 +849,23 @@ def test_keyboard_jog_in_calibration(app, win):
     assert cal.kb_step() == 0.01
     win.tabs.setCurrentWidget(win.production)               # sayfadan cikinca kapanir
     assert not cal.kb_btn.isChecked()
+
+
+def test_screw_comp_wizard(app, win):
+    fake = connect(app, win)
+    cal = win.calib
+    cal.sc_axis.setCurrentText("X")
+    cal.sc_start.setValue(-100.0)
+    cal.sc_end.setValue(-70.0)
+    cal.sc_step.setValue(10.0)
+    cal.sc_begin()
+    assert idle(app, win) and abs(fake.m["X"] - (-100.0)) < 1e-6
+    for dev in (0, 4, 9, 12):                               # µm
+        cal.sc_dev.setValue(dev)
+        cal.sc_record()
+        assert idle(app, win)
+    assert cal.sc_idx == -1 and [p[0] for p in cal.sc_tables["X"]] == [-100.0, -90.0, -80.0, -70.0]
+    cal.sc_enabled.setChecked(True)
+    cal.sc_store()
+    sc = win.ctl.cfg.screw_comp
+    assert sc["enabled"] and sc["X"][-1] == [-70.0, 0.012]

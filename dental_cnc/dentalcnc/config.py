@@ -20,10 +20,11 @@ class MachineConfig:
     vars: dict
     timing: dict
     simulation: dict = field(default_factory=dict)
+    screw_comp: dict = field(default_factory=dict)   # vida hatasi tablosu {"enabled": bool, "X": [[m, e], ...]}
     path: Path | None = None
     migrations: list = field(default_factory=list, repr=False, compare=False)
 
-    FIELDS = ("axes", "machine_offset", "spindle", "io", "positions", "vars", "timing", "simulation")
+    FIELDS = ("axes", "machine_offset", "spindle", "io", "positions", "vars", "timing", "simulation", "screw_comp")
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> "MachineConfig":

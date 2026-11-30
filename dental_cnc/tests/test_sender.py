@@ -276,3 +276,32 @@ def test_resume_position_includes_macro_moves(cfg):
 
     assert "X-2.347" not in xy and abs(float(xy.split("X")[1].split()[0]) - (cfg.mach("X", cfg.var(4020)) - (cfg.positions["g54"]["X"] + cfg.machine_offset["X"]))) < 0.01
     assert not any(t.startswith("G1 Z7.42") for t in g)    # son Z makrodan geldi: eski Z'ye inilmez
+
+
+def test_screw_comp_lines():
+    from dentalcnc.screwcomp import ScrewComp, validate
+    sc = ScrewComp({"X": [[-100, 0.0], [0, 0.020]]}, True)
+    sc.set_wco({"X": -50.0})
+    assert abs(sc.error("X", -50) - 0.010) < 1e-9
+    assert sc.apply("G1 X0 Y5 F500") == "G1 X-0.0100 Y5 F500"        # is 0 -> makine -50 -> e=0.010
+    assert sc.apply("G53 G0 X-100") == "G53 G0 X-100"                  # e=0: degismez
+    assert sc.apply("G91 G1 X1") == "G91 G1 X1"                        # goreli: dokunulmaz
+    assert sc.apply("G1 X1") == "G1 X1"                                # hala G91 modunda
+    sc.apply("G90")
+    assert sc.apply("G2 X10 Y0 I5 J0").startswith("G2 X9.9")
+    assert validate({"X": [[0, 0], [0, 0.1]]}) and validate({"X": [[0, 0], [10, 0.5]]})
+    assert not validate({"X": [[0, 0], [10, 0.01]]})
+
+
+def test_screw_comp_in_job(tmp_path):
+    """Tablo acikken kart duzeltilmis konuma gider (makine X'te +0.015 fazla gidiyorsa 0.015 eksik komut)."""
+    c = MachineConfig.load(TEST_CONFIG)
+    c.screw_comp = {"enabled": True, "X": [[-200, 0.015], [50, 0.015]]}
+    f = FakeGrbl(c)
+    g = GrblClient(f)
+    assert g.wait_welcome(2)
+    r = JobRunner(g, c, MachineState.load(tmp_path / "s.json"))
+    r.run(Translator(c).translate(["G90 G54 G1 F600", "X-10", "M30"]))
+    wx = f.m["X"] - f.g54["X"] - f.g92["X"]
+    assert abs(wx - (-10.015)) < 1e-6
+    g.close()
