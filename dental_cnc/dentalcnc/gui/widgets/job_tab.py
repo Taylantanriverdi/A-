@@ -451,6 +451,9 @@ class JobTab(QWidget):
         self.running = True
         self.paused = False
         self.t_start = time.monotonic()
+        self.paused_total = 0.0
+        self._pause_since = None
+        self.ctl.op_wait_total = 0.0
         self.cur_line = 0
         self.progress.setValue(0)
         self.preview.set_progress(0)
@@ -500,10 +503,25 @@ class JobTab(QWidget):
         if self.paused:
             self.ctl.resume()
             self.pause_btn.setText("DURAKLAT")
+            if self._pause_since is not None:
+                self.paused_total += time.monotonic() - self._pause_since
+                self._pause_since = None
         else:
             self.ctl.feed_hold()
             self.pause_btn.setText("DEVAM ET")
+            self._pause_since = time.monotonic()
         self.paused = not self.paused
+
+    def active_elapsed(self) -> float:
+        """Kesimde gecen sure: duraklatma ve operator onayi beklemeleri dusulur (kalan sure tahmini)."""
+        el = time.monotonic() - self.t_start
+        el -= getattr(self, "paused_total", 0.0) + getattr(self.ctl, "op_wait_total", 0.0)
+        if getattr(self, "_pause_since", None) is not None:
+            el -= time.monotonic() - self._pause_since
+        w0 = getattr(self.ctl, "op_wait_since", None)
+        if w0 is not None:
+            el -= time.monotonic() - w0
+        return max(el, 0.0)
 
     def stop(self) -> None:
         if self.running:
@@ -530,22 +548,24 @@ class JobTab(QWidget):
 
     def _tick(self) -> None:
         el = time.monotonic() - self.t_start
+        act = self.active_elapsed()
         done, total = self._time_fraction()
         eta = "—"
         if done > 1.0 and self.report is not None and self.report.line_no:
-            # gercek hiz / tahmin orani (ivme, duraklatma) kalan sureye yansitilir
-            rate = el / done
+            # gercek hiz / tahmin orani (ivme) kalan sureye yansitilir; beklemeler haric
+            rate = act / done
             left = (total - done) * rate
             finish = time.strftime("%H:%M", time.localtime(time.time() + left))
             eta = f"{hms(left)}  (bitiş ~{finish})"
         elif done > 0:
-            eta = hms(el * (total - done) / done)
+            eta = hms(act * (total - done) / done)
         self.time_lbl.setText(f"Geçen: {hms(el)}   Kalan: {eta}")
 
     def _on_finished(self, ok: bool, msg: str) -> None:
         self.resume_line = 0 if ok else self.ctl.last_job_line
         self.running = False
         self.paused = False
+        self._pause_since = None
         self.pause_btn.setText("DURAKLAT")
         self.clock.stop()
         self._tick()

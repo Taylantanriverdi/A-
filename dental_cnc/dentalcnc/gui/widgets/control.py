@@ -37,10 +37,10 @@ class MachinePanel(QGroupBox):
         g = QGridLayout(self)
         self.home = _btn("HOME (tüm eksenler)", "primary", "Proximity switch ile Z, X, Y, A, B sıfırlama ($H)")
         self.unlock = _btn("Kilit aç ($X)")
-        self.reset = _btn("Soft reset")
+        self.reset = _btn("RESET", "", "Yavaşlayarak durur, kartı sıfırlar, alarmı açar (konum korunur)")
         self.hold = _btn("Duraklat (Hold)", "warn")
         self.resume = _btn("Devam", "ok")
-        self.stop = _btn("STOP", "danger", "İşi iptal eder ve kartı resetler")
+        self.stop = _btn("STOP", "danger", "Süren iş/işlemi yavaşlayarak durdurur (konum korunur)")
         self.stop.setMinimumHeight(48)
         self.zsafe = _btn("Z güvenli")
         self.sensor = _btn("Sensöre git")
@@ -59,7 +59,7 @@ class MachinePanel(QGroupBox):
 
         self.home.clicked.connect(self._home)
         self.unlock.clicked.connect(ctl.unlock)
-        self.reset.clicked.connect(ctl.soft_reset)
+        self.reset.clicked.connect(ctl.reset_machine)
         self.hold.clicked.connect(ctl.feed_hold)
         self.resume.clicked.connect(ctl.resume)
         self.stop.clicked.connect(self._stop)
@@ -75,10 +75,7 @@ class MachinePanel(QGroupBox):
             self.ctl.home()
 
     def _stop(self) -> None:
-        if self.ctl.runner is not None:
-            self.ctl.abort_job()
-        else:
-            self.ctl.soft_reset()
+        self.ctl.stop_motion()          # is varsa abort_job, yoksa yavaslayip reset
 
     def _go_sensor(self) -> None:
         cfg, ctl = self.ctl.cfg, self.ctl
@@ -104,8 +101,10 @@ class MachinePanel(QGroupBox):
     def set_enabled_for(self, connected: bool, job: bool) -> None:
         for b in self.motion_buttons:
             b.setEnabled(connected and not job)
-        for b in (self.reset, self.hold, self.resume, self.stop):
+        for b in (self.reset, self.stop):
             b.setEnabled(connected)
+        for b in (self.hold, self.resume):        # is sirasinda DURAKLAT/DEVAM Uretim ekranindan (senkron)
+            b.setEnabled(connected and not job)
 
 
 class JogPanel(QGroupBox):

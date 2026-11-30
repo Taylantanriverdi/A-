@@ -101,6 +101,8 @@ class MachineController(QObject):
         self.estop = False             # yazilim ACIL STOP kilidi (kalici; MainWindow saklar)
         self.last_slot: Optional[str] = None   # son YUVAYA GIT yapilan yuva (YAKLAS icin)
         self.clean_stage = 0           # TEMIZLIK (0) -> PARK (1)
+        self.op_wait_total = 0.0       # bu iste operator onayi beklenen toplam sure
+        self.op_wait_since = None
         self._cut_t: float | None = None
         self._cut_saved = 0.0
         self.live.set_tool(self.state.tool)
@@ -735,11 +737,16 @@ class MachineController(QObject):
             return bool(self.pause_handler(text, code))
         self._pause_evt.clear()
         self._pause_answer = None
-        self.pause_requested.emit(text, code)
-        while not self._pause_evt.wait(0.2):
-            if self.runner is not None and self.runner._abort.is_set():
-                return False
-        return bool(self._pause_answer)
+        self.op_wait_since = time.monotonic()
+        try:
+            self.pause_requested.emit(text, code)
+            while not self._pause_evt.wait(0.2):
+                if self.runner is not None and self.runner._abort.is_set():
+                    return False
+            return bool(self._pause_answer)
+        finally:
+            self.op_wait_total = getattr(self, "op_wait_total", 0.0) + time.monotonic() - self.op_wait_since
+            self.op_wait_since = None
 
     def answer_pause(self, ok: bool) -> None:
         self._pause_answer = ok

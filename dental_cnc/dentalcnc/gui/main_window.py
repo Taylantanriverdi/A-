@@ -406,7 +406,7 @@ class MainWindow(QMainWindow):
         if alarm:
             alarm = explain(alarm)
             if "—" not in alarm:
-                alarm += "  →  HOME yapın veya Kilit aç ($X)"
+                alarm += "  →  Üretim › RESET, gerekirse HOME"
         self.dro.update_status(st, alarm)
         if st.mpos:
             self.job.preview.set_tool_position(st.wpos)

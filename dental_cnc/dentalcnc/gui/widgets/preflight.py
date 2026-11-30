@@ -22,7 +22,7 @@ def preflight_items(ctl, report, start_line: int = 1) -> list[tuple[str, str]]:
     if not ctl.is_connected:
         items.append((BLOCK, "Kart bağlı değil"))
     elif st.startswith("Alarm"):
-        items.append((BLOCK, "Makine ALARM durumunda: HOME yapın veya Kilit aç ($X)"))
+        items.append((BLOCK, "Makine ALARM durumunda: Üretim › RESET, gerekirse HOME"))
     elif st != "Idle":
         items.append((WARN, f"Makine durumu '{st}' (Hazır değil)"))
     else:

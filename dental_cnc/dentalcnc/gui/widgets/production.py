@@ -211,7 +211,7 @@ class ProductionPage(QWidget):
         self.s_park.clicked.connect(self.park)
         self.s_alarm.clicked.connect(self.reset)
         self.s_blok.clicked.connect(self.new_block)
-        self.s_resume.clicked.connect(self.job.resume_dialog)
+        self.s_resume.clicked.connect(self.resume_from)
         self.s_report.clicked.connect(self.show_report)
         self.s_stl.clicked.connect(lambda: self.job.export_stl())
         self.timer = QTimer(self)
@@ -358,6 +358,14 @@ class ProductionPage(QWidget):
             self.settings.setValue("job/dir", str(dlg.path.parent))
             self.job.load_file(dlg.path)
 
+    def resume_from(self) -> None:
+        """KALDIĞI YERDEN: bu işin yarım kaydı varsa BAŞLAT ile aynı Devam penceresi, yoksa satır seçimi."""
+        d = self.ctl.state.devam
+        if d and self.job.path and Path(d.get("file", "")) == Path(self.job.path) and int(d.get("line", 0)) > 1:
+            self.start_or_resume()
+        else:
+            self.job.resume_dialog()
+
     def start_or_resume(self) -> None:
         job = self.job
         if job.running and job.paused:
@@ -445,7 +453,7 @@ class ProductionPage(QWidget):
             el = time.monotonic() - job.t_start
             self.t_el.setText(hms(el))
             if done > 1.0:
-                left = (total - done) * el / done
+                left = (total - done) * job.active_elapsed() / done
                 self.t_left.setText(hms(left))
                 self.t_end.setText(time.strftime("%H:%M", time.localtime(time.time() + left)))
             else:
