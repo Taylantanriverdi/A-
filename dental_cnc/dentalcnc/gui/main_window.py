@@ -165,11 +165,10 @@ class MainWindow(QMainWindow):
             self.bottom.release.setVisible(True)
             self.bottom.show_message("error", "ACİL STOP basılıyken kapatılmış: kilit sürüyor")
         elif self.ctl.state.devam:
+            # acilis RESET ile baslar: is yuklenmez; yarim is kaydi korunur, dosya secilince devam teklif edilir
             d = self.ctl.state.devam
-            self.bottom.show_message("warn", f"Yarım iş: {Path(d.get('file', '')).name} "
-                                             f"(satır {d.get('line')}) · devam için BAŞLAT")
-            if Path(d.get("file", "")).exists():
-                QTimer.singleShot(0, lambda: self.job.load_file(Path(d["file"])))
+            self.bottom.show_message("warn", f"Yarım iş kaydı: {Path(d.get('file', '')).name} "
+                                             f"(satır {d.get('line')}) · İŞ SEÇ ile açınca devam edebilirsiniz")
         else:
             self.bottom.show_message("info", "TMOT hazır")
         for note in getattr(self.ctl.cfg, "migrations", []):
@@ -225,7 +224,7 @@ class MainWindow(QMainWindow):
         box = QGroupBox("Açılış ve iş akışı")
         g = QGridLayout(box)
         self.opt_auto = QCheckBox("Açılışta karta otomatik bağlan (son bağlantı ayarıyla)")
-        self.opt_home = QCheckBox("Bağlanınca HOME yapılmamışsa geri sayımla HOME yap")
+        self.opt_home = QCheckBox("Her açılışta RESET + HOME yap (geri sayımlı)")
         self.opt_sec = QSpinBox()
         self.opt_sec.setRange(0, 60)
         self.opt_sec.setSuffix(" sn geri sayım (0 = sormadan)")
@@ -283,15 +282,22 @@ class MainWindow(QMainWindow):
             self.conn._clicked()
 
     def _auto_home(self) -> None:
+        """Acilis: programin her ilk acilisinda RESET (yuklu is bos, kart sifirlanir) + HOME."""
         ctl = self.ctl
-        if not ctl.is_connected or ctl.estop or ctl.homed or ctl.job_active or not self._flag("start/home", True):
+        if getattr(self, "_startup_reset_done", False):
             return
+        if not ctl.is_connected or ctl.estop or ctl.hw_estop or ctl.job_active or not self._flag("start/home", True):
+            return
+        self._startup_reset_done = True
         sec = int(self.settings.value("start/home_sec", 5))
         if sec > 0 and not self.quiet:
-            if CountdownDialog(sec, "Otomatik hazırlık: HOME (tüm eksenler)", self).exec() != CountdownDialog.Accepted:
-                self.bottom.show_message("warn", "Otomatik HOME iptal edildi: işten önce HOME yapın")
+            if CountdownDialog(sec, "Açılış: RESET + HOME (tüm eksenler)", self).exec() != CountdownDialog.Accepted:
+                self.bottom.show_message("warn", "Açılış RESET/HOME iptal edildi: işten önce RESET ya da HOME yapın")
                 return
-        ctl.home()
+        self.job.unload()
+        ctl.reset_machine()
+        ctl.home()                       # RESET bitene kadar kuyrukta bekler
+        self.bottom.show_message("info", "Açılış: RESET + HOME")
 
     # --------------------------------------------------------- ACIL STOP
     def emergency_stop(self) -> None:

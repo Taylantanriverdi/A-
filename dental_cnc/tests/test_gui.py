@@ -760,3 +760,19 @@ def test_recent_job_on_top_of_picker(app, win, tmp_path):
     d = JobPickDialog([tmp_path], win, recent=win.job.recent_jobs())
     assert [f.name for f in d.files][:2] == ["eski.nc", "yeni.nc"]
     assert "son açılan" in d.list.item(0).text()
+
+
+def test_startup_reset_and_home(app, win, tmp_path):
+    """Her ilk açılışta (ilk bağlantıda) RESET + HOME: yüklü iş boşalır, makine HOME'a gider."""
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    win.settings.setValue("start/home", "true")
+    win.settings.setValue("start/home_sec", 0)
+    fake = connect(app, win, homed=False)
+    win._auto_home()
+    assert win.job.path is None
+    assert wait_until(app, lambda: win.ctl.homed and idle(app, win, 1), 15)
+    win.ctl.homed = False
+    win._auto_home()                    # yalniz ilk acilista
+    assert not win.ctl.homed and not win.ctl.worker.busy
