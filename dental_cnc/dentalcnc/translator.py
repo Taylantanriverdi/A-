@@ -178,7 +178,7 @@ class Translator:
     def check_pressure(self, code: int = 0) -> Iterator[Op]:
         yield WaitInput(src=self._src, port=self.cfg.io["in_air_pressure"], state=True,
                         timeout=self.cfg.timing["air_wait_timeout_s"], name="in_air_pressure",
-                        text="Hava basinci dusuk, bekleniyor... (kompresoru acin)")
+                        text="hava basinci (dusukse kompresoru acin)")
 
     def probe_rel(self, purpose: str) -> Probe:
         return Probe(src=self._src, distance=self.v(4004) - self.v(4003),
@@ -265,8 +265,9 @@ class Translator:
         yield self.out("out_clamp_open", True)
         yield self.dwell(0.5)
         yield from self.blow_pulse()
-        yield Pause(src=self._src, code=2000 + new,
-                    text=f"MANUEL: T{new} frezini takin ve tutun, DEVAM pensi kapatir")
+        text = (f"MANUEL: T{new} frezini takin ve tutun, DEVAM pensi kapatir" if new
+                else "MANUEL: frezi cikarin, DEVAM pensi kapatir")
+        yield Pause(src=self._src, code=2000 + new, text=text)
         yield self.out("out_clamp_open", False)
         yield self.dwell(1.0)
         yield self.g53(Z=self.cfg.safe_z)

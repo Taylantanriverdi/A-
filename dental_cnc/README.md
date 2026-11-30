@@ -12,13 +12,17 @@ hyperDENT post-processor'ü **değiştirilmiyor**. hyperDENT'in ürettiği mevcu
                     (GOSUB, M6, M100)    ◄──   spindle, pens, hava, girişler
 ```
 
-## Şu anki durum: 1. adım, çevirici ve simülatör
+## Şu anki durum: 1. adım (çevirici + simülatör) ve 2. adım (gönderici) tamam
 
 | Modül | Görevi |
 |---|---|
 | `dentalcnc/translator.py` | `GOSUB CHECK_EMPTY_TOOL / Z_SAFE / AZXY_SAFE`, `Tn M6`, `M100`, `M101`, `G30` satırlarını `macro.cnc` davranışının karşılığına açar. Manuel ve otomatik (6 yuvalı magazin) takım değişimini destekler. |
 | `dentalcnc/render.py` | Çevrilen akışı düz grblHAL G-code'una dönüştürür (`M64/M65`, `M66`, `G38.2`, `G92`, `M61`). |
 | `dentalcnc/simulator.py` | Akışı donanım olmadan yürütür. Makine limitlerini, desteklenmeyen kodları ve takım değişimlerini kontrol eder, süre tahmini yapar. |
+| `dentalcnc/transport.py` | USB seri veya Ethernet (telnet, port 23) bağlantısı. |
+| `dentalcnc/grbl.py` | grblHAL istemcisi. Cevapları (`ok`, `error`, `ALARM`, `<durum>`, `[PRB]`) ayrıştırır. Karakter sayma ile hızlı ve kayıpsız akış sağlar. |
+| `dentalcnc/sender.py` | İş gönderici. Prob sonucu, boy kontrolü (`M100`), boş mil kontrolü ve operatör onaylarını iş sırasında yürütür. Hata veya alarmda durur ve kaynak satır numarasını bildirir. Mildeki takımı `state.json` dosyasında saklar (Eding'deki `#5008` gibi). |
+| `dentalcnc/fakegrbl.py` | Sahte grblHAL. Donanım yokken gönderici ve arayüz bununla test edilir. |
 | `dentalcnc/grbl_settings.py` | grblHAL `$` ayar taslağını üretir. |
 | `machine.json` | Eding `cnc.ini` dosyasından alınan eksen ayarları, konumlar ve kalıcı değişkenler (`#4000–#4033`). |
 
@@ -28,6 +32,9 @@ hyperDENT post-processor'ü **değiştirilmiyor**. hyperDENT'in ürettiği mevcu
 python3 -m dentalcnc check dosya.nc                 # çevir + simüle et + rapor ver
 python3 -m dentalcnc translate dosya.nc -o cikti.gcode
 python3 -m dentalcnc settings                       # grblHAL $ ayar taslağı
+python3 -m dentalcnc run dosya.nc --fake            # sahte kartla dene
+python3 -m dentalcnc run dosya.nc --port COM3       # USB ile Nucleo
+python3 -m dentalcnc run dosya.nc --host 192.168.1.50   # Ethernet ile Nucleo
 python3 -m pytest -q
 ```
 
@@ -54,10 +61,10 @@ python3 -m pytest -q
 ## Açık konular
 - `machine_offset`: grblHAL'in homing sonrası makine koordinatı, özellikle A ekseninde, Eding'den farklı olabilir. Devreye alma sırasında ölçülecek.
 - 5 eksen hareketlerde ilerleme hızının hangi eksenlere uygulandığı Eding ile grblHAL arasında farklı olabilir. Bu fark gerçek makinede ölçülecek (iki süre tahmini bunun etkisini gösteriyor).
-- Boy kontrolü (`M100`) ve boş mil kontrolü düz G-code'da karar veremez. Bu kontrolleri PC gönderici yazılımı prob sonucuna göre yürütecek.
+- Boy kontrolü (`M100`) ve boş mil kontrolü düz G-code'da karar veremez. `run` komutu (`sender.py`) bu kontrolleri yürütür. `translate` çıktısını başka bir programla gönderirseniz bu kontroller yapılmaz.
+- `M66` (hava bekleme) zaman aşımında grblHAL'in vereceği cevap ve `G4 P0`'ın planlayıcıyı boşaltması gerçek kartta doğrulanacak.
 
 ## Sonraki adımlar
-1. Gönderici: grblHAL ile seri/Ethernet bağlantısı, akış kontrolü, çalışma anı kontrolleri
-2. Qt arayüzü: bağlantı, home, jog, iş yükleme, 3D önizleme, takım ve yuva kalibrasyonu
-3. Nucleo-H743ZI2 pin haritası ve grblHAL derlemesi
-4. Arayüz kartı (3.3V ↔ 5/24V), bağlantılar, devreye alma
+1. Qt arayüzü: bağlantı, home, jog, iş yükleme, 3D önizleme, takım ve yuva kalibrasyonu
+2. Nucleo-H743ZI2 pin haritası ve grblHAL derlemesi
+3. Arayüz kartı (3.3V ↔ 5/24V), bağlantılar, devreye alma

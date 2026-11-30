@@ -1,0 +1,119 @@
+import copy
+import time
+
+import pytest
+
+from dentalcnc.config import MachineConfig
+from dentalcnc.fakegrbl import FakeGrbl
+from dentalcnc.grbl import GrblClient
+from dentalcnc.sender import JobError, JobRunner, MachineState
+from dentalcnc.translator import Translator
+
+from test_translator import SAMPLE
+
+
+@pytest.fixture
+def cfg():
+    return MachineConfig.load()
+
+
+def make(cfg, tmp_path, rx=128, delay=0.0, tool=0, pause_answer=True):
+    fake = FakeGrbl(cfg, rx_buffer=rx, line_delay=delay)
+    g = GrblClient(fake, rx_buffer=rx)
+    assert g.wait_welcome(2)
+    state = MachineState.load(tmp_path / "state.json")
+    state.tool = tool
+    msgs, pauses, prog = [], [], []
+    runner = JobRunner(g, cfg, state,
+                       on_message=lambda l, t: msgs.append((l, t)),
+                       on_pause=lambda t, c: pauses.append((t, c)) or pause_answer,
+                       on_progress=prog.append)
+    return fake, g, runner, msgs, pauses, prog
+
+
+def run(cfg, runner, lines, tool=0):
+    runner.run(Translator(cfg, start_tool=tool).translate(lines))
+
+
+def test_full_job_with_fake_grbl(cfg, tmp_path):
+    fake, g, runner, msgs, pauses, prog = make(cfg, tmp_path)
+    run(cfg, runner, SAMPLE)
+    assert not fake.overflow
+    assert runner.state.tool == 0
+    assert len(pauses) == 3 + 2          # T1 manuel (3) + T0 manuel (2)
+    assert ("info", "Is tamamlandi") in msgs
+    assert any("boy kontrolu tamam" in t for _, t in msgs)
+    assert prog[-1] >= len(SAMPLE) - 2
+    # durum dosyaya yazildi
+    assert MachineState.load(tmp_path / "state.json").tool == 0
+    g.close()
+
+
+def test_flow_control_never_overflows(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path, rx=128, delay=0.0005)
+    lines = ["G0 G90 G54"] + [f"G1 X{-i % 20 * 0.5:.3f} Y{i % 7:.3f} Z5 F2000" for i in range(800)]
+    run(cfg, runner, lines)
+    assert not fake.overflow
+    assert fake.max_inflight > 64        # tampon gercekten kullanildi (satir satir degil)
+    assert sum(1 for l in fake.log if l.startswith("G1")) == 800
+    g.close()
+
+
+def test_length_check_fails_when_tool_shortened(cfg, tmp_path):
+    fake, g, runner, msgs, *_ = make(cfg, tmp_path)
+    lines = ["T1 M6"]
+    run(cfg, runner, lines)
+    fake.probe_touch_z -= 0.5            # frez 0.5 mm kisaldi/kirildi
+    with pytest.raises(JobError, match="boyu 0.500 mm"):
+        run(cfg, runner, ["M100"], tool=1)
+    assert fake.m["Z"] == pytest.approx(cfg.safe_z)   # once yukari kacti
+    g.close()
+
+
+def test_probe_without_tool_stops_job(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path)
+    fake.tool_in_spindle = False         # pens bos kapandi
+    with pytest.raises(JobError, match="prob temas etmedi"):
+        run(cfg, runner, ["T1 M6"])
+    g.close()
+
+
+def test_check_empty_detects_tool(cfg, tmp_path):
+    c = copy.deepcopy(cfg)
+    c.vars[4030] = 0.0                   # otomatik magazin
+    fake, g, runner, *_ = make(c, tmp_path)
+    fake.tool_in_spindle = True          # mil bos sanildi ama takim var
+    with pytest.raises(JobError, match="milde takim var"):
+        run(c, runner, ["T1 M6"])
+    g.close()
+
+
+def test_job_refuses_when_tool_loaded(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path, tool=2)
+    with pytest.raises(Exception, match="milde T2 var"):
+        run(cfg, runner, SAMPLE, tool=2)
+    g.close()
+
+
+def test_operator_cancel_at_pause(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path, pause_answer=False)
+    with pytest.raises(JobError, match="operator"):
+        run(cfg, runner, ["T1 M6"])
+    assert 0 not in fake.outputs         # pens hic acilmadi
+    g.close()
+
+
+def test_grbl_error_reports_source_line(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path)
+    with pytest.raises(JobError, match="satir 3"):
+        run(cfg, runner, ["G0 G90", "G1 X-1 F100", "G2 X1 Y1 I1"])  # fake G2 bilmez
+    g.close()
+
+
+def test_air_pressure_timeout(cfg, tmp_path):
+    fake, g, runner, *_ = make(cfg, tmp_path)
+    fake.air_ok = False
+    with pytest.raises(JobError, match="error:80"):
+        run(cfg, runner, ["T1 M6"])
+    assert 0 not in fake.outputs         # hava yokken pens acilmadi
+    g.close()

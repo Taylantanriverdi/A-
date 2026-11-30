@@ -3,6 +3,7 @@
   python -m dentalcnc translate IS.nc [-o CIKTI.gcode]
   python -m dentalcnc check IS.nc [IS2.nc ...]
   python -m dentalcnc settings
+  python -m dentalcnc run IS.nc (--port COM3 | --host 192.168.1.50 | --fake)
 """
 from __future__ import annotations
 
@@ -70,6 +71,69 @@ def cmd_check(args, cfg):
     return 0 if ok_all else 1
 
 
+def connect(args, cfg):
+    from .grbl import GrblClient
+    from .transport import SerialTransport, TcpTransport
+    if args.fake:
+        from .fakegrbl import FakeGrbl
+        t = FakeGrbl(cfg)
+    elif args.host:
+        t = TcpTransport(args.host, args.tcp_port)
+    elif args.port:
+        t = SerialTransport(args.port, args.baud)
+    else:
+        raise SystemExit("--port, --host veya --fake verin")
+    g = GrblClient(t, rx_buffer=args.rx_buffer)
+    if not g.wait_welcome(3.0):
+        g.reset()
+        g.wait_welcome(3.0)
+    return g
+
+
+def cmd_run(args, cfg):
+    from .sender import JobError, JobRunner, MachineState
+    src = Path(args.input)
+    total = sum(1 for _ in _lines(src))
+    state = MachineState.load(Path(args.state))
+    g = connect(args, cfg)
+    st = g.query_status()
+    print(f"Baglandi. Durum: {st.state}, mildeki takim: T{state.tool}")
+    if args.fake:
+        g.command(f"M61 Q{state.tool}")
+
+    def on_message(level, text):
+        print(f"[{level.upper()}] {text}")
+
+    def on_pause(text, code):
+        ans = input(f"\n>>> {text}\n    DEVAM icin Enter, iptal icin 'q': ")
+        return ans.strip().lower() != "q"
+
+    last = [0.0]
+
+    def on_progress(line):
+        pct = 100.0 * line / total
+        if pct - last[0] >= 5 or line == total:
+            last[0] = pct
+            print(f"  ilerleme %{pct:.0f} (satir {line}/{total})")
+
+    runner = JobRunner(g, cfg, state, on_message, on_pause, on_progress)
+    t0 = time.time()
+    try:
+        runner.run(Translator(cfg, start_tool=state.tool).translate(_lines(src)))
+    except (JobError, TranslationError) as e:
+        print(f"\nIS DURDU: {e}")
+        return 1
+    except KeyboardInterrupt:
+        runner.abort()
+        g.reset()
+        print("\nIS IPTAL EDILDI (soft reset)")
+        return 1
+    finally:
+        g.close()
+    print(f"Bitti: {hms(time.time() - t0)}")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="dentalcnc")
     ap.add_argument("--config", help="machine.json yolu")
@@ -80,12 +144,23 @@ def main(argv=None):
     c = sub.add_parser("check", help="cevir + simule et + rapor ver")
     c.add_argument("inputs", nargs="+")
     sub.add_parser("settings", help="grblHAL $ ayar taslagini yazdir")
+    r = sub.add_parser("run", help="isi grblHAL'e gonder")
+    r.add_argument("input")
+    r.add_argument("--port", help="seri port (orn. COM3, /dev/ttyACM0)")
+    r.add_argument("--baud", type=int, default=115200)
+    r.add_argument("--host", help="Nucleo IP adresi (Ethernet/telnet)")
+    r.add_argument("--tcp-port", type=int, default=23)
+    r.add_argument("--fake", action="store_true", help="sahte grblHAL ile dene")
+    r.add_argument("--rx-buffer", type=int, default=1024)
+    r.add_argument("--state", default=str(Path(__file__).resolve().parent.parent / "state.json"))
     args = ap.parse_args(argv)
     cfg = MachineConfig.load(args.config)
     if args.cmd == "translate":
         cmd_translate(args, cfg)
     elif args.cmd == "check":
         return cmd_check(args, cfg)
+    elif args.cmd == "run":
+        return cmd_run(args, cfg)
     else:
         print("\n".join(grbl_settings(cfg)))
     return 0
