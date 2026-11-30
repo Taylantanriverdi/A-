@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeyEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QGridLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QTabWidget,
                                QTextEdit, QVBoxLayout, QWidget)
@@ -144,6 +144,7 @@ class MainWindow(QMainWindow):
         self.ctl.tool_changed.connect(self.dro.set_tool)
         self.ctl.log.connect(self._on_log)
         self.job.job_state_changed.connect(lambda _j: self.update_enabled())
+        self.job.stock_changed.connect(self.ctl.live.set_stock)
 
         self._shortcuts()
         self.dro.set_tool(self.ctl.state.tool)
@@ -218,10 +219,23 @@ class MainWindow(QMainWindow):
         g.addWidget(self.opt_home, 1, 0)
         g.addWidget(self.opt_sec, 1, 1)
         g.addWidget(self.job.live_auto, 2, 0, 1, 2)
+        self.opt_thick = QDoubleSpinBox()
+        self.opt_thick.setRange(8, 30)
+        self.opt_thick.setDecimals(1)
+        self.opt_thick.setSuffix(" mm")
+        self.opt_thick.setValue(float(self.settings.value("blok/kalinlik", 18.0)))
+        self.opt_thick.valueChanged.connect(self._thickness_changed)
+        g.addWidget(QLabel("Disk kalınlığı (parça simülasyonu, yeni blok):"), 4, 0)
+        g.addWidget(self.opt_thick, 4, 1)
         esc = QLabel("Klavye: <b>Esc = ACİL STOP</b> (her pencerede) · Ctrl+O iş seç · Ctrl+ok tuşları jog")
         esc.setProperty("role", "muted")
         g.addWidget(esc, 3, 0, 1, 2)
         return box
+
+    def _thickness_changed(self, v: float) -> None:
+        self.settings.setValue("blok/kalinlik", v)
+        if self.job.report is not None and not self.job.running:
+            self.job.start_stock()
 
     def _conn_chip(self) -> None:
         if self.ctl.is_connected:

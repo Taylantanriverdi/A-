@@ -45,6 +45,10 @@ def preflight_items(ctl, report, start_line: int = 1) -> list[tuple[str, str]]:
     if ctl.state.tc_pending:
         items.append((BLOCK, f"Takım değişimi yarım kaldı ({ctl.state.tc_pending}): mildeki takımı kontrol edip "
                              "Takımlar › Magazin › 'Mildeki takımı elle ayarla' ile kaydedin"))
+    sr = getattr(ctl, "job_stock", None)
+    if sr is not None and sr.crash_lines:
+        items.append((WARN, "ÇARPIŞMA RİSKİ: G0 ile diskte kalan malzemeye dalış, satır "
+                            + ", ".join(str(x) for x in sr.crash_lines[:6])))
     tool = ctl.state.tool
     if start_line <= 1:
         if tool == 0:

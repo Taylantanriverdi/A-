@@ -51,6 +51,8 @@ class LiveState:
         self.job = ""
         self.msgs: deque[str] = deque(maxlen=30)
         self.seq = 0
+        self.stock = None          # yuklu isin parca simulasyonu (StockResult)
+        self.stock_id = 0
         self.ts = 0.0             # durum raporunun geldigi an (time.time)
 
     # ------------------------------------------------------- guncelleme
@@ -121,6 +123,11 @@ class LiveState:
         with self.lock:
             self.tool = tool
 
+    def set_stock(self, sr) -> None:
+        with self.lock:
+            self.stock = sr
+            self.stock_id += 1
+
     def set_job(self, name: str, total: int) -> None:
         with self.lock:
             self.job, self.total, self.line = name, total, 0
@@ -143,7 +150,7 @@ class LiveState:
                 "clamp": self.clamp, "blow": self.blow, "cool": self.cool,
                 "probe": self.probe, "pin_probe": int("P" in self.pins),
                 "gline": self.gline, "line": self.line, "total": self.total,
-                "job": self.job, "msgs": list(self.msgs), "seq": self.seq, "ts": self.ts,
+                "job": self.job, "msgs": list(self.msgs), "seq": self.seq, "ts": self.ts, "stock_id": self.stock_id,
             }
 
 
@@ -173,6 +180,11 @@ class _Handler(BaseHTTPRequestHandler):
                 cfg = dict(geometry(live.state.cfg), title="Canlı")
                 self._send(("window.SIMLIVE=" + json.dumps(cfg) + ";\n").encode(),
                            "application/javascript")
+            elif path == "/stock.json":
+                sr = getattr(live.state, "stock", None)
+                from ..stock import payload
+                body = json.dumps(payload(sr) if sr is not None else None)
+                self._send(body.encode(), "application/json")
             elif path == "/state":
                 self._send(json.dumps(live.state.snapshot()).encode(), "application/json")
             else:

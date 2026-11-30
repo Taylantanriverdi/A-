@@ -85,6 +85,14 @@ class ProductionPage(QWidget):
 
         # ---------------- SİMÜLASYON kartı (önizleme)
         sc = Card("Simülasyon", "◎")
+        self.view_part = QPushButton("PARÇA")
+        self.view_path = QPushButton("YOL")
+        for b in (self.view_part, self.view_path):
+            b.setCheckable(True)
+            b.setMinimumWidth(64)
+            sc.head.addWidget(b)
+        self.view_part.clicked.connect(lambda: self._sim_view(True))
+        self.view_path.clicked.connect(lambda: self._sim_view(False))
         for text, fn in (("CANLI 3B", lambda: self.job.live_btn.click()),
                          ("DOSYA 3B", lambda: self.job.open_simulation())):
             b = QPushButton(text)
@@ -92,9 +100,15 @@ class ProductionPage(QWidget):
             b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;}}")
             b.clicked.connect(fn)
             sc.head.addWidget(b)
+        from .stock_view import StockView
+        self.stock_view = StockView()
+        self.stock_view.message = "Parça hesaplanıyor…"
+        sc.v.addWidget(self.stock_view, 1)
         sc.v.addWidget(self.job.preview, 1)
         self.job.preview.setMinimumHeight(120)
         self.job.preview.setMinimumWidth(200)
+        self.job.stock_changed.connect(self._on_stock)
+        self._sim_view(True)
         g.addWidget(sc, 1, 0)
 
         # ---------------- KONUM kartı
@@ -173,7 +187,7 @@ class ProductionPage(QWidget):
                                   "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}")
         self.s_resume = QPushButton("↻  KALDIĞI YERDEN…")
         self.s_report = QPushButton("ANALİZ RAPORU")
-        self.s_stl = QPushButton("STL")
+        self.s_stl = QPushButton("PARÇA STL")
         for b in (self.s_home, self.s_alarm, self.s_blok, self.s_resume, self.s_report, self.s_stl):
             b.setMinimumHeight(40)
             b.setMinimumWidth(60)
@@ -208,6 +222,18 @@ class ProductionPage(QWidget):
         self.refresh()
 
     # ------------------------------------------------------------ eylemler
+    def _sim_view(self, part: bool) -> None:
+        """PARÇA: kazınan yerler boyalı disk (varsayılan). YOL: takım yolu çizgileri."""
+        self.view_part.setChecked(part)
+        self.view_path.setChecked(not part)
+        self.stock_view.setVisible(part)
+        self.job.preview.setVisible(not part)
+
+    def _on_stock(self, sr) -> None:
+        if sr is None:
+            self.stock_view.message = "Parça hesaplanıyor…"
+        self.stock_view.set_stock(sr)
+
     def _coord(self, machine: bool) -> None:
         self.show_machine = machine
         self.coord_is.setChecked(not machine)
@@ -348,6 +374,15 @@ class ProductionPage(QWidget):
             self.status.setText("Analiz ediliyor…")
         else:
             self.status.setText("")
+        # Parca gorunumu: calisirken kazinan kisim, aksi halde isin sonu
+        if self.stock_view.isVisible() and self.stock_view.sr is not None:
+            now = time.monotonic()
+            if running or job.cur_line:
+                if now - getattr(self, "_sv_t", 0) > 1.0:
+                    self._sv_t = now
+                    self.stock_view.set_progress(job.cur_line)
+            else:
+                self.stock_view.set_progress(None)
         # Takım kartı
         t = ctl.state.tool
         self.tool_big.setText(f"T{t}" if t else "—")
@@ -407,6 +442,7 @@ class ProductionPage(QWidget):
         self.s_alarm.setEnabled(con and not running)
         self.s_resume.setEnabled(job.can_start())
         self.s_report.setEnabled(job.report is not None)
-        self.s_stl.setEnabled(job.toolpath is not None and not job.toolpath.empty)
+        self.s_stl.setEnabled(getattr(job, "stock", None) is not None or
+                              (job.toolpath is not None and not job.toolpath.empty))
         for b in (self.ov_minus, self.ov_plus):
             b.setEnabled(con)

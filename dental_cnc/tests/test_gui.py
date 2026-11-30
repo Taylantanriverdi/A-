@@ -505,3 +505,20 @@ def test_home_is_timed_and_sequential(app, win):
     assert wait_until(app, lambda: win.ctl.status.state == "Home", 3)
     assert wait_until(app, lambda: win.ctl.homed and win.ctl.status.state == "Idle", 15)
     assert all(abs(fake.m[a] - win.ctl.cfg.mach(a, 0.0)) < 1e-9 for a in "XYZAB")
+
+
+def test_part_view_and_part_stl(app, win, tmp_path):
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: getattr(win.job, "stock", None) is not None, 30)
+    assert win.production.stock_view.sr is win.job.stock and win.production.stock_view.imgs
+    assert win.ctl.live.stock is win.job.stock               # canli 3B sayfaya da gider
+    out = tmp_path / "parca.stl"
+    win.job.export_stl(out)
+    data = out.read_bytes()
+    assert int.from_bytes(data[80:84], "little") == win.job.last_stl["triangles"] > 1000
+    import json
+    import urllib.request
+    p = json.loads(urllib.request.urlopen(win.live_server.url + "stock.json", timeout=5).read())
+    assert p["n"] > 100 and "top" in p

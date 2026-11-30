@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QGroupBox, Q
 from ...config import AXES
 from ...simulator import SimReport
 from ..controller import MachineController
-from ..workers import AnalyzeWorker, Sim3DWorker, StlExportWorker, Toolpath
+from ..workers import AnalyzeWorker, Sim3DWorker, StlExportWorker, StockWorker, Toolpath
 from .preflight import BLOCK, PreflightDialog, preflight_items
 from .preview import ToolpathView
 
@@ -53,6 +53,7 @@ def report_html(name: str, r: SimReport, lines: int, secs: float) -> str:
 
 class JobTab(QWidget):
     job_state_changed = Signal(bool)
+    stock_changed = Signal(object)      # StockResult | None (isin sonunda olusacak parca)
 
     def __init__(self, ctl: MachineController, settings: QSettings, parent=None):
         super().__init__(parent)
@@ -191,6 +192,8 @@ class JobTab(QWidget):
             return
         self.path = Path(path)
         self.report = None
+        self.stock = None
+        self.stock_changed.emit(None)
         self.file_lbl.setText(str(self.path))
         self.report_view.setHtml("<i>Analiz ediliyor...</i>")
         self.preview.message = "Önizleme hazırlanıyor..."
@@ -222,6 +225,8 @@ class JobTab(QWidget):
         self.analyze_bar.setVisible(False)
         self.analyze_lbl.setText("")
         self.report_view.setHtml(report_html(self.path.name, report, lines, secs))
+        self._analyze_secs = secs
+        self.start_stock()
         self.progress.setRange(0, 1000)
         self.progress.setValue(0)
         self.progress.setFormat("%0")
@@ -236,8 +241,34 @@ class JobTab(QWidget):
         self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
         self.update_buttons()
 
+    # ------------------------------------------------- parca (malzeme kaldirma)
+    def disc_thickness(self) -> float:
+        return float(self.settings.value("blok/kalinlik", 18.0))
+
+    def start_stock(self) -> None:
+        if self.path is None:
+            return
+        names = {int(k): v.get("name", "") for k, v in self.ctl.state.tools.items() if str(k).isdigit()}
+        w = StockWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.disc_thickness(), names, self)
+        w.done.connect(self._on_stock)
+        w.failed.connect(lambda m: self.ctl.log.emit("warn", f"Parça simülasyonu yapılamadı: {m}"))
+        self.stock_worker = w
+        w.start()
+
+    def _on_stock(self, sr) -> None:
+        self.stock = sr
+        self.ctl.job_stock = sr
+        self.stock_worker = None
+        if sr.crash_lines and self.report is not None:
+            ex = ", ".join(str(x) for x in sr.crash_lines[:8])
+            self.report_view.append(f"<div style='color:#ff4d4f'><b>ÇARPIŞMA RİSKİ:</b> hızlı hareket (G0) ile "
+                                    f"diskte kalan malzemeye dalış, satır {ex}</div>")
+        self.stock_changed.emit(sr)
+
     # ------------------------------------------------------------- STL
     def export_stl(self, out: Optional[Path] = None) -> None:
+        if getattr(self, "stock", None) is not None and self.stl_worker is None:
+            return self.export_part_stl(out)
         if self.toolpath is None or self.toolpath.empty or self.stl_worker is not None:
             return
         if out is None:
@@ -254,6 +285,29 @@ class JobTab(QWidget):
         w.failed.connect(self._on_stl_failed)
         self.stl_worker = w
         w.start()
+
+    def export_part_stl(self, out: Optional[Path] = None) -> None:
+        """Isin sonunda olusacak parcanin STL'i (malzeme kaldirma simulasyonundan)."""
+        from ...stock import write_stl
+        if out is None:
+            start = str(self.path.with_name(self.path.stem + "_parca.stl"))
+            fn, _ = QFileDialog.getSaveFileName(self, "Parça STL olarak kaydet", start, "STL (*.stl)")
+            if not fn:
+                return
+            out = Path(fn)
+        try:
+            r = write_stl(self.stock, out)
+        except Exception as e:
+            self._on_stl_failed(f"{type(e).__name__}: {e}")
+            return
+        self.last_stl = r
+        if not getattr(self, "quiet", False):
+            sx, sy, sz = r["size"]
+            QMessageBox.information(self, "Parça STL kaydedildi",
+                                    f"{r['path']}\n\n{r['triangles']:,} üçgen, {r['bytes'] / 1e6:.1f} MB\n"
+                                    f"Disk: {sx:.1f} x {sy:.1f} x {sz:.1f} mm\n\n"
+                                    "Frezenin kaldırdığı malzeme simülasyonundan üretildi (küresel uç, "
+                                    "takım ekseni disk normaline paralel kabul edilir).".replace(",", "."))
 
     def _stl_finished(self) -> None:
         self.stl_worker = None
@@ -288,7 +342,8 @@ class JobTab(QWidget):
             return
         self.sim_btn.setText("3B simülasyon hazırlanıyor...")
         w = Sim3DWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.sim_dir(),
-                        self.total_lines, self)
+                        self.total_lines, self, stock=getattr(self, "stock", None),
+                        thickness=self.disc_thickness())
         w.progress.connect(lambda p: self.sim_btn.setText(f"3B simülasyon hazırlanıyor... %{p}"))
         w.done.connect(self._on_sim_ready)
         w.failed.connect(self._on_sim_failed)

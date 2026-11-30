@@ -266,6 +266,57 @@ function liveSample(){const rt=performance.now()/1000-(Loff||0)-LDELAY;
   const b=LBUF[j],a=LBUF[Math.max(0,j-1)];
   if(rt>=LBUF[LBUF.length-1].t)return [LBUF[LBUF.length-1].f,LBUF[LBUF.length-1].f,1];
   const k=b.t>a.t?Math.min(1,Math.max(0,(rt-a.t)/(b.t-a.t))):1;return [b.f,a.f,k];}
+
+// ------------------------------------------------ parca (malzeme kaldirma): cizgi yerine disk yuzeyi
+let STK=null;
+const TCOLS={1:[.9,.6,.07],2:[.09,.64,.36],3:[.54,.25,.99],4:[.04,.65,.78],5:[.84,.2,.42],6:[.42,.45,.5]};
+const STOCKC=[.80,.77,.71];
+function b64(str,TA){const bin=atob(str);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TA(u.buffer)}
+function buildStock(P){
+  if(STK){STK.objs.forEach(o=>bG.remove(o));STK=null}
+  if(!P){disc.visible=true;trailL.visible=true;return}
+  disc.visible=false;trailL.visible=false;liveL.visible=false;
+  const n=P.n,res=P.res,x0=P.x0,half=P.T/2,sides=[],objs=[];
+  for(const key of ['top','bot']){
+    const h=b64(P[key].h,Int16Array),ln=b64(P[key].line,Int32Array),tl=b64(P[key].tool,Uint8Array);
+    const pos=new Float32Array(n*n*3),col=new Float32Array(n*n*3);
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j;pos[k*3]=x0+i*res;pos[k*3+1]=key==='top'?half:-half;pos[k*3+2]=-(x0+j*res);col.set(STOCKC,k*3)}
+    const idx=[];
+    for(let i=0;i<n-1;i++)for(let j=0;j<n-1;j++){const a=i*n+j,b=(i+1)*n+j,c=(i+1)*n+j+1,d=i*n+j+1;
+      if(h[a]===-32768||h[b]===-32768||h[c]===-32768||h[d]===-32768)continue;
+      if(key==='top')idx.push(a,b,c,a,c,d);else idx.push(a,c,b,a,d,c)}
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));
+    g.setIndex(new THREE.BufferAttribute(n*n>65535?new Uint32Array(idx):new Uint16Array(idx),1));
+    g.computeVertexNormals();
+    const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75,metalness:.05,side:THREE.DoubleSide}));
+    bG.add(m);objs.push(m);sides.push({key,h,ln,tl,g,pos,col});
+  }
+  const wall=new THREE.Mesh(new THREE.CylinderGeometry(49,49,P.T,96,1,true),new THREE.MeshStandardMaterial({color:0xece5d8,roughness:.8,side:THREE.DoubleSide}));
+  bG.add(wall);objs.push(wall);
+  STK={P,half,sides,objs,shown:-2};
+  if(P.crash&&P.crash.length)$('errs').textContent='ÇARPIŞMA RİSKİ: G0 ile diskte kalan malzemeye dalış, satır '+P.crash.join(', ');
+}
+function showStock(L){        // L: bu satira kadar kazinan kisim; Infinity = isin sonu
+  if(!STK||STK.shown===L)return;STK.shown=L;
+  const half=STK.half,T=STK.P.T;
+  for(const S of STK.sides){
+    const up=S.key==='top';
+    for(let k=0,N=S.h.length;k<N;k++){
+      const hv=S.h[k];if(hv===-32768)continue;
+      const cut=S.ln[k]>0&&S.ln[k]<=L;
+      const y=cut?hv/100:(up?half:-half);S.pos[k*3+1]=y;
+      if(cut){const c=TCOLS[S.tl[k]]||[.5,.5,.5];const dpt=Math.min(1,Math.abs((up?half:-half)-y)/T*2.5);
+        S.col[k*3]=c[0]*(1-.45*dpt)+.12*(1-dpt);S.col[k*3+1]=c[1]*(1-.45*dpt)+.12*(1-dpt);S.col[k*3+2]=c[2]*(1-.45*dpt)+.12*(1-dpt)}
+      else{S.col[k*3]=STOCKC[0];S.col[k*3+1]=STOCKC[1];S.col[k*3+2]=STOCKC[2]}
+    }
+    S.g.attributes.position.needsUpdate=true;S.g.attributes.color.needsUpdate=true;S.g.computeVertexNormals();
+  }
+}
+let stockId=-1,stockT=0;
+async function liveStock(id){stockId=id;try{const r=await fetch('/stock.json',{cache:'no-store'});buildStock(await r.json())}catch(e){}}
+// dosya modunda: kare -> o ana kadar ulasilan en buyuk kaynak satir
+const lineAt=[];{let mx=0;for(const f of F){mx=Math.max(mx,f[15]||0);lineAt.push(mx)}}
 if(LIVE)poll();
 
 // ------------------------------------------------ kamera
@@ -338,7 +389,10 @@ function frame(now){
   air.visible=!!f[9];mist.visible=!!f[10]&&rpm>0;
   air.geometry.attributes.position.needsUpdate=true;mist.geometry.attributes.position.needsUpdate=true;
   // iz: sadece gecen kisim
-  if(LIVE){if(rpm>0)livePush(tip,ps);else lPrev=null;}
+  if(LIVE){if(STK){const s0=Lcur.s;if(now-stockT>300){stockT=now;showStock(s0.line>0&&s0.total?s0.line:Infinity)}}
+    else if(rpm>0)livePush(tip,ps);else lPrev=null;
+    if(Lcur.s.stock_id!==stockId)liveStock(Lcur.s.stock_id);}
+  else if(STK){if(now-stockT>200||!playing){stockT=now;showStock(!playing&&t<=0?Infinity:lineAt[i])}}
   else{let lo2=0,hi2=trail.length;while(lo2<hi2){const q=(lo2+hi2)>>1;if(F[trail[q]][0]<=t)lo2=q+1;else hi2=q}tg.setDrawRange(0,lo2*2);}
   if(follow){ctl.target.lerp(tip,.15);}
   ctl.update();R.render(S,cam);
@@ -383,6 +437,7 @@ function frame(now){
   if(!dragging)$('sc').value=Math.round(t/T*1000);
   requestAnimationFrame(frame);
 }
+if(!LIVE&&D.stock)buildStock(D.stock);
 resize();requestAnimationFrame(frame);
 }
 }

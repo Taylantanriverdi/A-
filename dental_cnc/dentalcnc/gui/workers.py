@@ -130,8 +130,9 @@ class Sim3DWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, path: Path, cfg: MachineConfig, start_tool: int, out_dir: Path,
-                 total_lines: int = 0, parent=None):
+                 total_lines: int = 0, parent=None, stock=None, thickness: float = 18.0):
         super().__init__(parent)
+        self.stock, self.thickness = stock, thickness
         self.path = Path(path)
         self.cfg = cfg
         self.start_tool = start_tool
@@ -142,7 +143,8 @@ class Sim3DWorker(QThread):
         from ..sim3d import simulate_file
         try:
             page = simulate_file(self.cfg, self.path, self.out_dir, self.start_tool,
-                                 lambda n: self.progress.emit(int(100 * n / max(self.total, 1))))
+                                 lambda n: self.progress.emit(int(100 * n / max(self.total, 1))),
+                                 stock=self.stock, thickness=self.thickness)
             self.done.emit(str(page))
         except TranslationError as e:
             self.failed.emit(f"Çeviri hatası: {e}")
@@ -172,5 +174,30 @@ class StlExportWorker(QThread):
             self.done.emit(r)
         except ImportError:
             self.failed.emit("scikit-image paketi yok. GUNCELLE.bat ile guncelleyin.")
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+class StockWorker(QThread):
+    """Malzeme kaldirma simulasyonu (isin sonunda olusacak parca)."""
+
+    progress = Signal(int)
+    done = Signal(object)            # StockResult
+    failed = Signal(str)
+
+    def __init__(self, path: Path, cfg: MachineConfig, start_tool: int, thickness: float,
+                 tool_names: dict, parent=None):
+        super().__init__(parent)
+        self.path, self.cfg, self.start_tool = Path(path), cfg, start_tool
+        self.thickness, self.tool_names = thickness, tool_names
+
+    def run(self) -> None:
+        try:
+            from ..stock import compute
+            with open(self.path, encoding="latin-1", newline=None) as fh:
+                lines = fh.read().splitlines()
+            sr = compute(self.cfg, lines, self.thickness, self.tool_names, start_tool=self.start_tool,
+                         progress=self.progress.emit)
+            self.done.emit(sr)
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
