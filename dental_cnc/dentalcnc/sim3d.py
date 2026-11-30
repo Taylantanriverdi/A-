@@ -181,12 +181,15 @@ def build_timeline(cfg: MachineConfig, ops: Iterable[Op], source_lines: Optional
             if i % k == 0 or p is None or f[6:12] != p[6:12] or f[14] != p[14] or i == len(frames) - 1:
                 keep.append(f)
         frames = keep
-    V = cfg.vars
     r = sim.r
+    return dict(geometry(cfg), frames=frames, labels=sim.labels, gcode=sim.gcode_txt,
+                ok=r.ok, errors=(r.errors + r.limit_violations + r.unsupported)[:20])
+
+
+def geometry(cfg: MachineConfig) -> dict:
+    """3B sahne icin makine geometrisi (G54, magazin, sensor)."""
+    V = cfg.vars
     return {
-        "frames": frames,
-        "labels": sim.labels,
-        "gcode": sim.gcode_txt,
         "g54": {a: cfg.positions["g54"][a] + cfg.machine_offset[a] for a in AXES},
         "rack": {"x": cfg.mach("X", V.get(4010, 0)),
                  "y": [cfg.mach("Y", V.get(4010 + t, 0)) for t in range(1, 7)],
@@ -195,8 +198,6 @@ def build_timeline(cfg: MachineConfig, ops: Iterable[Op], source_lines: Optional
                    "touch": cfg.mach("Z", cfg.simulation.get("probe_touch_z", -7.0)),
                    "work": V.get(4002, 0.0)},
         "auto": not cfg.manual_tool_change,
-        "ok": r.ok,
-        "errors": (r.errors + r.limit_violations + r.unsupported)[:20],
     }
 
 

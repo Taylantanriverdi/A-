@@ -92,12 +92,18 @@ class MachineController(QObject):
         self.transport = None
         self.demo_speed = 0.0
         self.conn_desc = ""
+        from .live import LiveState
+        self.live = LiveState(cfg)
+        self.live.set_tool(self.state.tool)
         self.status = Status()
         self.runner: Optional[JobRunner] = None
         self.job_active = False
         self._pause_answer: Optional[bool] = None
         self._pause_evt = threading.Event()
         self.pause_handler: Optional[Callable[[str, int], bool]] = None  # testler icin
+        self.tool_changed.connect(self.live.set_tool)
+        self.log.connect(self.live.message)
+        self.job_progress.connect(self.live.set_line)
 
         self.worker = MachineWorker(self)
         self.worker.task_started.connect(lambda n: self.busy_changed.emit(True, n))
@@ -144,9 +150,13 @@ class MachineController(QObject):
                             g.rx_buffer = max(128, int(parts[2]) - 8)
             except GrblError:
                 pass  # alarmdaysa $I yine calisir; olmazsa varsayilan tampon
+            g.on_sent = self.live.on_sent
+            g.on_executed = self.live.on_executed
             self.transport, self.grbl, self.conn_desc = t, g, desc
             if kind == "fake":
                 g.command(f"M61 Q{self.state.tool}")
+            self.live.set_connected(desc)
+            self.live.set_tool(self.state.tool)
             self.connected_changed.emit(True, desc)
 
         self.worker.submit("Baglaniliyor", task)
@@ -173,6 +183,7 @@ class MachineController(QObject):
             except Exception:
                 pass
         self.transport = None
+        self.live.set_connected("")
         self.connected_changed.emit(False, "")
 
     def shutdown(self) -> None:
@@ -184,6 +195,7 @@ class MachineController(QObject):
     # -------------------------------------------------------------- durum
     def _on_status(self, st: Status) -> None:  # okuma is parcacigi
         self.status = st
+        self.live.set_status(st)
         self.status_changed.emit(st)
 
     def _poll(self) -> None:
@@ -200,7 +212,8 @@ class MachineController(QObject):
             if ok:
                 self.poll.start()
             else:
-                self.connected_changed.emit(False, "")
+                self.live.set_connected("")
+        self.connected_changed.emit(False, "")
         if not ok:
             self.task_failed.emit(name, err)
             self.log.emit("error", f"{name}: {err}")
@@ -324,6 +337,7 @@ class MachineController(QObject):
         self.run_ops(name, lambda: Translator(self.cfg, start_tool=self.state.tool).translate(lines))
 
     def start_job(self, path: Path, total_lines: int) -> None:
+        self.live.set_job(Path(path).name, total_lines)
         def task():
             last = [0.0]
 

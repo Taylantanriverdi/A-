@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollArea,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -108,6 +108,21 @@ class MainWindow(QMainWindow):
         self.dro.set_tool(self.ctl.state.tool)
         self.update_enabled()
 
+        # canli 3B simulasyon (DentalMill ile es zamanli)
+        from .live import LiveSimServer
+        self.live_server = LiveSimServer(self.ctl.live)
+        self.job.live_btn.clicked.connect(self.open_live_sim)
+        auto = str(self.settings.value("sim/live_auto_open", "true")).lower() == "true"
+        self.job.live_auto.setChecked(auto)
+        self.job.live_auto.toggled.connect(
+            lambda on: self.settings.setValue("sim/live_auto_open", "true" if on else "false"))
+        if auto:
+            QTimer.singleShot(800, self.open_live_sim)
+
+    def open_live_sim(self) -> None:
+        if getattr(self, "live_server", None) and self.live_server.httpd:
+            QDesktopServices.openUrl(QUrl(self.live_server.url))
+
     # -------------------------------------------------------- kisayollar
     def _shortcuts(self) -> None:
         keys = {"Ctrl+Right": ("X", 1), "Ctrl+Left": ("X", -1), "Ctrl+Up": ("Y", 1),
@@ -187,4 +202,6 @@ class MainWindow(QMainWindow):
                 ev.ignore()
                 return
         self.ctl.shutdown()
+        if getattr(self, "live_server", None):
+            self.live_server.stop()
         super().closeEvent(ev)

@@ -202,7 +202,9 @@ class FakeGrbl(Transport):
         if st == "Idle" and self.time_scale > 0 and (self._anim or b"\n" in self.inbuf):
             st = "Run"
         spd = self.spindle_speed if self.spindle_on else 0
-        extra = ""
+        acc = ("S" if self.spindle_on else "") + ("F" if 8 in self.coolant else "") + \
+              ("M" if 7 in self.coolant else "")
+        extra = f"|A:{acc}" if acc else ""
         self._emit(f"<{st}|MPos:{self._fmt(self._live_pos())}|FS:{self.feed:.0f},{spd:.0f}"
                    f"|WCO:{self._fmt(wco)}{extra}>")
 

@@ -57,6 +57,12 @@ h2{font:700 15px "Space Grotesk",sans-serif;margin:4px 0 0}
 .chap li.on{background:color-mix(in srgb,var(--acc) 16%,transparent);font-weight:600}
 .chap li em{font-style:normal;font-family:"JetBrains Mono",monospace;color:var(--mut)}
 .note{font-size:12.5px;color:var(--mut);margin:0}
+.livebar{display:flex;align-items:center;gap:10px;font-weight:600}
+.livebar i{width:12px;height:12px;border-radius:50%;background:var(--red);flex:none}
+.livebar i.ok{background:var(--grn);box-shadow:0 0 0 4px color-mix(in srgb,var(--grn) 25%,transparent)}
+.log{font:12.5px/1.6 Consolas,ui-monospace,monospace;color:var(--mut);white-space:pre-wrap;margin:0;max-height:260px;overflow:auto}
+body.live .pb{display:none}
+body:not(.live) .lv{display:none}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);height:auto}.view{height:62svh;min-height:380px}aside{border-left:0;border-top:1px solid var(--edge)}}
 @media(max-width:520px){.legend{display:none}.step b{font-size:15px}}
 </style>
@@ -83,9 +89,11 @@ h2{font:700 15px "Space Grotesk",sans-serif;margin:4px 0 0}
   </div>
 
   <aside>
-    <div class="play"><button id="pp">▶ Oynat</button><button id="rs" style="background:var(--pan);color:var(--ink);border:1px solid var(--edge)">Başa</button><span class="t" id="tm">0:00 / 0:00</span></div>
-    <input type="range" id="sc" min="0" max="1000" value="0" aria-label="Zaman">
-    <div class="speed">Hız: <span id="sp"></span></div>
+    <div class="lv livebar"><i id="ldot"></i><span id="lstat">DentalMill bekleniyor…</span></div>
+    <div class="lv note" id="ljob"></div>
+    <div class="play pb"><button id="pp">▶ Oynat</button><button id="rs" style="background:var(--pan);color:var(--ink);border:1px solid var(--edge)">Başa</button><span class="t" id="tm">0:00 / 0:00</span></div>
+    <input class="pb" type="range" id="sc" min="0" max="1000" value="0" aria-label="Zaman">
+    <div class="speed pb">Hız: <span id="sp"></span></div>
     <div class="note" id="src"></div>
 
     <div class="dro" id="dro"></div>
@@ -102,10 +110,13 @@ h2{font:700 15px "Space Grotesk",sans-serif;margin:4px 0 0}
       <div class="lamp" id="lp"><span></span><div><b>Prob</b><small>G38.2 / G38.3</small></div></div>
     </div>
 
-    <h2>Adımlar</h2>
-    <ul class="chap" id="chap"></ul>
+    <h2 class="pb">Adımlar</h2>
+    <ul class="chap pb" id="chap"></ul>
+    <h2 class="lv">Olaylar</h2>
+    <pre class="lv log" id="llog"></pre>
     <p class="note" id="errs" style="color:var(--red)"></p>
-    <p class="note">Hareketler DentalMill'in çeviricisi ve simülatöründen, machine.json'daki magazin, sensör ve G54 konumlarıyla üretildi; karta aynı komutlar aynı sırayla gider. Makine gövdesi ve A/B eksenlerinin yerleşimi şematiktir: A diski eğer, B diski döndürür / 180° çevirir. Süreler ivmesiz tahmindir (gerçek iş biraz daha uzun sürer). ×1 = gerçek zaman.</p>
+    <p class="lv note">Canlı mod: konum, durum ve devir karttan gelen durum raporlarından (saniyede ~10 kez), pens, üfleme, kesim havası ve takım bilgisi kartın işlediği komutlardan gelir. Demo kartta da gerçek kartta da aynı çalışır. İz, spindle dönerken takım ucunun geçtiği yoldur. Makine gövdesi ve A/B yerleşimi şematiktir.</p>
+    <p class="pb note">Hareketler DentalMill'in çeviricisi ve simülatöründen, machine.json'daki magazin, sensör ve G54 konumlarıyla üretildi; karta aynı komutlar aynı sırayla gider. Makine gövdesi ve A/B eksenlerinin yerleşimi şematiktir: A diski eğer, B diski döndürür / 180° çevirir. Süreler ivmesiz tahmindir (gerçek iş biraz daha uzun sürer). ×1 = gerçek zaman.</p>
   </aside>
 </div>
 
@@ -116,7 +127,9 @@ h2{font:700 15px "Space Grotesk",sans-serif;margin:4px 0 0}
 {
 const TR={"Baslangic: makine G28 konumunda":"Başlangıç: makine G28 konumunda","Hazirlik: guvenli konuma gidis":"Hazırlık: güvenli konuma gidiş","Sensor ustune guvenli gidis":"Sensörün üstüne güvenli gidiş","Hava basinci kontrolu (M66)":"Hava basıncı kontrolü (M66)","Bos mil kontrolu (G38.3) - temas OLMAMALI":"Boş mil kontrolü (G38.3): sensöre DEĞMEMELİ","Takim boyu olcumu (G38.2)":"Takım boyu ölçümü (G38.2)","Takim boyu kontrolu - kirik frez? (M100)":"Takım boyu kontrolü: kırık frez var mı? (M100)","KABA FREZE - UST YUZ":"Kaba freze: üst yüz","KABA FREZE - ALT YUZ, DISK 180 DERECE CEVRILDI":"Kaba freze: alt yüz (disk B=180° çevrildi)","INCE FREZE - 5 EKSEN ES ZAMANLI":"İnce freze: 5 eksen eş zamanlı","G30 park konumu":"G30 park konumu","Z guvenli yukseklige":"Z güvenli yüksekliğe"};
 const tr=s=>s===''?'Başlangıç: makine G28 konumunda':TR[s]||s.replace("TAKIM DEGISIMI","Takım değişimi").replace(/Takim (\d) aliniyor/,"T$1 magazinden alınıyor").replace(/Takim (\d) birakildi/,"T$1 magazine bırakıldı").replace(/T(\d) yerine T(\d) takildi/,"T$2 takıldı (önceki T$1)").replace("Takim 0 birakiliyor","Mil boş, pens açılıyor");
-if(window.SIMDATA&&window.THREE)start(window.SIMDATA);else document.getElementById('lbl').textContent='Veri veya three.js yüklenemedi';
+const LIVE=!!window.SIMLIVE;
+if(LIVE&&window.THREE){document.body.classList.add('live');start(Object.assign({frames:[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],labels:[''],gcode:['']},window.SIMLIVE));}
+else if(window.SIMDATA&&window.THREE)start(window.SIMDATA);else document.getElementById('lbl').textContent='Veri veya three.js yüklenemedi';
 
 function start(D){
 const fmtT=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
@@ -228,6 +241,20 @@ const tcol=[[.9,.6,.07],[.09,.64,.36],[.54,.25,.99]];
 trail.forEach((i,k)=>{const a=F[i-1],b=F[i];const pa=W(a[1],a[2],a[3]+C),pb=W(b[1],b[2],b[3]+C);tp.set([pa.x,pa.y,pa.z,pb.x,pb.y,pb.z],k*6);const c=tcol[(b[7]||1)-1]||[.5,.5,.5];tc.set([...c,...c],k*6)});
 tg.setAttribute('position',new THREE.BufferAttribute(tp,3));tg.setAttribute('color',new THREE.BufferAttribute(tc,3));
 const trailL=new THREE.LineSegments(tg,new THREE.LineBasicMaterial({vertexColors:true}));S.add(trailL);
+// canli mod: takim yolu izi gercek konumdan birikir
+const LMAX=200000,LJUMP=60;let lN=0,lPrev=null;  // LJUMP: kare basina >60 mm = baglanti sicramasi, cizilmez
+const lg=new THREE.BufferGeometry();const lp=new Float32Array(LMAX*6),lc=new Float32Array(LMAX*6);
+lg.setAttribute('position',new THREE.BufferAttribute(lp,3));lg.setAttribute('color',new THREE.BufferAttribute(lc,3));lg.setDrawRange(0,0);
+const liveL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true}));liveL.frustumCulled=false;S.add(liveL);
+function livePush(tip,tool){if(lPrev&&lPrev.distanceTo(tip)>LJUMP){lPrev=tip.clone();return}if(lPrev&&lPrev.distanceTo(tip)>0.05){const k=lN%LMAX;const c=tcol[(tool||1)-1]||[.5,.5,.5];lp.set([lPrev.x,lPrev.y,lPrev.z,tip.x,tip.y,tip.z],k*6);lc.set([...c,...c],k*6);lN++;lg.setDrawRange(0,Math.min(lN,LMAX)*2);lg.attributes.position.needsUpdate=true;lg.attributes.color.needsUpdate=true}if(!lPrev||lPrev.distanceTo(tip)>0.05)lPrev=tip.clone()}
+// canli durum sorgusu
+let Lcur=null,Lprev=null,Ltc=0,Ldt=100,Lok=false,Lfail=0;
+const toFrame=s=>[0,...s.m,s.rpm,s.tool,s.clamp,s.blow,s.cool,0,0,0,s.probe||(s.pin_probe?1:0),s.line];
+async function poll(){const t0=performance.now();try{const r=await fetch('/state',{cache:'no-store'});const s=await r.json();
+  Lprev=Lcur?Lcur:{f:toFrame(s)};Lcur={f:toFrame(s),s};Ldt=Math.max(40,Math.min(400,performance.now()-Ltc));Ltc=performance.now();Lok=true;Lfail=0;}
+  catch(e){Lok=false;Lfail++}
+  setTimeout(poll,Math.max(20,100-(performance.now()-t0)));}
+if(LIVE)poll();
 
 // ------------------------------------------------ kamera
 const CAMS={all:[[cx+170,210,330],[cx,0,45]],rack:[[rackX-130,70,120],[rackX,rTipY+10,48]],sensor:[[D.sensor.x-80,sTop+45,-D.sensor.y+70],[D.sensor.x,sTop,-D.sensor.y]],disc:[[pivot.x+60,70,pivot.z+110],[pivot.x+8,0,pivot.z]]};
@@ -245,7 +272,8 @@ const AX=['X','Y','Z','A','B'];
 $('dro').innerHTML='<span></span><span class="h">Makine</span><span class="h">İş (G54)</span>'+AX.map(a=>`<span class="ax">${a}</span><span class="v" id="m${a}">0</span><span class="w" id="w${a}">0</span>`).join('');
 const SPEEDS=[1,5,10,25,50,100,250];let speed=10;
 $('sp').innerHTML=SPEEDS.map(s=>`<button data-s="${s}" class="${s===speed?'on':''}" title="${s===1?'gerçek zaman':s+' kat hızlı'}">${s===1?'×1 gerçek':'×'+s}</button>`).join('');
-if(D.title){document.title=D.title+' - 3B simülasyon';$('sub').textContent=D.title+' · toplam '+fmtT(T)+' (ivmesiz tahmin)'}
+if(LIVE){document.title='DentalMill canlı 3B';$('sub').textContent='DentalMill ile eş zamanlı: makinenin anlık hareketleri'}
+else if(D.title){document.title=D.title+' - 3B simülasyon';$('sub').textContent=D.title+' · toplam '+fmtT(T)+' (ivmesiz tahmin)'}
 if(D.errors&&D.errors.length)$('errs').textContent='Analiz uyarıları: '+D.errors.join(' | ');
 $('sp').onclick=e=>{const s=+e.target.dataset.s;if(!s)return;speed=s;[...$('sp').children].forEach(b=>b.classList.toggle('on',+b.dataset.s===s))};
 // adimlar
@@ -269,8 +297,9 @@ let spinA=0,lastI=-1,prevPos=null;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing){t+=dt*speed;if(t>=T){t=T;playing=false;$('pp').textContent='▶ Oynat'}}
-  const i=seg(t), f=F[i], p=F[Math.max(0,i-1)];
-  const k=f[0]>p[0]?Math.min(1,Math.max(0,(t-p[0])/(f[0]-p[0]))):1;
+  let i=seg(t), f=F[i], p=F[Math.max(0,i-1)];
+  let k=f[0]>p[0]?Math.min(1,Math.max(0,(t-p[0])/(f[0]-p[0]))):1;
+  if(LIVE){if(!Lcur){requestAnimationFrame(frame);return}f=Lcur.f;p=Lprev.f;k=Math.min(1,(now-Ltc)/Ldt);i=-2;}
   const m=[1,2,3,4,5].map(j=>p[j]+(f[j]-p[j])*k);
   const tip=W(m[0],m[1],m[2]+C);
   head.position.copy(tip);
@@ -280,7 +309,8 @@ function frame(now){
   zCol.scale.y=Math.max(1,topY-14-hTop);zCol.position.set(tip.x,(topY-14+hTop)/2,hz);
   aG.rotation.z=THREE.MathUtils.degToRad(m[3]-g54.A);
   bG.rotation.x=THREE.MathUtils.degToRad(m[4]-g54.B);
-  const [ps,rk]=phys[i];
+  let [ps,rk]=LIVE?[0,null]:phys[i];
+  if(LIVE){ps=f[7];rk=[1,2,3,4,5,6].map(n=>n!==ps?1:0)}
   spTools.forEach((o,n)=>o.visible=ps===n+1);
   rackTools.forEach((o,n)=>o.visible=!!rk[n]);
   const rpm=f[6];spinA+=dt*Math.min(rpm,30000)/60*0.35;toolG.rotation.y=spinA;
@@ -296,10 +326,31 @@ function frame(now){
   air.visible=!!f[9];mist.visible=!!f[10]&&rpm>0;
   air.geometry.attributes.position.needsUpdate=true;mist.geometry.attributes.position.needsUpdate=true;
   // iz: sadece gecen kisim
-  let lo2=0,hi2=trail.length;while(lo2<hi2){const q=(lo2+hi2)>>1;if(F[trail[q]][0]<=t)lo2=q+1;else hi2=q}tg.setDrawRange(0,lo2*2);
+  if(LIVE){if(rpm>0)livePush(tip,ps);else lPrev=null;}
+  else{let lo2=0,hi2=trail.length;while(lo2<hi2){const q=(lo2+hi2)>>1;if(F[trail[q]][0]<=t)lo2=q+1;else hi2=q}tg.setDrawRange(0,lo2*2);}
   if(follow){ctl.target.lerp(tip,.15);}
   ctl.update();R.render(S,cam);
   // panel
+  if(LIVE){
+    const work=[m[0]-g54.X,m[1]-g54.Y,m[2]+C,m[3]-g54.A,m[4]-g54.B];
+    AX.forEach((a,j)=>{$('m'+a).textContent=m[j].toFixed(3);$('w'+a).textContent=work[j].toFixed(3);$('m'+a).classList.toggle('mv',Math.abs(f[j+1]-p[j+1])>1e-4)});
+    const s=Lcur.s;
+    $('rpm').textContent=Math.round(rpm).toLocaleString('tr-TR');
+    $('tool').textContent=ps?'T'+ps:'boş';
+    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':'kapalı: takım tutuluyor');
+    lamp('lb',f[9],'var(--amb)',f[9]?'hava üflüyor':'kapalı');
+    lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7/M8)':'kapalı');
+    lamp('lp',f[14],'var(--red)',s.probe===3?'boş mil kontrolü':s.probe===1?'prob ölçümü':s.pin_probe?'sensör temas':'—');
+    $('ldot').classList.toggle('ok',Lok&&!!s.conn);
+    $('lstat').textContent=!Lok?'DentalMill kapalı veya bağlantı yok':(s.conn?('Canlı · '+s.conn+' · '+s.state):'DentalMill açık, kart bağlı değil');
+    $('ljob').textContent=s.job?(s.job+(s.total?' · satır '+s.line.toLocaleString('tr-TR')+' / '+s.total.toLocaleString('tr-TR'):'')):'';
+    $('lbl').textContent=s.msgs.length?s.msgs[s.msgs.length-1].slice(10):(s.conn?'Makine: '+s.state:'Kart bağlı değil');
+    $('gc').textContent=s.gline||'';
+    $('src').textContent='';
+    const lg2=s.msgs.slice().reverse().join('\n');if($('llog').textContent!==lg2)$('llog').textContent=lg2;
+    $('tm').textContent='';
+    requestAnimationFrame(frame);return;
+  }
   if(i!==lastI||playing||dragging){
     lastI=i;
     const work=[m[0]-g54.X,m[1]-g54.Y,m[2]+C,m[3]-g54.A,m[4]-g54.B];

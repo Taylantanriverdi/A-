@@ -7,7 +7,7 @@ from typing import Optional
 
 from PySide6.QtCore import QSettings, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QMessageBox, QProgressBar, QPushButton, QSplitter,
                                QTextEdit, QVBoxLayout, QWidget)
 
@@ -100,6 +100,11 @@ class JobTab(QWidget):
                                 "takim degisimi, prob. Hiz: x1 (gercek zaman), x5, x10 ...")
         self.sim_worker: Optional[Sim3DWorker] = None
         self.last_sim_page: Optional[str] = None
+        self.live_btn = QPushButton("Canli 3B simulasyon (makineyle es zamanli)")
+        self.live_btn.setToolTip("Makinenin (demo veya gercek kart) anlik hareketlerini 3B gosterir.")
+        self.live_auto = QCheckBox("DentalMill acilinca canli 3B simulasyonu da ac")
+        fl.addWidget(self.live_btn)
+        fl.addWidget(self.live_auto)
         fl.addWidget(self.open_btn)
         fl.addWidget(self.sim_btn)
         fl.addWidget(self.file_lbl)

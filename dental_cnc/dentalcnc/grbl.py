@@ -40,6 +40,7 @@ class Status:
     feed: float = 0.0
     speed: float = 0.0
     pins: str = ""
+    acc: Optional[str] = None       # |A: alani (S/C spindle, F flood, M mist); None = rapor yok
     time: float = 0.0
 
     @property
@@ -66,12 +67,14 @@ class GrblClient:
         self.rx_buffer = rx_buffer
         self.on_line = on_line
         self.on_status = on_status
+        self.on_sent: Optional[Callable[[str], None]] = None      # satir karta yazildi
+        self.on_executed: Optional[Callable[[str], None]] = None  # kart satiri isledi ('ok')
         self._collect: Optional[list] = None  # $$ / $# / $I cevaplarini toplamak icin
         self.status = Status()
         self.last_probe: Optional[Probe] = None
         self.alarm: Optional[str] = None
         self.messages: deque[str] = deque(maxlen=200)
-        self._inflight: deque[tuple[int, object]] = deque()  # (uzunluk, etiket)
+        self._inflight: deque[tuple[int, object, str]] = deque()  # (uzunluk, etiket, satir)
         self._acks: "queue.Queue[tuple[object, Optional[str]]]" = queue.Queue()
         self._status_evt = threading.Event()
         self._welcome = threading.Event()
@@ -108,8 +111,13 @@ class GrblClient:
             self._collect.append(line)
         if line == "ok" or line.startswith("error:"):
             with self._space:
-                n, tag = self._inflight.popleft() if self._inflight else (0, None)
+                n, tag, text = self._inflight.popleft() if self._inflight else (0, None, "")
                 self._space.notify_all()
+            if self.on_executed and text and line == "ok":
+                try:
+                    self.on_executed(text)
+                except Exception:
+                    pass
             self._acks.put((tag, None if line == "ok" else line))
             return
         m = STATUS_RE.match(line)
@@ -145,6 +153,8 @@ class GrblClient:
                 st.feed, st.speed = float(f), float(s or 0)
             elif key == "Pn":
                 st.pins = val
+            elif key == "A":
+                st.acc = val
         if not st.mpos:
             st.mpos = dict(self.status.mpos)
         if state.startswith("Alarm"):
@@ -165,13 +175,18 @@ class GrblClient:
             raise GrblError(f"satir cok uzun: {line[:40]}")
         deadline = time.time() + timeout
         with self._space:
-            while sum(n for n, _ in self._inflight) + len(data) > self.rx_buffer:
+            while sum(e[0] for e in self._inflight) + len(data) > self.rx_buffer:
                 if self.alarm:
                     raise GrblError(self.alarm)
                 if not self._space.wait(timeout=0.5) and time.time() > deadline:
                     raise GrblError("kart cevap vermiyor (tampon dolu)")
-            self._inflight.append((len(data), tag))
+            self._inflight.append((len(data), tag, line.strip()))
             self.t.write(data)
+        if self.on_sent:
+            try:
+                self.on_sent(line.strip())
+            except Exception:
+                pass
 
     def pop_ack(self, timeout: float = 0.0):
         """Gelen bir cevabi (etiket, hata|None) dondurur; yoksa None."""

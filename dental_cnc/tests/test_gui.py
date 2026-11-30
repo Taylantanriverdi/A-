@@ -45,6 +45,7 @@ def win(app, tmp_path):
     shutil.copy(TEST_CONFIG, cfg_path)
     ui = QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat)
     ui.setValue("conn/demo_speed", 0.0)          # testlerde sahte kart aninda calissin
+    ui.setValue("sim/live_auto_open", "false")   # testlerde tarayici acilmasin
     w = MainWindow(MachineConfig.load(cfg_path), state_path=tmp_path / "state.json",
                    settings=ui)
     w.quiet = True
@@ -236,3 +237,27 @@ def test_demo_speed_selector(app, win):
     assert win.conn.speed.isVisible()
     win.conn.speed.setCurrentIndex(win.conn.speed.findData(5.0))
     assert win.ctl.demo_speed == 5.0
+
+
+def test_live_sim_follows_machine(app, win):
+    """Canli 3B: yerel sunucu makinenin anlik durumunu verir (konum, pens, spindle, takim)."""
+    import json
+    import urllib.request
+    url = win.live_server.url
+    page = urllib.request.urlopen(url, timeout=3).read().decode()
+    assert "SIMLIVE" in page
+    assert "window.SIMLIVE=" in urllib.request.urlopen(url + "data.js", timeout=3).read().decode()
+    st = lambda: json.loads(urllib.request.urlopen(url + "state", timeout=3).read())  # noqa: E731
+    assert st()["conn"] == ""
+    connect(app, win)
+    assert wait_until(app, lambda: st()["conn"] != "", 5)
+    win.ctl.grbl.command("G4 P0")
+    win.ctl.grbl.command("M64 P0")
+    win.ctl.grbl.command("S22000 M3")
+    win.ctl.grbl.command("G53 G0 X-20")
+    assert wait_until(app, lambda: abs(st()["m"][0] + 20) < 1e-3, 5)
+    s = st()
+    assert s["clamp"] == 1 and s["rpm"] == 22000
+    win.ctl.grbl.command("M65 P0")
+    win.ctl.grbl.command("M5")
+    assert wait_until(app, lambda: st()["clamp"] == 0 and st()["rpm"] == 0, 5)
