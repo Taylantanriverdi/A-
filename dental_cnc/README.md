@@ -6,6 +6,7 @@
 1. `KURULUM.bat` dosyasına çift tıklayın. Python, gereken paketler ve masaüstü kısayolu otomatik kurulur. Dosyalar `Masaüstü\nucleo` klasörüne kopyalanır.
 2. Masaüstündeki **DentalMill** kısayolunu açın. Kart yokken "Sahte kart (demo)" ile her şeyi deneyebilirsiniz.
 3. Firmware: `firmware\build_firmware.bat` dosyasına çift tıklayın. grblHAL indirilir, derlenir ve Nucleo'ya yüklenir. Ayrıntılar `firmware/README.md` ve `firmware/PIN_HARITASI.md` dosyalarında.
+4. Güncelleme: `GUNCELLE.bat` dosyasını masaüstüne kopyalayın; her çift tıklamada en son sürüm GitHub'dan indirilir, `Masaüstü\nucleo` klasörüne kurulur (`machine.json` korunur), testler çalışır ve isteğe bağlı firmware derlenir.
 
 ---
 
