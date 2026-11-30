@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QMessageBox, QPushButton, QRadioButton, QSpinBox, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDoubleSpinBox,
+                               QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QMessageBox, QPushButton, QRadioButton, QSpinBox,
+                               QTableWidget, QVBoxLayout, QWidget)
 
 from ...ops import Gcode, Output, SetTool
 from ...translator import Translator
@@ -70,6 +72,44 @@ class ToolsTab(QWidget):
         g.addWidget(self.set_btn, 3, 2)
         v.addWidget(act)
 
+        mag = QGroupBox("Magazin ve frez ömrü")
+        mv = QVBoxLayout(mag)
+        self.mag = QTableWidget(6, 6)
+        self.mag.setHorizontalHeaderLabels(["Magazinde", "Frez (ad / çap)", "Ömür (dk)",
+                                            "Kullanılan (dk)", "Kalan", ""])
+        self.mag.setVerticalHeaderLabels([f"T{n}" for n in range(1, 7)])
+        self.mag.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.mag.setSelectionMode(QAbstractItemView.NoSelection)
+        self.mag.setMinimumHeight(250)
+        self.mag_widgets = {}
+        for r in range(6):
+            n = r + 1
+            present = QCheckBox()
+            name = QLineEdit()
+            name.setPlaceholderText("ör. Ø2.5 küresel")
+            life = QDoubleSpinBox()
+            life.setRange(1, 10000)
+            life.setDecimals(0)
+            life.setSuffix(" dk")
+            used = QLabel()
+            left = QLabel()
+            for w in (used, left):
+                w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            reset = QPushButton("Yeni frez")
+            reset.setToolTip("Kullanılan süreyi sıfırlar (frezi yenisiyle değiştirdiyseniz)")
+            for c, w in enumerate((present, name, life, used, left, reset)):
+                self.mag.setCellWidget(r, c, w)
+            present.toggled.connect(lambda on, nn=n: self._set_tool(nn, present=on))
+            name.editingFinished.connect(lambda nn=n, w=name: self._set_tool(nn, name=w.text().strip()))
+            life.valueChanged.connect(lambda val, nn=n: self._set_tool(nn, life_min=val))
+            reset.clicked.connect(lambda _=False, nn=n: self._reset_tool(nn))
+            self.mag_widgets[n] = (present, name, life, used, left)
+        mv.addWidget(self.mag)
+        self.spindle_lbl = QLabel()
+        self.spindle_lbl.setProperty("role", "muted")
+        mv.addWidget(self.spindle_lbl)
+        v.addWidget(mag)
+
         help_lbl = QLabel(
             "Takım değiştir: Manuel modda makine değişim noktasına gider, her adımda onay ister, "
             "sonra frezi sensörde ölçer. Otomatik modda eski frezi yuvasına bırakır, yenisini alır ve ölçer.\n"
@@ -88,9 +128,51 @@ class ToolsTab(QWidget):
         self.set_btn.clicked.connect(self.set_tool)
         ctl.tool_changed.connect(lambda _t: self.refresh())
         self.buttons = [self.change_btn, self.measure_btn, self.check_btn, self.t0_btn]
+        self.life_timer = QTimer(self)
+        self.life_timer.setInterval(5000)
+        self.life_timer.timeout.connect(self.refresh_life)
+        self.life_timer.start()
         self.refresh()
 
+    # ------------------------------------------------------ magazin / omur
+    def _set_tool(self, n: int, **kw) -> None:
+        if getattr(self, "_loading", False):
+            return
+        self.ctl.state.tool_info(n).update(kw)
+        self.ctl.state.save()
+        self.refresh_life()
+
+    def _reset_tool(self, n: int) -> None:
+        if not self.confirm(self, "Yeni frez", f"T{n} kullanılan süresi sıfırlansın mı?\n"
+                            "(Frezi yenisiyle değiştirdiyseniz)"):
+            return
+        self.ctl.state.tool_info(n)["used_s"] = 0.0
+        self.ctl.state.save()
+        self.ctl.log.emit("info", f"T{n}: yeni frez, ömür sayacı sıfırlandı")
+        self.refresh_life()
+
+    def refresh_life(self) -> None:
+        st = self.ctl.state
+        self._loading = True
+        for n, (present, name, life, used, left) in self.mag_widgets.items():
+            t = st.tool_info(n)
+            if not present.hasFocus():
+                present.setChecked(bool(t["present"]))
+            if not name.hasFocus():
+                name.setText(t["name"])
+            if not life.hasFocus():
+                life.setValue(float(t["life_min"]))
+            u = t["used_s"] / 60.0
+            used.setText(f"{u:.1f}")
+            pct = max(0.0, 1 - u / max(t["life_min"], 1e-6))
+            color = "#2ecc71" if pct > 0.25 else "#f5a623" if pct > 0.0 else "#ff4d4f"
+            left.setText(f"<span style='color:{color}; font-weight:700'>%{pct * 100:.0f}</span>")
+        self._loading = False
+        self.spindle_lbl.setText(f"Toplam spindle çalışma süresi: {st.spindle_s / 3600:.1f} saat")
+
     def refresh(self) -> None:
+        if hasattr(self, "mag_widgets"):
+            self.refresh_life()
         st = self.ctl.state
         self.cur_lbl.setText(f"T{st.tool}")
         refs = ", ".join(f"T{k}: Z {v:.3f}" for k, v in sorted(st.ref_touch.items()) if v is not None)

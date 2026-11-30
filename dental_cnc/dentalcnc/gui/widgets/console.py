@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QPushButton, QTextEdit, QVBoxLayout,
                                QWidget)
 
+from ...grbl_codes import explain
 from ..controller import MachineController
 
 COLORS = {"info": "#c9d1dc", "warn": "#f5a623", "error": "#ff4d4f", "rx": "#7fd1ff",
@@ -60,7 +61,9 @@ class ConsoleTab(QWidget):
         self.mdi.returnPressed.connect(self.send)
         self.send_btn.clicked.connect(self.send)
         self.clear_btn.clicked.connect(self.view.clear)
-        ctl.line_received.connect(lambda line: self.append("rx", line))
+        ctl.line_received.connect(
+            lambda line: self.append("error" if line.upper().startswith(("ALARM", "ERROR")) else "rx",
+                                     explain(line)))
         ctl.log.connect(self.append)
 
     def append(self, level: str, text: str) -> None:

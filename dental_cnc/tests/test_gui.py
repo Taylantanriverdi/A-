@@ -306,3 +306,24 @@ def test_commands_do_not_drop_connection(app, win):
     assert idle(app, win)
     app.processEvents()
     assert drops == [] and win.conn.connected and win.dro.last_state != "Bağlantı yok"
+
+
+def test_preflight_blocks_missing_tool_and_logs_history(app, win, tmp_path):
+    from dentalcnc.gui.widgets.preflight import BLOCK
+    win.ctl.cfg.vars[4030] = 0.0                         # otomatik magazin
+    connect(app, win)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.ctl.state.tool_info(1)["present"] = False
+    win.job.start(confirm=False)
+    assert not win.job.running
+    assert any(l == BLOCK and "T1" in t for l, t in win.job.last_preflight)
+    win.ctl.state.tool_info(1)["present"] = True
+    win.job.start(confirm=False)
+    assert win.job.running
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 30)
+    assert win.job.finished_message[0], win.job.finished_message
+    hist = win.ctl.history_path().read_text(encoding="utf-8-sig")
+    assert "is.nc" in hist and "TAMAM" in hist and "T1" in hist

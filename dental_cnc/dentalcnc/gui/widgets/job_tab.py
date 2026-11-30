@@ -15,6 +15,7 @@ from ...config import AXES
 from ...simulator import SimReport
 from ..controller import MachineController
 from ..workers import AnalyzeWorker, Sim3DWorker, StlExportWorker, Toolpath
+from .preflight import BLOCK, PreflightDialog, preflight_items
 from .preview import ToolpathView
 
 
@@ -147,6 +148,12 @@ class JobTab(QWidget):
         self.progress = QProgressBar()
         self.line_lbl = QLabel("Satır: —")
         self.time_lbl = QLabel("Geçen: 0:00:00   Kalan: —")
+        self.resume_btn = QPushButton("Kaldığı yerden devam…")
+        self.resume_btn.setToolTip("Durdurulan / kesilen işi seçilen satırdan sürdürür: gerekli takımı "
+                                   "takar ve ölçer, spindle'ı açar, konuma güvenli yaklaşır.")
+        self.resume_btn.clicked.connect(self.resume_dialog)
+        self.resume_line = 0
+        jg.addWidget(self.resume_btn, 4, 0, 1, 3)
         jg.addWidget(self.start_btn, 0, 0)
         jg.addWidget(self.pause_btn, 0, 1)
         jg.addWidget(self.stop_btn, 0, 2)
@@ -312,22 +319,22 @@ class JobTab(QWidget):
         self.pause_btn.setEnabled(self.running)
         self.stop_btn.setEnabled(self.running)
         self.open_btn.setEnabled(not self.running)
+        self.resume_btn.setEnabled(self.can_start())
         self.sim_btn.setEnabled(self.report is not None and self.sim_worker is None)
 
-    def start(self, confirm: bool = True) -> None:
+    def start(self, confirm: bool = True, start_line: int = 1) -> None:
         if not self.can_start():
             return
-        st = self.ctl.status.state
+        items = preflight_items(self.ctl, self.report, start_line)
+        self.last_preflight = items
         if confirm:
-            warn = ""
-            if not self.report.ok:
-                warn = "\n\nUYARI: Analiz raporunda sorun var! Yine de başlatılsın mı?"
-            if st != "Idle":
-                warn += f"\n\nMakine durumu: {st} (Idle değil)."
-            if QMessageBox.question(self, "İşi başlat",
-                                    f"{self.path.name} çalıştırılacak.\nMildeki takım: "
-                                    f"T{self.ctl.state.tool}{warn}") != QMessageBox.Yes:
+            title = (f"{self.path.name}" if start_line <= 1 else
+                     f"{self.path.name} — satır {start_line:,}'den devam".replace(",", "."))
+            if PreflightDialog(title, items, self).exec() != PreflightDialog.Accepted:
                 return
+        elif any(level == BLOCK for level, _ in items):
+            return
+        self.start_line = start_line
         self.running = True
         self.paused = False
         self.t_start = time.monotonic()
@@ -335,9 +342,44 @@ class JobTab(QWidget):
         self.progress.setValue(0)
         self.preview.set_progress(0)
         self.clock.start()
-        self.ctl.start_job(self.path, self.total_lines)
+        self.ctl.start_job(self.path, self.total_lines, start_line)
         self.job_state_changed.emit(True)
         self.update_buttons()
+
+    def resume_dialog(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        from ...resume import resume_points, resume_summary
+        if not self.can_start():
+            return
+        with open(self.path, encoding="latin-1", newline=None) as fh:
+            lines = fh.read().splitlines()
+        choices, values = [], []
+        if self.resume_line > 1:
+            choices.append(f"Son durduğu yer: satır {self.resume_line:,}".replace(",", "."))
+            values.append(self.resume_line)
+        for n, t in resume_points(lines):
+            choices.append(f"T{t} başlangıcı: satır {n:,}  (takım değişiminden hemen sonra, en güvenli)"
+                           .replace(",", "."))
+            values.append(n)
+        choices.append("Satır numarasını elle gir…")
+        values.append(None)
+        item, ok = QInputDialog.getItem(self, "Kaldığı yerden devam",
+                                        "Nereden devam edilsin?\n(Takım değişimi noktaları en güvenlisidir; "
+                                        "ortadan devamda takım son konuma üstten iner.)",
+                                        choices, 0, False)
+        if not ok:
+            return
+        line = values[choices.index(item)]
+        if line is None:
+            line, ok = QInputDialog.getInt(self, "Kaldığı yerden devam", "Satır numarası:",
+                                           max(2, self.resume_line), 2, len(lines))
+            if not ok:
+                return
+        info = resume_summary(self.ctl.cfg, lines, line)
+        if QMessageBox.question(self, "Kaldığı yerden devam",
+                                f"Satır {line}'den devam edilecek.\n{info}") != QMessageBox.Yes:
+            return
+        self.start(confirm=True, start_line=line)
 
     def toggle_pause(self) -> None:
         if not self.running:
@@ -388,6 +430,7 @@ class JobTab(QWidget):
         self.time_lbl.setText(f"Geçen: {hms(el)}   Kalan: {eta}")
 
     def _on_finished(self, ok: bool, msg: str) -> None:
+        self.resume_line = 0 if ok else self.ctl.last_job_line
         self.running = False
         self.paused = False
         self.pause_btn.setText("DURAKLAT")

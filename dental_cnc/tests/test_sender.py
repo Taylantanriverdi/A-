@@ -159,3 +159,39 @@ def test_fake_realtime_motion(cfg):
     assert 0.25 < el < 1.5, el
     assert abs(fake.m["X"] - (-30)) < 1e-6
     g.close()
+
+
+def test_resume_after_tool_change_runs_to_end(cfg, tmp_path):
+    from dentalcnc.resume import resume_ops, resume_points
+    pts = resume_points(SAMPLE)
+    assert pts and pts[0][1] == 1
+    start = pts[0][0]
+    fake, g, runner, msgs, pauses, prog = make(cfg, tmp_path, tool=0)
+    runner.run(resume_ops(cfg, SAMPLE, start, current_tool=0))
+    assert runner.state.tool == 0                       # dosyanin sonunda T0 M6
+    assert "M61 Q1" in fake.log                         # once T1 takildi
+    assert min(prog) >= start                           # onceki satirlar gonderilmedi
+    g.close()
+
+
+def test_resume_mid_path_approaches_from_above(cfg):
+    from dentalcnc.ops import Gcode, Probe
+    from dentalcnc.resume import resume_ops
+    i = next(n for n, l in enumerate(SAMPLE, 1) if l.startswith("G01 X-1.902"))
+    ops = list(resume_ops(cfg, SAMPLE, i, current_tool=1))
+    g = [o.text for o in ops if isinstance(o, Gcode)]
+    assert any(isinstance(o, Probe) and o.purpose == "measure" for o in ops)  # ayni takim: yeniden olc
+    assert "S22000 M3" in g and "M7" in g
+    k = g.index("G90 G0 Z10.42")
+    assert g[k - 1] == "G90 G0 X-2.347 Y24.624" and g[k + 1] == "G1 Z7.42 F300"
+    assert g[k + 2] == "G1 G90 F2000"                   # programin modal durumu (onceki G01 F2000)
+    assert g[k + 3].startswith("G01 X-1.902")
+
+
+def test_tool_life_counter(cfg, tmp_path):
+    state = MachineState.load(tmp_path / "s.json")
+    state.tool_info(2)["life_min"] = 1.0
+    state.add_cut_time(2, 90)
+    assert state.tool_left_min(2) == -0.5
+    state.save()
+    assert MachineState.load(tmp_path / "s.json").tools["2"]["used_s"] == 90

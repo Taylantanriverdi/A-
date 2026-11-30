@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from .config import MachineConfig
+from .grbl_codes import explain
 from .grbl import RT_HOLD, RT_RESUME, GrblClient, GrblError
 from .ops import (AssertTool, Comment, Gcode, LengthCheck, Message, Op, Output,
                   Pause, Probe, SetTool, SetToolLength, WaitInput)
@@ -30,24 +31,53 @@ class JobAborted(JobError):
     pass
 
 
+DEFAULT_TOOL_LIFE_MIN = 60.0
+
+
 @dataclass
 class MachineState:
-    """Kalici durum (Eding #5008 gibi): mildeki takim ve referans olcumler."""
+    """Kalici durum (Eding #5008 gibi): mildeki takim, referans olcumler,
+    magazin/frez omru ve spindle calisma saati."""
     tool: int = 0
     ref_touch: dict = field(default_factory=dict)  # "takim" -> temas Z (makine)
+    tools: dict = field(default_factory=dict)      # "n" -> {name, life_min, used_s, present}
+    spindle_s: float = 0.0                         # toplam spindle calisma suresi
     path: Optional[Path] = None
 
     @classmethod
     def load(cls, path: Path) -> "MachineState":
         try:
             d = json.loads(Path(path).read_text())
-            return cls(tool=int(d.get("tool", 0)), ref_touch=d.get("ref_touch", {}), path=Path(path))
+            return cls(tool=int(d.get("tool", 0)), ref_touch=d.get("ref_touch", {}),
+                       tools=d.get("tools", {}), spindle_s=float(d.get("spindle_s", 0.0)),
+                       path=Path(path))
         except (OSError, ValueError):
             return cls(path=Path(path))
 
     def save(self) -> None:
         if self.path:
-            self.path.write_text(json.dumps({"tool": self.tool, "ref_touch": self.ref_touch}, indent=2))
+            data = {"tool": self.tool, "ref_touch": self.ref_touch, "tools": self.tools,
+                    "spindle_s": round(self.spindle_s, 1)}
+            tmp = Path(str(self.path) + ".tmp")
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+            tmp.replace(self.path)
+
+    def tool_info(self, n: int) -> dict:
+        """Takim kaydi (yoksa varsayilanla olusturur)."""
+        t = self.tools.setdefault(str(n), {})
+        t.setdefault("name", "")
+        t.setdefault("life_min", DEFAULT_TOOL_LIFE_MIN)
+        t.setdefault("used_s", 0.0)
+        t.setdefault("present", True)
+        return t
+
+    def add_cut_time(self, n: int, seconds: float) -> None:
+        if n > 0 and seconds > 0:
+            self.tool_info(n)["used_s"] += seconds
+
+    def tool_left_min(self, n: int) -> float:
+        t = self.tool_info(n)
+        return t["life_min"] - t["used_s"] / 60.0
 
 
 def _default_pause(text: str, code: int) -> bool:
@@ -95,7 +125,7 @@ class JobRunner:
             self.on_progress(self.acked_line)
         if err:
             self._emergency()
-            raise JobError(f"grblHAL hatası {err}", tag if isinstance(tag, int) else None)
+            raise JobError(explain(f"grblHAL hatası {err}"), tag if isinstance(tag, int) else None)
 
     def _emergency(self) -> None:
         try:

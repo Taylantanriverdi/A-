@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QHBoxL
 from .. import __version__
 from ..config import MachineConfig
 from ..grbl import Status
+from ..grbl_codes import explain
 from .controller import DEFAULT_STATE, MachineController
 from .widgets.calibration_tab import CalibrationTab
 from .widgets.connection import ConnectionBar
@@ -179,7 +180,9 @@ class MainWindow(QMainWindow):
         if st.state.startswith("Alarm") and not alarm:
             alarm = "ALARM"
         if alarm:
-            alarm += "  →  HOME yapın veya Kilit aç ($X)"
+            alarm = explain(alarm)
+            if "—" not in alarm:
+                alarm += "  →  HOME yapın veya Kilit aç ($X)"
         self.dro.update_status(st, alarm)
         if st.mpos:
             self.job.preview.set_tool_position(st.wpos)
@@ -193,7 +196,7 @@ class MainWindow(QMainWindow):
             return  # is sekmesi kendi mesajini gosterir
         self.last_error = (name, err)
         if not self.quiet:
-            QMessageBox.critical(self, name, err.split("\n")[0])
+            QMessageBox.critical(self, name, explain(err.split("\n")[0]))
 
     def _on_log(self, level: str, text: str) -> None:
         if level in ("warn", "error"):

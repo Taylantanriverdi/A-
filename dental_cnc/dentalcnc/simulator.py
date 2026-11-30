@@ -46,6 +46,7 @@ class SimReport:
     errors: list = field(default_factory=list)
     length_checks: list = field(default_factory=list)
     # kaynak satir -> o satira kadar gecen tahmini sure (ilerleme/kalan sure icin)
+    tool_cut_s: dict = field(default_factory=dict)   # takim -> tahmini kesim (G1) suresi
     line_no: array = field(default_factory=lambda: array("i"))
     line_t: array = field(default_factory=lambda: array("d"))
 
@@ -105,7 +106,10 @@ class Simulator:
             self.r.g0_moves += 1
         else:
             f = max(self.feed, 1e-6)
-            self.r.time_feed_s += max(dist / f * 60.0, axis_t)
+            dt = max(dist / f * 60.0, axis_t)
+            self.r.time_feed_s += dt
+            if self.tool and not getattr(self, "_probing", False):
+                self.r.tool_cut_s[self.tool] = self.r.tool_cut_s.get(self.tool, 0.0) + dt
             xyz = math.sqrt(d["X"] ** 2 + d["Y"] ** 2 + d["Z"] ** 2)
             self.r.time_feed_xyz_s += max(xyz / f * 60.0, axis_t) if xyz else axis_t
             self.r.g1_moves += 1
@@ -232,5 +236,7 @@ class Simulator:
                 self._note(self.r.errors, "prob temas etmedi (milde takım yok?)")
         saved = self.feed
         self.feed = op.feed
+        self._probing = True
         self._move_to(target, rapid=False)
+        self._probing = False
         self.feed = saved

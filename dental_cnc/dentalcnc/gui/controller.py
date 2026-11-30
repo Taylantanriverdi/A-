@@ -94,6 +94,10 @@ class MachineController(QObject):
         self.conn_desc = ""
         from .live import LiveState
         self.live = LiveState(cfg)
+        self.homed = False             # bu baglantida basarili HOME yapildi mi
+        self.last_job_line = 0         # son isin ulastigi kaynak satir (devam icin)
+        self._cut_t: float | None = None
+        self._cut_saved = 0.0
         self.live.set_tool(self.state.tool)
         self.status = Status()
         self.runner: Optional[JobRunner] = None
@@ -155,6 +159,7 @@ class MachineController(QObject):
             self.transport, self.grbl, self.conn_desc = t, g, desc
             if kind == "fake":
                 g.command(f"M61 Q{self.state.tool}")
+            self.homed = False
             self.live.set_connected(desc)
             self.live.set_tool(self.state.tool)
             self.connected_changed.emit(True, desc)
@@ -196,7 +201,27 @@ class MachineController(QObject):
     def _on_status(self, st: Status) -> None:  # okuma is parcacigi
         self.status = st
         self.live.set_status(st)
+        if st.state.startswith("Alarm"):
+            self.homed = False
+        self._count_cut_time(st)
         self.status_changed.emit(st)
+
+    def _count_cut_time(self, st: Status) -> None:
+        """Spindle donerken calisma suresini takima (frez omru) ve spindle saatine ekler."""
+        now = st.time or time.time()
+        spinning = self.live.snapshot()["rpm"] > 0
+        if self._cut_t is not None and spinning:
+            dt = min(max(now - self._cut_t, 0.0), 1.0)
+            self.state.spindle_s += dt
+            if st.state.startswith("Run"):
+                self.state.add_cut_time(self.state.tool, dt)
+            if now - self._cut_saved > 30:
+                self._cut_saved = now
+                try:
+                    self.state.save()
+                except OSError:
+                    pass
+        self._cut_t = now if spinning else None
 
     def _poll(self) -> None:
         g = self.grbl
@@ -247,7 +272,9 @@ class MachineController(QObject):
         def task():
             g = self._require()
             g.alarm = None
+            self.homed = False
             g.command("$H", timeout=300)
+            self.homed = True
         self.worker.submit("Homing (tüm eksenler)", task)
 
     def unlock(self) -> None:
@@ -262,6 +289,7 @@ class MachineController(QObject):
             self.runner.abort()
         if self.grbl is not None:
             self.grbl.reset()
+            self.homed = False
             self.log.emit("warn", "Soft reset gönderildi")
 
     def feed_hold(self) -> None:
@@ -336,13 +364,38 @@ class MachineController(QObject):
         """Eding lehcesindeki satirlari (orn. 'T2 M6', 'GOSUB Z_SAFE') cevirip calistir."""
         self.run_ops(name, lambda: Translator(self.cfg, start_tool=self.state.tool).translate(lines))
 
-    def start_job(self, path: Path, total_lines: int) -> None:
+    def history_path(self) -> Path:
+        base = Path(self.cfg.path).parent if self.cfg.path else Path.home()
+        return base / "is_gecmisi.csv"
+
+    def _log_history(self, path: Path, start_line: int, t0: float, ok: bool, msg: str,
+                     tools: list) -> None:
+        import csv
+        hp = self.history_path()
+        new = not hp.exists()
+        try:
+            with open(hp, "a", newline="", encoding="utf-8-sig") as fh:
+                w = csv.writer(fh, delimiter=";")
+                if new:
+                    w.writerow(["Başlangıç", "Bitiş", "Süre (dk)", "Dosya", "Başlangıç satırı",
+                                "Sonuç", "Takımlar", "Mesaj"])
+                w.writerow([time.strftime("%Y-%m-%d %H:%M", time.localtime(t0)),
+                            time.strftime("%Y-%m-%d %H:%M"), f"{(time.time() - t0) / 60:.1f}",
+                            Path(path).name, start_line, "TAMAM" if ok else "DURDU",
+                            " ".join(f"T{t}" for t in tools), msg])
+        except OSError as e:
+            self.log.emit("warn", f"İş geçmişi yazılamadı: {e}")
+
+    def start_job(self, path: Path, total_lines: int, start_line: int = 1) -> None:
         self.live.set_job(Path(path).name, total_lines)
+        self.last_job_line = 0
+
         def task():
             last = [0.0]
 
             def progress(line):
                 now = time.monotonic()
+                self.last_job_line = max(self.last_job_line, line)
                 if now - last[0] > 0.1 or line >= total_lines:
                     last[0] = now
                     self.job_progress.emit(line)
@@ -351,18 +404,34 @@ class MachineController(QObject):
             self.runner = runner
             self.job_active = True
             tool_before = self.state.tool
+            tools_used: list = []
+            emit_tool = runner.on_tool
+
+            def on_tool(t):
+                if t and t not in tools_used:
+                    tools_used.append(t)
+                emit_tool(t)
+            runner.on_tool = on_tool
+            t0 = time.time()
             ok, msg = False, ""
             try:
-                with open(path, encoding="latin-1", newline=None) as fh:
-                    runner.run(Translator(self.cfg, start_tool=self.state.tool).translate(fh))
+                if start_line > 1:
+                    from ..resume import resume_ops
+                    with open(path, encoding="latin-1", newline=None) as fh:
+                        lines = fh.read().splitlines()
+                    runner.run(resume_ops(self.cfg, lines, start_line, self.state.tool))
+                else:
+                    with open(path, encoding="latin-1", newline=None) as fh:
+                        runner.run(Translator(self.cfg, start_tool=self.state.tool).translate(fh))
                 ok, msg = True, "İş tamamlandı"
             except JobAborted as e:
                 msg = f"İş durduruldu: {e}"
-            except (JobError, TranslationError, GrblError) as e:
+            except (JobError, TranslationError, GrblError, ValueError) as e:
                 msg = str(e)
             finally:
                 self.runner = None
                 self.job_active = False
+                self._log_history(path, start_line, t0, ok, msg, tools_used)
                 if self.state.tool != tool_before:
                     self.tool_changed.emit(self.state.tool)
                 self.job_finished.emit(ok, msg)
