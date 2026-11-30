@@ -210,6 +210,7 @@ class JobTab(QWidget):
             self.analyze_finished.emit(False)
         self.path = None
         self.report = None
+        self.analyze_error = None
         self.stock = None
         self._drop_stock_worker()
         self._stock_then = None
@@ -233,6 +234,7 @@ class JobTab(QWidget):
             return
         self.path = Path(path)
         self.report = None
+        self.analyze_error = None
         self.stock = None
         self._drop_stock_worker()
         self._stock_then = None
@@ -293,7 +295,9 @@ class JobTab(QWidget):
     def _on_analyze_failed(self, msg: str) -> None:
         self.analyze_bar.setVisible(False)
         self.report = None
-        self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
+        self.analyze_error = msg
+        self.report_view.setHtml(f"<b style='color:#ff4d4f'>Analiz yapılamadı</b><br>{msg}")
+        self.ctl.log.emit("error", f"Analiz yapılamadı ({self.path.name if self.path else ''}): {msg}")
         self.analyze_finished.emit(False)
         self.update_buttons()
 

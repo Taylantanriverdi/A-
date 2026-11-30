@@ -735,3 +735,15 @@ def test_reset_unloads_job_and_homes(app, win, tmp_path):
     assert all(abs(fake.m[a] - win.ctl.cfg.mach(a, 0.0)) < 1e-6 for a in "XY")
     win.production.refresh()
     assert "iş seçin" in win.production.file.text() and win.production.t_left.text() == "—"
+
+
+def test_analysis_error_is_shown(app, win, tmp_path):
+    connect(app, win)
+    nc = tmp_path / "bozuk.nc"
+    nc.write_text("G0 X1\nG92 X0\nM30\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: getattr(win.job, "analyze_error", None), 20)
+    win.production.refresh()
+    assert "Analiz yapılamadı" in win.production.status.text()
+    assert "analiz hatası" in win.production.b_start.reason
+    assert win.production.s_report.isEnabled()

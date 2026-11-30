@@ -539,6 +539,7 @@ class ProductionPage(QWidget):
         else:
             for w in (self.t_el, self.t_left, self.t_end):
                 w.setText("—")
+        self.t_left.set_color(RUN if (running or r) else MUTED)
         self.t_line.setText(f"{job.cur_line:,} / {job.total_lines:,}".replace(",", " ") if job.total_lines else "—")
         self.line_head.setText(f"satır {job.cur_line:,}".replace(",", ".") if running else "")
         if r is not None:
@@ -551,6 +552,10 @@ class ProductionPage(QWidget):
                 n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
                 msg += f"  ·  <span style='color:{ERR}'>Analizde {n} sorun (ANALİZ RAPORU)</span>"
             self.status.setText(msg)
+        elif job.path and getattr(job, "analyze_error", None):
+            import html
+            self.status.setText(f"<b style='color:{ERR}'>Analiz yapılamadı:</b> "
+                                f"<span style='color:{ERR}'>{html.escape(job.analyze_error[:220])}</span>")
         elif job.path and not busy_bg:
             self.status.setText("Analiz ediliyor…")
         else:
@@ -637,7 +642,9 @@ class ProductionPage(QWidget):
             ok = con and not running and job.report is not None and not estop and not busy and not alarm
             reason = (es if estop else nocon if not con else "çalışıyor" if running else
                       "ALARM: önce RESET ya da HOME" if alarm else
-                      "önce iş seçin" if job.path is None else "analiz bekleniyor" if job.report is None else
+                      "önce iş seçin" if job.path is None else
+                      "analiz hatası (ANALİZ RAPORU)" if getattr(job, "analyze_error", None) else
+                      "analiz bekleniyor" if job.report is None else
                       "makine meşgul")
             self.b_start.set_state(ok, reason)
         self.b_pause.set_state(running and not paused, "duraklatılmış" if paused else "iş yok")
@@ -671,7 +678,7 @@ class ProductionPage(QWidget):
         else:
             self.s_alarm.set_state(estop or con, nocon)
         self.s_resume.set_state(job.can_start() and not alarm, "ALARM: önce RESET" if alarm else why_job if running else "yarım iş yok / kart bağlı değil")
-        self.s_report.set_state(job.report is not None, "önce iş seçin")
+        self.s_report.set_state(job.report is not None or bool(getattr(job, "analyze_error", None)), "önce iş seçin")
         self.s_stl.set_state(job.report is not None and not job.stock_busy and not running,
                              why_job if running else "hesaplanıyor" if job.stock_busy else "önce iş seçin")
         for b in (self.ov_minus, self.ov_plus):

@@ -178,3 +178,16 @@ def test_dangerous_probe_params_block_job(cfg):
     c = auto_cfg(cfg)
     c.vars[4001] = c.vars[4000] - 1      # yaklasma alma Z'nin altinda: yuvaya carpar
     assert any("#4001" in p for p in param_problems(c))
+
+
+def test_eding_syntax_variants():
+    from dentalcnc.translator import Translator
+    c = MachineConfig.load(TEST_CONFIG)
+    tr = Translator(c, start_tool=1)
+    tr._src = 1
+    out = lambda l: [getattr(o, "text", "") for o in tr.translate_line(l)]   # noqa: E731
+    assert out("N544 (RETRACT TO SAFE HEIGHT)") == ["RETRACT TO SAFE HEIGHT"]
+    assert out("O1234") == ["program O1234"]
+    assert "G0 X1" in out("/G0 X1 (yorum")
+    assert "G1 X1 F100" in out("G64 G1 X1 F100")
+    assert out("G53 G0 Z0")[0].startswith("G53 G0 Z")

@@ -108,6 +108,8 @@ class Translator:
         if not line or line == "%":
             return
         code = line.split(";", 1)[0].strip().upper()
+        if code.startswith("/"):                 # blok atlama isareti: Eding'de kapali, satir calisir
+            code = code[1:].strip()
         if not code:
             return
         if code.startswith("("):
@@ -117,12 +119,20 @@ class Translator:
         if "(" in code:
             note = " ".join(m.strip() for m in COMMENT_RE.findall(code))
             code = COMMENT_RE.sub(" ", code).strip()
-            if "(" in code or ")" in code:
-                raise TranslationError(f"kapanmamış açıklama parantezi: {line!r}", self._src)
+            if "(" in code:                      # kapanmamis parantez: satir sonuna kadar aciklama (Eding)
+                code, _, rest = code.partition("(")
+                note = (note + " " + rest).strip()
+                code = code.strip()
+            if ")" in code:
+                raise TranslationError(f"açılmamış açıklama parantezi: {line!r}", self._src)
             if note:
                 yield Comment(src=self._src, text=note)
             if not code:
                 return
+        # program numarasi 'O1234': hareket yok
+        if re.match(r"^O\s*\d+$", code):
+            yield Comment(src=self._src, text=f"program {code}")
+            return
         # Eding degisken atamasi '#4100 = 0' (sabit deger): hareket yok. Makine ayarina YAZILMAZ
         # (analiz machine.json'u degistirmesin); yalniz bu cevirinin yerel degiskeni
         m = VAR_SET_RE.match(code)
@@ -175,6 +185,28 @@ class Translator:
             elif m == 9:
                 self.prog_coolant.clear()
 
+        # yol modu G61/G64 (Eding): grblHAL kendi koseleme ayarini kullanir, satir dusurulur
+        if any(g in (61, 61.1, 64) for g in g_codes):
+            others = [(L, v) for L, v in words if not (L == "G" and v in (61, 61.1, 64)) and L != "P"]
+            yield Comment(src=self._src, text="yol modu G61/G64 yok sayıldı")
+            if not others:
+                return
+            words = others
+            g_codes = [v for L, v in words if L == "G"]
+        # G53: Eding makine koordinati -> grblHAL makine koordinati (makine ofseti eklenir)
+        if 53 in g_codes:
+            axes = {L: v for L, v in words if L in "XYZAB"}
+            other = [(L, v) for L, v in words if L not in "XYZABGF"]
+            gs = [g for g in g_codes if g != 53]
+            if other or any(g not in (0, 1) for g in gs) or not axes:
+                raise TranslationError(f"G53 yalnız G0/G1 ve eksenlerle destekleniyor: {line!r}", self._src)
+            feed = next((v for L, v in words if L == "F"), None)
+            motion = "G1" if (gs and gs[-1] == 1) else "G0"
+            if motion == "G1" and not feed:
+                feed = self.prog_feed or 300.0
+            yield self.g53(motion, feed if motion == "G1" else None, **axes)
+            yield from self.restore_program_state(motion_only=True)
+            return
         if 30 in g_codes:
             if len(words) != 1:
                 raise TranslationError("G30 sadece eksensiz destekleniyor", self._src)
