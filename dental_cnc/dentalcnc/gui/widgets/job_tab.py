@@ -15,7 +15,7 @@ from ...config import AXES
 from ...simulator import SimReport
 from ..controller import MachineController
 from ..workers import AnalyzeWorker, Sim3DWorker, StlExportWorker, StockWorker, Toolpath
-from .preflight import BLOCK, PreflightDialog, preflight_items
+from .preflight import BLOCK, WARN, preflight_items
 from .preview import ToolpathView
 
 
@@ -497,13 +497,18 @@ class JobTab(QWidget):
             return
         items = preflight_items(self.ctl, self.report, start_line)
         self.last_preflight = items
-        if confirm:
-            title = (f"{self.path.name}" if start_line <= 1 else
-                     f"{self.path.name} — kaldığı yerden devam, satır {start_line:,}".replace(",", "."))
-            if PreflightDialog(title, items, self).exec() != PreflightDialog.Accepted:
-                return
-        elif any(level == BLOCK for level, _ in items):
+        # is oncesi kontrol penceresi yok: engelleyici durum varsa is baslamaz ve nedeni gosterilir,
+        # uyarilar son olaylara yazilir
+        blocks = [t for level, t in items if level == BLOCK]
+        if blocks:
+            for t in blocks:
+                self.ctl.log.emit("error", f"İş başlatılamadı: {t}")
+            if confirm and not getattr(self, "quiet", False):
+                QMessageBox.warning(self, "İş başlatılamadı", "\n\n".join(blocks))
             return
+        for level, t in items:
+            if level == WARN:
+                self.ctl.log.emit("warn", t)
         self.start_line = start_line
         self.running = True
         self.paused = False
