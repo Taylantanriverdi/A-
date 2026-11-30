@@ -141,6 +141,7 @@ class MaintenanceTab(QWidget):
         if self.ctl.state.path:
             out["state.json"] = Path(self.ctl.state.path)
         out["is_gecmisi.csv"] = self.ctl.history_path()
+        out["bloklar.csv"] = self.ctl.history_path().with_name("bloklar.csv")   # blok numaralari
         return {k: p for k, p in out.items() if p.exists()}
 
     def backup(self, out: Path | None = None) -> Path | None:
@@ -169,7 +170,8 @@ class MaintenanceTab(QWidget):
                 names = set(z.namelist())
                 if "machine.json" not in names:
                     raise ValueError("yedekte machine.json yok")
-                data = {n: z.read(n) for n in ("machine.json", "state.json", "is_gecmisi.csv") if n in names}
+                data = {n: z.read(n) for n in ("machine.json", "state.json", "is_gecmisi.csv", "bloklar.csv")
+                        if n in names}
             tmp = Path(str(self.ctl.cfg.path) + ".geriyukle")
             tmp.write_bytes(data["machine.json"])
             MachineConfig.load(tmp)           # gecerli mi?
@@ -183,7 +185,8 @@ class MaintenanceTab(QWidget):
                             "değiştirilecek (mevcutlar .onceki olarak saklanır). Devam?"):
             return False
         targets = {"machine.json": Path(self.ctl.cfg.path), "state.json": Path(self.ctl.state.path),
-                   "is_gecmisi.csv": self.ctl.history_path()}
+                   "is_gecmisi.csv": self.ctl.history_path(),
+                   "bloklar.csv": self.ctl.history_path().with_name("bloklar.csv")}
         for name, raw in data.items():
             t = targets[name]
             if t.exists():
