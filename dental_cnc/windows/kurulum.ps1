@@ -34,8 +34,23 @@ if ((Resolve-Path $Kaynak).Path -ne (Resolve-Path $Hedef).Path) {
             Copy-Item $_.FullName (Join-Path $Hedef "machine.yeni.json") -Force
             return
         }
-        Copy-Item -Path $_.FullName -Destination $dst -Recurse -Force
+        if ($_.PSIsContainer) {
+            # Copy-Item mevcut klasorun ICINE kopyalar (nucleo\dentalcnc\dentalcnc).
+            # robocopy klasorleri dogru birlestirir.
+            & robocopy $_.FullName $dst /E /XD __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { Yaz "HATA: $($_.Name) kopyalanamadi (robocopy $LASTEXITCODE)" "Red"; exit 1 }
+            $global:LASTEXITCODE = 0
+        } else {
+            Copy-Item -Path $_.FullName -Destination $dst -Force
+        }
     }
+    # Eski surumlerin biraktigi ic ice kopyalari temizle
+    foreach ($d in @("dentalcnc", "tests", "docs", "firmware", "windows")) {
+        $ic = Join-Path (Join-Path $Hedef $d) $d
+        if (Test-Path $ic) { Remove-Item -Recurse -Force $ic; Yaz "  eski ic ice klasor silindi: $ic" "Yellow" }
+    }
+    Get-ChildItem -Path $Hedef -Recurse -Directory -Filter __pycache__ -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notlike "*\.venv\*" } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # ---------------------------------------------------------------- python
