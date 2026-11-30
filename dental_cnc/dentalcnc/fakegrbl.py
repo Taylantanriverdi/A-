@@ -26,6 +26,7 @@ class FakeGrbl(Transport):
         self.line_delay = line_delay
         self.time_scale = time_scale
         self._anim = None          # (baslangic, hedef, t0, sure)
+        self.feed_ov = 100         # ilerleme orani (%)
         self._anim_cancel = False
         self._hold_pos = None
         self._vend = 0.0
@@ -83,6 +84,8 @@ class FakeGrbl(Transport):
 
     def _animate(self, before: dict, line: str) -> None:
         dur = self._duration(before, line) / self.time_scale
+        if self.motion != 0 and not line.upper().startswith("G4"):
+            dur *= 100.0 / max(self.feed_ov, 1)
         if dur <= 0:
             return
         self._anim_cancel = False
@@ -153,7 +156,7 @@ class FakeGrbl(Transport):
 
     # --------------------------------------------------------- Transport
     def write(self, data: bytes) -> None:
-        if not any(c in data for c in b"?!~\x18"):
+        if not any(c in data for c in b"?!~\x18") and not any(b >= 0x80 for b in data):
             with self.cv:
                 self.inbuf += data
                 self.max_inflight = max(self.max_inflight, len(self.inbuf))
@@ -171,6 +174,9 @@ class FakeGrbl(Transport):
             elif c == b"~":
                 if self.state.startswith("Hold"):
                     self.state = "Idle"
+            elif c in (b"\x90", b"\x91", b"\x92", b"\x93", b"\x94"):
+                step = {b"\x90": 0, b"\x91": 10, b"\x92": -10, b"\x93": 1, b"\x94": -1}[c]
+                self.feed_ov = 100 if step == 0 else max(10, min(200, self.feed_ov + step))
             elif c == b"\x85":
                 pass  # jog iptal: hareketler aninda bittigi icin bir sey yapma
             elif c == b"\x18":
@@ -211,7 +217,7 @@ class FakeGrbl(Transport):
         spd = self.spindle_speed if self.spindle_on else 0
         acc = ("S" if self.spindle_on else "") + ("F" if 8 in self.coolant else "") + \
               ("M" if 7 in self.coolant else "")
-        extra = f"|A:{acc}" if acc else ""
+        extra = (f"|A:{acc}" if acc else "") + f"|Ov:{self.feed_ov},100,100"
         self._emit(f"<{st}|MPos:{self._fmt(self._live_pos())}|FS:{self.feed:.0f},{spd:.0f}"
                    f"|WCO:{self._fmt(wco)}{extra}>")
 

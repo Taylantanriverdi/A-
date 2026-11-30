@@ -315,7 +315,7 @@ class Translator:
 
         self.tool = new
         yield SetTool(src=self._src, tool=new)
-        yield self._msg(f"T{cur} yerine T{new} takildi")
+        yield self._msg(f"T{cur} yerine T{new} takıldı")
         if new != 0:
             yield from self.sub_user_1()
             if manual:
@@ -369,14 +369,14 @@ class Translator:
         # (Eding #5008) icin hemen T0 kaydedilir.
         yield SetTool(src=self._src, tool=0, released=True)
         yield self.g53(A=self.g54["A"], B=self.g54["B"])
-        yield self._msg(f"Takım {t} birakildi")
+        yield self._msg(f"Takım {t} bırakıldı")
         if self.v(4006) != 0:
             yield self.out("out_clamp_open", False)
             yield from self.is_empty_tool()
             yield self.out("out_clamp_open", True)
 
     def pick_tool(self, t: int) -> Iterator[Op]:
-        yield self._msg(f"Takım {t} aliniyor")
+        yield self._msg(f"Takım {t} alınıyor")
         if t == 0:
             yield self.out("out_clamp_open", False)
             yield self.g53(Z=self.cfg.safe_z)

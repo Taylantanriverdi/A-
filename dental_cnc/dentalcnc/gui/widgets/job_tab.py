@@ -225,6 +225,9 @@ class JobTab(QWidget):
         self.progress.setRange(0, 1000)
         self.progress.setValue(0)
         self.progress.setFormat("%0")
+        if getattr(self, "autostart", False):
+            self.autostart = False
+            QTimer.singleShot(0, lambda: self.start(confirm=not getattr(self, "quiet", False)))
         self.update_buttons()
 
     def _on_analyze_failed(self, msg: str) -> None:
@@ -312,7 +315,7 @@ class JobTab(QWidget):
     # ---------------------------------------------------------- calistir
     def can_start(self) -> bool:
         return (self.report is not None and self.ctl.is_connected and not self.running
-                and not self.ctl.worker.busy)
+                and not self.ctl.worker.busy and not self.ctl.estop)
 
     def update_buttons(self) -> None:
         self.start_btn.setEnabled(self.can_start())

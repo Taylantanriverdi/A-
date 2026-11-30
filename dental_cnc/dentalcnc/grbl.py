@@ -41,6 +41,7 @@ class Status:
     speed: float = 0.0
     pins: str = ""
     acc: Optional[str] = None       # |A: alani (S/C spindle, F flood, M mist); None = rapor yok
+    feed_ov: Optional[int] = None   # |Ov: ilerleme orani (%)
     time: float = 0.0
 
     @property
@@ -139,7 +140,8 @@ class GrblClient:
         self.messages.append(line)
 
     def _parse_status(self, state: str, rest: str) -> None:
-        st = Status(state=state, wco=dict(self.status.wco), time=time.time())
+        st = Status(state=state, wco=dict(self.status.wco), time=time.time(),
+                    feed_ov=self.status.feed_ov)
         for part in rest.split("|")[1:]:
             key, _, val = part.partition(":")
             if key == "MPos":
@@ -155,6 +157,11 @@ class GrblClient:
                 st.pins = val
             elif key == "A":
                 st.acc = val
+            elif key == "Ov":
+                try:
+                    st.feed_ov = int(float(val.split(",")[0]))
+                except ValueError:
+                    pass
         if not st.mpos:
             st.mpos = dict(self.status.mpos)
         if state.startswith("Alarm"):

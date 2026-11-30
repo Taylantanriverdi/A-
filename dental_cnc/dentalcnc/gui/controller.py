@@ -82,6 +82,7 @@ class MachineController(QObject):
     tool_changed = Signal(int)
     pause_requested = Signal(str, int)     # metin, kod (ana is parcacigina)
     settings_read = Signal(list)           # $$ satirlari
+    estop_changed = Signal(bool)           # yazilim ACIL STOP kilidi
     offsets_read = Signal(dict)            # {"G54": {...}, "G92": {...}}
 
     def __init__(self, cfg: MachineConfig, state_path: Path | str = DEFAULT_STATE, parent=None):
@@ -96,6 +97,9 @@ class MachineController(QObject):
         self.live = LiveState(cfg)
         self.homed = False             # bu baglantida basarili HOME yapildi mi
         self.last_job_line = 0         # son isin ulastigi kaynak satir (devam icin)
+        self.estop = False             # yazilim ACIL STOP kilidi (kalici; MainWindow saklar)
+        self.last_slot: Optional[str] = None   # son YUVAYA GIT yapilan yuva (YAKLAS icin)
+        self.clean_stage = 0           # TEMIZLIK (0) -> PARK (1)
         self._cut_t: float | None = None
         self._cut_saved = 0.0
         self.live.set_tool(self.state.tool)
@@ -250,12 +254,67 @@ class MachineController(QObject):
             raise GrblError("kart bağlı değil")
         return self.grbl
 
+    # ------------------------------------------------------- ACIL STOP
+    def _blocked(self, name: str = "") -> bool:
+        """ACIL STOP kilidi varken hicbir hareket/komut gonderilmez."""
+        if self.estop:
+            self.log.emit("error", f"ACİL STOP basılı: '{name}' gönderilmedi. Önce kilidi kaldırın.")
+            return True
+        return False
+
+    def emergency_stop(self) -> None:
+        """Yazilim ACIL STOP: isi keser, karti resetler, spindle/sogutma/ufleme kapatilir; kilit kalir."""
+        first = not self.estop
+        self.estop = True
+        self.last_slot = None
+        if self.runner is not None:
+            self.runner.abort()
+        g = self.grbl
+        if g is not None:
+            try:
+                g.realtime(RT_HOLD)
+                g.reset()
+            except Exception:
+                pass
+            self.homed = False
+            threading.Thread(target=self._estop_cleanup, args=(g,), daemon=True).start()
+        if first:
+            self.log.emit("error", "ACİL STOP: iş kesildi, kart resetlendi. Hareketler kilitli.")
+        self.estop_changed.emit(True)
+
+    def _estop_cleanup(self, g: GrblClient) -> None:
+        g.wait_welcome(2.0)
+        io = self.cfg.io
+        for line in ("M5", "M9", f"M65 P{io.get('out_blow', 1)}"):
+            try:
+                g.command(line, timeout=3)
+            except Exception:
+                pass  # kart alarmdaysa komut reddedilir; reset zaten spindle'i durdurur
+
+    def release_estop(self) -> None:
+        self.estop = False
+        self.log.emit("warn", "ACİL STOP kilidi kaldırıldı. Makine kendiliğinden hareket etmez; "
+                              "gerekirse HOME yapın.")
+        self.estop_changed.emit(False)
+
+    # ------------------------------------------------- ilerleme orani
+    def feed_override(self, step: int) -> None:
+        """step: +10, -10 veya 0 (=%100). grblHAL gercek zamanli komutlari 0x91/0x92/0x90."""
+        cmd = {10: b"\x91", -10: b"\x92", 0: b"\x90"}[step]
+        self.realtime(cmd)
+
     def command(self, line: str, name: str | None = None) -> None:
+        if self._blocked(name or line):
+            return
+        self.last_slot = None
+
         def task():
             self._require().command(line, timeout=120)
         self.worker.submit(name or line, task)
 
     def commands(self, lines: Iterable[str], name: str) -> None:
+        if self._blocked(name):
+            return
         lines = list(lines)
 
         def task():
@@ -269,6 +328,9 @@ class MachineController(QObject):
             self.grbl.realtime(cmd)
 
     def home(self) -> None:
+        if self._blocked("HOME"):
+            return
+
         def task():
             g = self._require()
             g.alarm = None
@@ -299,13 +361,13 @@ class MachineController(QObject):
         self.realtime(RT_RESUME)
 
     def jog(self, axis: str, distance: float, feed: float) -> None:
-        if self.job_active or self.grbl is None:
+        if self.job_active or self.grbl is None or self._blocked("Jog"):
             return
         self.command(f"$J=G91 G21 {axis}{distance:.4f} F{feed:.0f}", f"Jog {axis}")
 
     def jog_continuous(self, axis: str, direction: int, feed: float) -> None:
         """Yazilim limitine kadar jog; birakinca jog_cancel cagrilir."""
-        if self.job_active or self.grbl is None or not self.status.mpos:
+        if self.job_active or self.grbl is None or not self.status.mpos or self._blocked("Jog"):
             return
         lim = self.cfg.axes[axis]
         lo, hi = self.cfg.mach(axis, lim["min"]), self.cfg.mach(axis, lim["max"])
@@ -346,19 +408,90 @@ class MachineController(QObject):
                          on_progress=on_progress or (lambda line: None),
                          on_tool=self.tool_changed.emit)
 
-    def run_ops(self, name: str, make_ops: Callable[[], Iterable[Op]]) -> None:
+    def run_ops(self, name: str, make_ops: Callable[[], Iterable[Op]],
+                keep_slot: Optional[str] = None) -> None:
         """Kisa islem akisini (takim degisimi, olcum, guvenli hareket) calistir."""
+        if self._blocked(name):
+            return
+        self.last_slot = None
+
         def task():
             runner = self._make_runner()
             self.runner = runner
             tool_before = self.state.tool
             try:
                 runner.run(make_ops())
+                if keep_slot:
+                    self.last_slot = keep_slot
             finally:
                 self.runner = None
                 if self.state.tool != tool_before:
                     self.tool_changed.emit(self.state.tool)
         self.worker.submit(name, task)
+
+    # ------------------------------------------- konumlar / yuvalar
+    def clean_or_park(self) -> str:
+        """1. basis TEMIZLIK: Z en ust, kol yatay (G54 A/B). 2. basis PARK: Z ust + G30."""
+        cfg = self.cfg
+        tr = Translator(cfg, start_tool=self.state.tool)
+        g54 = cfg.positions["g54"]
+        if self.clean_stage == 0:
+            ops = [tr.g53(Z=cfg.safe_z), tr.g53(A=g54["A"], B=g54["B"])]
+            self.run_ops("Temizlik konumu", lambda: ops)
+            self.clean_stage = 1
+            return "temizlik"
+        ops = list(tr.go_g30())
+        self.run_ops("Park (G30)", lambda: ops)
+        self.clean_stage = 0
+        return "park"
+
+    def slot_target(self, slot: str) -> Optional[dict]:
+        """Yuva hedefi (makine koordinati icin Eding degerleri). slot: '1'..'6', 'sensor', 'manuel'."""
+        v = self.cfg.var
+        if slot == "sensor":
+            if not v(4020) or not v(4021):
+                return None
+            return {"X": v(4020), "Y": v(4021), "A": self.cfg.positions["g54"]["A"],
+                    "B": self.cfg.positions["g54"]["B"]}
+        if slot == "manuel":
+            if not v(4031) or not v(4032):
+                return None
+            return {"X": v(4031), "Y": v(4032), "A": self.cfg.positions["g54"]["A"],
+                    "B": self.cfg.positions["g54"]["B"]}
+        t = int(slot)
+        if not v(4010) or not v(4010 + t):
+            return None
+        return {"X": v(4010), "Y": v(4010 + t), "A": v(4017), "B": v(4018)}
+
+    def go_slot(self, slot: str) -> bool:
+        """YUVAYA GIT: frezeye dokunmadan yuvanin ustunde durur (guvenli Z)."""
+        tgt = self.slot_target(slot)
+        if tgt is None:
+            self.log.emit("warn", f"Yuva {slot} ayarlı değil (Kalibrasyon)")
+            return False
+        tr = Translator(self.cfg, start_tool=self.state.tool)
+        ops = [tr.g53(Z=self.cfg.safe_z), tr.g53(A=tgt["A"], B=tgt["B"]), tr.g53(X=tgt["X"], Y=tgt["Y"])]
+        self.run_ops(f"Yuvaya git: {slot}", lambda: ops, keep_slot=slot)
+        return True
+
+    def approach_slot(self, slot: str) -> str:
+        """YAKLAS: yalniz mil bosken ve son YUVAYA GIT bu yuvaya yapildiysa #4001'e iner.
+        Bos dize = gonderildi, aksi halde neden."""
+        if self.state.tool != 0:
+            return f"İş milinde frez var (T{self.state.tool}): yaklaşma kapalı"
+        if self.last_slot != slot:
+            return "Önce bu yuvaya YUVAYA GİT yapın (araya hareket girmeden)"
+        if slot in ("sensor", "manuel"):
+            return "Yaklaşma yalnız takım yuvalarında"
+        tr = Translator(self.cfg, start_tool=self.state.tool)
+        op = tr.g53("G1", feed=300, Z=self.cfg.var(4001))
+        self.run_ops(f"Yaklaş: T{slot}", lambda: [op], keep_slot=slot)
+        return ""
+
+    def spindle_up(self) -> None:
+        tr = Translator(self.cfg, start_tool=self.state.tool)
+        op = tr.g53(Z=self.cfg.safe_z)
+        self.run_ops("Yukarı (Z en üst)", lambda: [op])
 
     def run_lines(self, name: str, lines: list[str]) -> None:
         """Eding lehcesindeki satirlari (orn. 'T2 M6', 'GOSUB Z_SAFE') cevirip calistir."""
@@ -387,6 +520,10 @@ class MachineController(QObject):
             self.log.emit("warn", f"İş geçmişi yazılamadı: {e}")
 
     def start_job(self, path: Path, total_lines: int, start_line: int = 1) -> None:
+        if self._blocked("İş başlat"):
+            self.job_finished.emit(False, "ACİL STOP basılı")
+            return
+        self.last_slot = None
         self.live.set_job(Path(path).name, total_lines)
         self.last_job_line = 0
 
@@ -432,6 +569,16 @@ class MachineController(QObject):
                 self.runner = None
                 self.job_active = False
                 self._log_history(path, start_line, t0, ok, msg, tools_used)
+                # yarim is kaydi (program kapansa da kalir)
+                if ok:
+                    self.state.devam = None
+                elif self.last_job_line > 1:
+                    self.state.devam = {"file": str(path), "line": int(self.last_job_line),
+                                        "time": time.strftime("%Y-%m-%d %H:%M")}
+                try:
+                    self.state.save()
+                except OSError:
+                    pass
                 if self.state.tool != tool_before:
                     self.tool_changed.emit(self.state.tool)
                 self.job_finished.emit(ok, msg)

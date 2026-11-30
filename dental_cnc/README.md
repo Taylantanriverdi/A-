@@ -2,6 +2,10 @@
 
 ![DentalMill](docs/screenshot.png)
 
+## Arayüz
+
+PrimerMill 2 düzeni: üstte durum hapı ve **ACİL STOP** (klavye: **Esc**, her pencerede), solda menü (Üretim, Takımlar, Kalibrasyon, Ayarlar, Bakım, Kayıtlar), altta son mesaj. Ayrıntılı karşılaştırma: `docs/PRIMERMILL_KARSILASTIRMA.md`.
+
 ## Hızlı başlangıç (Windows)
 1. `KURULUM.bat` dosyasına çift tıklayın. Python, gereken paketler ve masaüstü kısayolu otomatik kurulur. Dosyalar `Masaüstü\nucleo` klasörüne kopyalanır.
 2. Masaüstündeki **DentalMill** kısayolunu açın. Kart yokken "Sahte kart (demo)" ile her şeyi deneyebilirsiniz.

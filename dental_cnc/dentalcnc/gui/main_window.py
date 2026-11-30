@@ -6,9 +6,10 @@ from typing import Optional
 
 from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeyEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QHBoxLayout, QLabel,
-                               QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QScrollArea,
-                               QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QGridLayout,
+                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+                               QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QTabWidget,
+                               QTextEdit, QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..config import MachineConfig
@@ -23,6 +24,10 @@ from .widgets.dialogs import PauseDialog
 from .widgets.dro import DroPanel
 from .widgets.job_tab import JobTab
 from .widgets.maintenance_tab import MaintenanceTab
+from .widgets.primer_dialogs import CountdownDialog
+from .widgets.production import ProductionPage
+from .widgets.shell import BottomBar, NavBar, TopBar
+from .widgets.slots import SlotsPage
 from .widgets.settings_tab import SettingsTab
 from .widgets.tools_tab import ToolsTab
 
@@ -34,7 +39,7 @@ class MainWindow(QMainWindow):
                  settings: Optional[QSettings] = None):
         super().__init__()
         self.setWindowTitle(TITLE)
-        self.resize(1500, 920)
+        self.resize(1440, 900)
         self.cfg = cfg or MachineConfig.load()
         self.settings = settings or QSettings("DentalMill", "DentalMill")
         self.quiet = False  # testlerde mesaj kutularini bastirmak icin
@@ -44,57 +49,87 @@ class MainWindow(QMainWindow):
         root.setObjectName("root")
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        top = QHBoxLayout()
+        # ---- PrimerMill 2 kabugu: ust serit, sol menu, sayfalar, alt serit
+        self.top = TopBar()
+        outer.addWidget(self.top)
+        mid = QHBoxLayout()
+        mid.setContentsMargins(0, 0, 0, 0)
+        mid.setSpacing(0)
+        self.nav = NavBar()
+        mid.addWidget(self.nav)
+        self.tabs = QStackedWidget()          # sayfalar (eski adiyla 'tabs')
+        mid.addWidget(self.tabs, 1)
+        outer.addLayout(mid, 1)
+        self.bottom = BottomBar()
+        outer.addWidget(self.bottom)
+
+        # ---- bilesenler
         self.conn = ConnectionBar(self.settings)
-        brand = QLabel("DentalMill")
-        brand.setStyleSheet("font-size:16pt; font-weight:900; color:#2f9bff;")
-        top.addWidget(brand)
-        top.addSpacing(16)
-        top.addWidget(self.conn, 1)
-        outer.addLayout(top)
-
-        body = QHBoxLayout()
-        outer.addLayout(body, 1)
-
-        left = QWidget()
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(0, 0, 0, 0)
         self.dro = DroPanel()
         self.machine = MachinePanel(self.ctl)
         self.jog = JogPanel(self.ctl)
         self.spindle = SpindlePanel(self.ctl)
-        for w in (self.dro, self.machine, self.jog, self.spindle):
-            lv.addWidget(w)
-        lv.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidget(left)
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setMinimumWidth(580)
-        scroll.setMaximumWidth(640)
-        body.addWidget(scroll)
-
-        self.tabs = QTabWidget()
-        self.job = JobTab(self.ctl, self.settings)
+        self.job = JobTab(self.ctl, self.settings)     # is mantigi + rapor (Uretim kullanir)
+        self.job.setParent(root)
+        self.job.hide()
         self.tools = ToolsTab(self.ctl)
         self.calib = CalibrationTab(self.ctl)
         self.settings_tab = SettingsTab(self.ctl)
         self.console = ConsoleTab(self.ctl)
-        self.tabs.addTab(self.job, "İş")
-        self.tabs.addTab(self.tools, "Takımlar")
-        self.tabs.addTab(self.calib, "Kalibrasyon")
-        self.tabs.addTab(self.settings_tab, "Ayarlar")
         self.maint = MaintenanceTab(self.ctl)
-        self.tabs.addTab(self.maint, "Bakım")
-        self.tabs.addTab(self.console, "Konsol")
-        body.addWidget(self.tabs, 1)
+        self.production = ProductionPage(self.ctl, self.job, self.settings)
+        self.slots = SlotsPage(self.ctl)
 
-        self.status_conn = QLabel("Bağlı değil")
+        # 0 Uretim
+        self.tabs.addWidget(self.production)
+        # 1 Takimlar: takim degisimi | magazin ve omur | hareket | is mili ve hava
+        tools_page = QTabWidget()
+        tools_page.addTab(self.slots, "Takım değişimi")
+        tools_page.addTab(self.tools, "Magazin ve frez ömrü")
+        move = QWidget()                      # konum + jog ustte, makine komutlari altta
+        mg = QGridLayout(move)
+        mg.addWidget(self.dro, 0, 0)
+        mg.addWidget(self.jog, 1, 0)
+        mg.addWidget(self.machine, 2, 0)
+        mg.setRowStretch(3, 1)
+        tools_page.addTab(move, "Hareket (jog)")
+        sp = QWidget()
+        spl = QVBoxLayout(sp)
+        spl.addWidget(self.spindle)
+        spl.addStretch(1)
+        tools_page.addTab(sp, "İş mili ve hava")
+        self.tools_page = tools_page
+        self.tabs.addWidget(self._scroll(tools_page))
+        # 2 Kalibrasyon
+        self.tabs.addWidget(self.calib)
+        # 3 Ayarlar: baglanti + acilis/is akisi + makine ayarlari
+        st_page = QScrollArea()
+        st_page.setWidgetResizable(True)
+        st_body = QWidget()
+        sv = QVBoxLayout(st_body)
+        cbox = QGroupBox("Bağlantı")
+        QVBoxLayout(cbox).addWidget(self.conn)
+        sv.addWidget(cbox)
+        sv.addWidget(self._startup_box())
+        sv.addWidget(self.settings_tab)
+        st_page.setWidget(st_body)
+        self.tabs.addWidget(st_page)
+        # 4 Bakim, 5 Kayitlar
+        self.tabs.addWidget(self._scroll(self.maint))
+        self.tabs.addWidget(self.console)
+        self.nav.page_selected.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(self.nav.select)
+        self.tabs.setCurrentWidget = self._set_current  # sayfa nesnesi kaydirma icinde de bulunsun
+        self.production.go_tools.connect(lambda: self.tabs.setCurrentIndex(1))
+        self.bottom.logs_clicked.connect(lambda: self.tabs.setCurrentWidget(self.console))
+        self.bottom.release_clicked.connect(self.release_estop)
+        self.top.estop_clicked.connect(self.emergency_stop)
+        self.top.conn_clicked.connect(self._conn_chip)
+        self.status_conn = QLabel("Bağlı değil")       # eski durum cubugu alanlari (uyumluluk)
         self.status_task = QLabel("")
-        self.statusBar().addWidget(self.status_conn)
-        self.statusBar().addWidget(self.status_task, 1)
-        self.statusBar().addPermanentWidget(QLabel(f"v{__version__}  ·  config: {self.cfg.path}"))
 
         # sinyaller
         self.ctl.set_demo_speed(self.conn.demo_speed())
@@ -113,6 +148,24 @@ class MainWindow(QMainWindow):
         self._shortcuts()
         self.dro.set_tool(self.ctl.state.tool)
         self.update_enabled()
+        self.pill_timer = QTimer(self)
+        self.pill_timer.timeout.connect(self._update_pill)
+        self.pill_timer.start(250)
+
+        # ACIL STOP kalicidir: panel basiliyken kapandiysa kilit surer
+        if str(self.settings.value("estop", "false")).lower() == "true":
+            self.ctl.estop = True
+            self.bottom.release.setVisible(True)
+            self.bottom.show_message("error", "ACİL STOP basılıyken kapatılmış: kilit sürüyor")
+        elif self.ctl.state.devam:
+            d = self.ctl.state.devam
+            self.bottom.show_message("warn", f"Yarım iş: {Path(d.get('file', '')).name} "
+                                             f"(satır {d.get('line')}) · devam için BAŞLAT")
+            if Path(d.get("file", "")).exists():
+                QTimer.singleShot(0, lambda: self.job.load_file(Path(d["file"])))
+        else:
+            self.bottom.show_message("info", "DentalMill hazır")
+        QApplication.instance().installEventFilter(self)
 
         # canli 3B simulasyon (DentalMill ile es zamanli)
         from .live import LiveSimServer
@@ -124,6 +177,116 @@ class MainWindow(QMainWindow):
             lambda on: self.settings.setValue("sim/live_auto_open", "true" if on else "false"))
         if auto:
             QTimer.singleShot(800, self.open_live_sim)
+        if self._flag("conn/auto", True):
+            QTimer.singleShot(300, lambda: (not self.ctl.is_connected) and self.conn._clicked())
+
+    def _set_current(self, w: QWidget) -> None:
+        for i in range(self.tabs.count()):
+            pg = self.tabs.widget(i)
+            if pg is w or (isinstance(pg, QScrollArea) and pg.widget() is w):
+                self.tabs.setCurrentIndex(i)
+                return
+
+    @staticmethod
+    def _scroll(w: QWidget) -> QScrollArea:
+        """Kucuk ekranda (1024x768) sayfa pencereyi buyutmesin: gerekirse kaydirilir."""
+        sa = QScrollArea()
+        sa.setWidgetResizable(True)
+        sa.setWidget(w)
+        sa.setFrameShape(QScrollArea.NoFrame)
+        return sa
+
+    # --------------------------------------------------- acilis ayarlari
+    def _flag(self, key: str, default: bool) -> bool:
+        return str(self.settings.value(key, "true" if default else "false")).lower() == "true"
+
+    def _startup_box(self) -> QGroupBox:
+        box = QGroupBox("Açılış ve iş akışı")
+        g = QGridLayout(box)
+        self.opt_auto = QCheckBox("Açılışta karta otomatik bağlan (son bağlantı ayarıyla)")
+        self.opt_home = QCheckBox("Bağlanınca HOME yapılmamışsa geri sayımla HOME yap")
+        self.opt_sec = QSpinBox()
+        self.opt_sec.setRange(0, 60)
+        self.opt_sec.setSuffix(" sn geri sayım (0 = sormadan)")
+        self.opt_auto.setChecked(self._flag("conn/auto", True))
+        self.opt_home.setChecked(self._flag("start/home", True))
+        self.opt_sec.setValue(int(self.settings.value("start/home_sec", 5)))
+        self.opt_auto.toggled.connect(lambda on: self.settings.setValue("conn/auto", "true" if on else "false"))
+        self.opt_home.toggled.connect(lambda on: self.settings.setValue("start/home", "true" if on else "false"))
+        self.opt_sec.valueChanged.connect(lambda v: self.settings.setValue("start/home_sec", v))
+        g.addWidget(self.opt_auto, 0, 0, 1, 2)
+        g.addWidget(self.opt_home, 1, 0)
+        g.addWidget(self.opt_sec, 1, 1)
+        g.addWidget(self.job.live_auto, 2, 0, 1, 2)
+        esc = QLabel("Klavye: <b>Esc = ACİL STOP</b> (her pencerede) · Ctrl+O iş seç · Ctrl+ok tuşları jog")
+        esc.setProperty("role", "muted")
+        g.addWidget(esc, 3, 0, 1, 2)
+        return box
+
+    def _conn_chip(self) -> None:
+        if self.ctl.is_connected:
+            self.tabs.setCurrentIndex(3)
+        else:
+            self.conn._clicked()
+
+    def _auto_home(self) -> None:
+        ctl = self.ctl
+        if not ctl.is_connected or ctl.estop or ctl.homed or ctl.job_active or not self._flag("start/home", True):
+            return
+        sec = int(self.settings.value("start/home_sec", 5))
+        if sec > 0 and not self.quiet:
+            if CountdownDialog(sec, "Otomatik hazırlık: HOME (tüm eksenler)", self).exec() != CountdownDialog.Accepted:
+                self.bottom.show_message("warn", "Otomatik HOME iptal edildi: işten önce HOME yapın")
+                return
+        ctl.home()
+
+    # --------------------------------------------------------- ACIL STOP
+    def emergency_stop(self) -> None:
+        self.ctl.emergency_stop()
+        self.settings.setValue("estop", "true")
+        self.bottom.release.setVisible(True)
+        if self.job.running:
+            self.job.stop()
+
+    def release_estop(self) -> None:
+        if not self.quiet and QMessageBox.question(
+                self, "ACİL STOP", "ACİL STOP kilidi kaldırılsın mı?\n"
+                "Makine kendiliğinden hareket etmez. Konum kaybolduysa HOME yapın.") != QMessageBox.Yes:
+            return
+        self.ctl.release_estop()
+        self.settings.setValue("estop", "false")
+        self.bottom.release.setVisible(False)
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 - Qt adlandirmasi
+        # Esc her pencerede (diyaloglar dahil) ACIL STOP'tur (PrimerMill 2 ile ayni)
+        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape and not ev.isAutoRepeat() \
+                and self.isVisible():
+            QTimer.singleShot(0, self.emergency_stop)
+        return False
+
+    def _update_pill(self) -> None:
+        ctl = self.ctl
+        st = ctl.status.state
+        if ctl.estop:
+            key, det = "estop", ""
+        elif not ctl.is_connected:
+            key, det = "off", ""
+        elif st.startswith("Alarm"):
+            key, det = "alarm", st.partition(":")[2]
+        elif st.startswith("Hold") or self.job.paused:
+            key, det = "hold", ""
+        elif st.startswith("Door"):
+            key, det = "door", ""
+        elif st.startswith("Home"):
+            key, det = "home", ""
+        elif st.startswith(("Run", "Jog")) or self.job.running or ctl.worker.busy:
+            key, det = "run", ""
+        elif ctl.homed:
+            key, det = "ready", ""
+        else:
+            key, det = "prep", ""
+        if getattr(self.top, "state_key", None) != key:
+            self.top.set_state(key, det)
 
     def open_live_sim(self) -> None:
         if getattr(self, "live_server", None) and self.live_server.httpd:
@@ -137,7 +300,6 @@ class MainWindow(QMainWindow):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(lambda a=axis, dd=d, q=seq: self._key_jog(a, dd, q))
         QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self.job.choose_file)
-        QShortcut(QKeySequence("Escape"), self).activated.connect(self.ctl.feed_hold)
 
     def _key_jog(self, axis: str, d: int, seq: str = "") -> None:
         # Yazi alaninda (MDI, ayarlar) Ctrl+ok tuslari metinde gezinsin, makine oynamasin
@@ -174,8 +336,12 @@ class MainWindow(QMainWindow):
     def _on_connected(self, ok: bool, desc: str) -> None:
         self.conn.set_connected(ok, desc)
         self.status_conn.setText(desc if ok else "Bağlı değil")
+        self.top.set_connection(desc if ok else "")
         if not ok:
             self.dro.set_disconnected()
+        else:
+            self.bottom.show_message("ok", f"Bağlandı: {desc}")
+            QTimer.singleShot(1200, self._auto_home)
         self.update_enabled()
 
     def _on_status(self, st: Status) -> None:
@@ -193,6 +359,8 @@ class MainWindow(QMainWindow):
 
     def _on_busy(self, busy: bool, name: str) -> None:
         self.status_task.setText(f"Çalışıyor: {name}" if busy and name else "")
+        if busy and name:
+            self.bottom.show_message("info", f"Çalışıyor: {name}")
         self.update_enabled()
 
     def _on_task_failed(self, name: str, err: str) -> None:
@@ -203,8 +371,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, name, explain(err.split("\n")[0]))
 
     def _on_log(self, level: str, text: str) -> None:
-        if level in ("warn", "error"):
-            self.statusBar().showMessage(text, 8000)
+        self.bottom.show_message(level, text)
 
     def _on_pause(self, text: str, code: int) -> None:
         dlg = PauseDialog(text, code, self)
@@ -216,6 +383,7 @@ class MainWindow(QMainWindow):
                     != QMessageBox.Yes:
                 ev.ignore()
                 return
+        QApplication.instance().removeEventFilter(self)
         self.ctl.shutdown()
         if getattr(self, "live_server", None):
             self.live_server.stop()

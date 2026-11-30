@@ -42,6 +42,7 @@ class MachineState:
     ref_touch: dict = field(default_factory=dict)  # "takim" -> temas Z (makine)
     tools: dict = field(default_factory=dict)      # "n" -> {name, life_min, used_s, present}
     spindle_s: float = 0.0                         # toplam spindle calisma suresi
+    devam: Optional[dict] = None                   # yarim is: {file, line, time}
     path: Optional[Path] = None
 
     @classmethod
@@ -50,14 +51,14 @@ class MachineState:
             d = json.loads(Path(path).read_text())
             return cls(tool=int(d.get("tool", 0)), ref_touch=d.get("ref_touch", {}),
                        tools=d.get("tools", {}), spindle_s=float(d.get("spindle_s", 0.0)),
-                       path=Path(path))
+                       devam=d.get("devam"), path=Path(path))
         except (OSError, ValueError):
             return cls(path=Path(path))
 
     def save(self) -> None:
         if self.path:
             data = {"tool": self.tool, "ref_touch": self.ref_touch, "tools": self.tools,
-                    "spindle_s": round(self.spindle_s, 1)}
+                    "spindle_s": round(self.spindle_s, 1), "devam": self.devam}
             tmp = Path(str(self.path) + ".tmp")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
             tmp.replace(self.path)

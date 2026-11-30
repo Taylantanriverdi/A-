@@ -1,0 +1,412 @@
+"""Üretim (ana ekran): İş, Takım, Simülasyon, Konum kartları ve büyük işlem düğmeleri."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Callable, Optional
+
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+
+from ...config import AXES
+from ..theme import ERR, GOLD, MUTED, OK, RUN, TEXT, WARN
+from .job_tab import JobTab, hms
+from .primer_dialogs import BlokDialog, DevamDialog
+from .shell import BigButton, Card
+
+
+def _lab(text: str = "", size: float = 10.5, color: str = TEXT, bold: bool = False, mono: bool = False) -> QLabel:
+    l = QLabel(text)
+    fam = "font-family:Consolas,'DejaVu Sans Mono',monospace;" if mono else ""
+    l.setStyleSheet(f"font-size:{size}pt; color:{color}; {'font-weight:800;' if bold else ''}{fam}")
+    return l
+
+
+class ProductionPage(QWidget):
+    go_tools = Signal()
+
+    def __init__(self, ctl, job: JobTab, settings: QSettings, parent=None):
+        super().__init__(parent)
+        self.ctl, self.job, self.settings = ctl, job, settings
+        self.confirm: Callable[[QWidget, str, str], bool] = \
+            lambda p, t, x: QMessageBox.question(p, t, x) == QMessageBox.Yes
+        self.show_machine = str(settings.value("ui/koordinat", "is")) == "makine"
+        g = QGridLayout(self)
+        g.setContentsMargins(10, 8, 10, 6)
+        g.setSpacing(8)
+
+        # ---------------- İŞ kartı
+        ic = Card("İş", "▣")
+        self.line_head = _lab("", 10.5, TEXT, True)
+        ic.head.addWidget(self.line_head)
+        r1 = QHBoxLayout()
+        self.file = _lab("Makine hazır · bir iş seçin", 19, TEXT, True)
+        self.pct = _lab("", 19, TEXT, True, mono=True)
+        r1.addWidget(self.file, 1)
+        r1.addWidget(self.pct)
+        ic.v.addLayout(r1)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(12)
+        self.bar.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:6px;}}"
+                               f"QProgressBar::chunk{{background:{RUN}; border-radius:6px;}}")
+        ic.v.addWidget(self.bar)
+        times = QGridLayout()
+        heads = ["GEÇEN", "KALAN", "BİTİŞ", "SATIR"]
+        self.t_el, self.t_left, self.t_end, self.t_line = (_lab("—", 19, TEXT, True, True), _lab("—", 32, RUN, True, True),
+                                                           _lab("—", 19, TEXT, True, True), _lab("—", 14, TEXT, True, True))
+        for c, (h, w) in enumerate(zip(heads, (self.t_el, self.t_left, self.t_end, self.t_line))):
+            hl = _lab(h, 9, MUTED, True)
+            times.addWidget(hl, 0, c, Qt.AlignLeft if c < 3 else Qt.AlignRight)
+            times.addWidget(w, 1, c, Qt.AlignLeft | Qt.AlignVCenter if c < 3 else Qt.AlignRight | Qt.AlignVCenter)
+        times.setColumnStretch(1, 2)
+        ic.v.addLayout(times)
+        self.status = _lab("", 10.5, MUTED)
+        self.status.setWordWrap(True)
+        ic.v.addWidget(self.status)
+        g.addWidget(ic, 0, 0, 1, 2)
+
+        # ---------------- TAKIM kartı
+        tc = Card("Takım", "⫯")
+        self.tool_big = _lab("—", 40, TEXT, True)
+        self.tool_big.setAlignment(Qt.AlignCenter)
+        self.tool_name = _lab("", 11, TEXT)
+        self.tool_mode = _lab("", 10.5, GOLD, True)
+        self.tool_info = _lab("", 9.5, MUTED)
+        for w in (self.tool_name, self.tool_mode, self.tool_info):
+            w.setAlignment(Qt.AlignCenter)
+        tc.v.addWidget(self.tool_big, 1)
+        tc.v.addWidget(self.tool_name)
+        tc.v.addWidget(self.tool_mode)
+        tc.v.addWidget(self.tool_info)
+        g.addWidget(tc, 0, 2)
+
+        # ---------------- SİMÜLASYON kartı (önizleme)
+        sc = Card("Simülasyon", "◎")
+        for text, fn in (("CANLI 3B", lambda: self.job.live_btn.click()),
+                         ("DOSYA 3B", lambda: self.job.open_simulation())):
+            b = QPushButton(text)
+            b.setFlat(True)
+            b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;}}")
+            b.clicked.connect(fn)
+            sc.head.addWidget(b)
+        sc.v.addWidget(self.job.preview, 1)
+        self.job.preview.setMinimumHeight(120)
+        self.job.preview.setMinimumWidth(200)
+        g.addWidget(sc, 1, 0)
+
+        # ---------------- KONUM kartı
+        kc = Card("Konum", "⌖")
+        kg = QGridLayout()
+        kg.setSpacing(8)
+        self.ax = {}
+        for i, a in enumerate(AXES):
+            cell = QWidget()
+            cell.setStyleSheet("background:#1F242D; border-radius:8px;")
+            cl = QGridLayout(cell)
+            cl.setContentsMargins(10, 6, 10, 6)
+            name = _lab(a, 15, GOLD, True)
+            big = _lab("—", 18, TEXT, True, True)
+            small = _lab("", 9, MUTED, False, True)
+            big.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            small.setAlignment(Qt.AlignRight)
+            cl.addWidget(name, 0, 0)
+            cl.addWidget(big, 0, 1)
+            cl.addWidget(small, 1, 0, 1, 2)
+            kg.addWidget(cell, i // 3, i % 3)
+            self.ax[a] = (big, small)
+        kc.v.addLayout(kg)
+        kc.v.addStretch(1)
+        ov = QHBoxLayout()
+        ov.addWidget(_lab("⌁ İlerleme oranı", 9.5, MUTED, True))
+        self.ov_minus = QPushButton("−")
+        self.ov_lbl = _lab("%100", 17, TEXT, True, True)
+        self.ov_lbl.setAlignment(Qt.AlignCenter)
+        self.ov_lbl.setMinimumWidth(76)
+        self.ov_plus = QPushButton("+")
+        for b in (self.ov_minus, self.ov_plus):
+            b.setFixedSize(50, 44)
+            b.setStyleSheet("font-size:18pt; font-weight:800;")
+        self.ov_minus.clicked.connect(lambda: self.override(-10))
+        self.ov_plus.clicked.connect(lambda: self.override(10))
+        self.ov_lbl.mouseDoubleClickEvent = lambda e: self.override(0)
+        ov.addWidget(self.ov_minus)
+        ov.addWidget(self.ov_lbl)
+        ov.addWidget(self.ov_plus)
+        ov.addStretch(1)
+        self.coord_is = QPushButton("İŞ")
+        self.coord_mak = QPushButton("MAKİNE")
+        for b in (self.coord_is, self.coord_mak):
+            b.setCheckable(True)
+            b.setMinimumHeight(34)
+            b.setMinimumWidth(70)
+        self.coord_is.clicked.connect(lambda: self._coord(False))
+        self.coord_mak.clicked.connect(lambda: self._coord(True))
+        kc.head.addWidget(self.coord_is)
+        kc.head.addWidget(self.coord_mak)
+        kc.v.addLayout(ov)
+        g.addWidget(kc, 1, 1, 1, 2)
+        self._coord(self.show_machine)
+
+        # ---------------- büyük işlem düğmeleri
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.b_sec = BigButton("İŞ SEÇ", "🗀")
+        self.b_start = BigButton("BAŞLAT", "▶", "ok")
+        self.b_pause = BigButton("DURAKLAT", "❚❚", "warn")
+        self.b_stop = BigButton("DURDUR", "■", "danger")
+        self.b_tool = BigButton("TAKIM", "⇄")
+        self.b_clean = BigButton("TEMİZLİK", "✦")
+        for b in (self.b_sec, self.b_start, self.b_pause, self.b_stop, self.b_tool, self.b_clean):
+            b.setMinimumHeight(70)
+            row.addWidget(b)
+        g.addLayout(row, 2, 0, 1, 3)
+
+        # ---------------- bakım şeridi
+        row2 = QHBoxLayout()
+        self.s_home = QPushButton("⌂  HOME")
+        self.s_alarm = QPushButton("ALARMI TEMİZLE")
+        self.s_blok = QPushButton("◎  YENİ BLOK")
+        self.s_blok.setStyleSheet(f"QPushButton{{border:2px solid {GOLD}; color:{GOLD}; font-weight:800;}}"
+                                  "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}")
+        self.s_resume = QPushButton("↻  KALDIĞI YERDEN…")
+        self.s_report = QPushButton("ANALİZ RAPORU")
+        self.s_stl = QPushButton("STL")
+        for b in (self.s_home, self.s_alarm, self.s_blok, self.s_resume, self.s_report, self.s_stl):
+            b.setMinimumHeight(40)
+            b.setMinimumWidth(60)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setStyleSheet(b.styleSheet() or "font-weight:700;")
+            row2.addWidget(b)
+        self.blok_lbl = _lab("", 10, OK, True)
+        self.blok_lbl.setMinimumWidth(10)
+        row2.addWidget(self.blok_lbl)
+        g.addLayout(row2, 3, 0, 1, 3)
+        g.setRowStretch(1, 1)
+        g.setColumnStretch(0, 3)
+        g.setColumnStretch(1, 2)
+        g.setColumnStretch(2, 2)
+
+        # ---------------- bağlantılar
+        self.b_sec.clicked.connect(self.job.choose_file)
+        self.b_start.clicked.connect(self.start_or_resume)
+        self.b_pause.clicked.connect(lambda: (not self.job.paused) and self.job.toggle_pause())
+        self.b_stop.clicked.connect(self.job.stop)
+        self.b_tool.clicked.connect(self.go_tools.emit)
+        self.b_clean.clicked.connect(self.clean)
+        self.s_home.clicked.connect(self.home)
+        self.s_alarm.clicked.connect(self.ctl.unlock)
+        self.s_blok.clicked.connect(self.new_block)
+        self.s_resume.clicked.connect(self.job.resume_dialog)
+        self.s_report.clicked.connect(self.show_report)
+        self.s_stl.clicked.connect(lambda: self.job.export_stl())
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(250)
+        self.refresh()
+
+    # ------------------------------------------------------------ eylemler
+    def _coord(self, machine: bool) -> None:
+        self.show_machine = machine
+        self.coord_is.setChecked(not machine)
+        self.coord_mak.setChecked(machine)
+        self.settings.setValue("ui/koordinat", "makine" if machine else "is")
+
+    def override(self, step: int) -> None:
+        cur = self.ctl.status.feed_ov or 100
+        if step > 0 and cur + step > 120 and not getattr(self, "_ov_ok", False):
+            if not self.confirm(self, "İlerleme oranı", f"İlerleme %{cur + step} olacak (%120 üstü). "
+                                "Frez kırılabilir. Emin misiniz?"):
+                return
+            self._ov_ok = True
+        if step <= 0 and cur + step <= 120:
+            self._ov_ok = False
+        self.ctl.feed_override(step)
+
+    def home(self) -> None:
+        if self.confirm(self, "HOME", "Tüm eksenler sıfırlanacak (Z, X, Y, A, B).\n"
+                        "Çalışma alanının boş olduğundan emin misiniz?"):
+            self.ctl.home()
+
+    def clean(self) -> None:
+        self.ctl.clean_or_park()
+
+    def start_or_resume(self) -> None:
+        job = self.job
+        if job.running and job.paused:
+            job.toggle_pause()
+            return
+        d = self.ctl.state.devam
+        if d and job.path and Path(d.get("file", "")) == Path(job.path) and int(d.get("line", 0)) > 1:
+            from ...resume import resume_points
+            line = int(d["line"])
+            with open(job.path, encoding="latin-1", newline=None) as fh:
+                lines = fh.read().splitlines()
+            pts = [p for p in resume_points(lines) if p[0] <= line]
+            dlg = DevamDialog(job.path.name, line, pts[-1] if pts else None, d.get("time", ""), self)
+            if dlg.exec() != DevamDialog.Accepted or dlg.choice is None:
+                return
+            job.start(confirm=True, start_line=dlg.choice)
+            return
+        job.start(confirm=True)
+
+    def show_report(self) -> None:
+        from PySide6.QtWidgets import QDialog, QTextEdit
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Analiz raporu")
+        dlg.resize(640, 560)
+        v = QVBoxLayout(dlg)
+        t = QTextEdit()
+        t.setReadOnly(True)
+        t.setHtml(self.job.report_view.toHtml())
+        v.addWidget(t)
+        dlg.exec()
+
+    def new_block(self) -> None:
+        from ... import blok
+        base = Path(self.ctl.cfg.path).parent if self.ctl.cfg.path else Path.home()
+        kayit = base / "bloklar.csv"
+        dlg = BlokDialog(str(blok.sonraki_no(kayit)), self.job.path is not None,
+                         str(self.settings.value("blok/taraf", "9")),
+                         float(self.settings.value("blok/kalinlik", 18.0)), self)
+        if dlg.exec() != BlokDialog.Accepted:
+            return
+        v = dlg.values()
+        if not v["metin"]:
+            QMessageBox.warning(self, "Yeni blok", "İsim boş (yalnız harf, rakam, - . / kullanılabilir).")
+            return
+        self.settings.setValue("blok/taraf", v["konum"])
+        self.settings.setValue("blok/kalinlik", v["kalinlik"])
+        kw = dict(takim=v["takim"], konum=v["konum"], derin=v["derin"])
+        isler = base / "isler"
+        isler.mkdir(parents=True, exist_ok=True)
+        if dlg.action == "birlesik":
+            hedef = blok.birlesik_uret(self.job.path, v["metin"], v["kalinlik"], isler, **kw)
+        else:
+            hedef = isler / f"PM_blok_{v['metin'].replace('/', '-')}.nc"
+            hedef.write_text("\n".join(blok.sadece_isim_nc(v["metin"], v["kalinlik"], **kw)) + "\n",
+                             encoding="latin-1")
+        blok.kaydet(kayit, v["metin"], str(self.job.path or ""), v["kalinlik"])
+        self.blok_lbl.setText(f"Blok {v['metin']} ✓ hazır")
+        self.ctl.log.emit("info", f"Yeni blok {v['metin']}: {hedef.name}")
+        self.job.autostart = True
+        self.job.load_file(hedef)
+
+    # ------------------------------------------------------------ yenile
+    def refresh(self) -> None:
+        job, ctl = self.job, self.ctl
+        con = ctl.is_connected
+        running = job.running
+        paused = job.paused
+        estop = ctl.estop
+        busy = ctl.worker.busy
+        # İş kartı
+        if job.path:
+            self.file.setText(job.path.name)
+        else:
+            self.file.setText("Makine hazır · bir iş seçin")
+        done, total = job._time_fraction() if job.report else (0.0, 1.0)
+        frac = min(1.0, done / total) if total else 0.0
+        if running or job.cur_line:
+            self.bar.setValue(int(frac * 1000))
+            self.pct.setText(f"%{frac * 100:.0f}")
+        else:
+            self.bar.setValue(0)
+            self.pct.setText("")
+        r = job.report
+        if running:
+            el = time.monotonic() - job.t_start
+            self.t_el.setText(hms(el))
+            if done > 1.0:
+                left = (total - done) * el / done
+                self.t_left.setText(hms(left))
+                self.t_end.setText(time.strftime("%H:%M", time.localtime(time.time() + left)))
+            else:
+                self.t_left.setText(hms(total) if r else "—")
+        elif r:
+            self.t_el.setText("0:00:00")
+            self.t_left.setText(hms(r.total_s))
+            self.t_end.setText(time.strftime("%H:%M", time.localtime(time.time() + r.total_s)))
+        else:
+            for w in (self.t_el, self.t_left, self.t_end):
+                w.setText("—")
+        self.t_line.setText(f"{job.cur_line:,} / {job.total_lines:,}".replace(",", " ") if job.total_lines else "—")
+        self.line_head.setText(f"Satır #{job.cur_line}" if running else "")
+        if r is not None:
+            tools = " · ".join(f"T{b}" for b in sorted({b for _, _, b in r.tool_changes if b}))
+            st = "Kazınıyor" if running and not paused else "Duraklatıldı" if paused else "Hazır"
+            if ctl.state.devam and job.path and Path(ctl.state.devam.get("file", "")) == Path(job.path) and not running:
+                st = f"<span style='color:{WARN}'>Yarım kalmış: devam için BAŞLAT</span>"
+            msg = f"{st}  ·  Takımlar {tools or '—'}  ·  Tahmini {hms(r.total_s)}"
+            if not r.ok:
+                n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
+                msg += f"  ·  <span style='color:{ERR}'>Analizde {n} sorun (ANALİZ RAPORU)</span>"
+            self.status.setText(msg)
+        elif job.path:
+            self.status.setText("Analiz ediliyor…")
+        else:
+            self.status.setText("")
+        # Takım kartı
+        t = ctl.state.tool
+        self.tool_big.setText(f"T{t}" if t else "—")
+        info = ctl.state.tool_info(t) if t else None
+        self.tool_name.setText((info["name"] or "") if info else "İş mili boş")
+        self.tool_mode.setText("MANUEL DEĞİŞİM" if ctl.cfg.manual_tool_change else "OTOMATİK DEĞİŞİM")
+        snap = ctl.live.snapshot()
+        parts = ["Pens AÇIK" if snap["clamp"] else "Pens kapalı"]
+        if info:
+            used = info["used_s"] / 60
+            pct = 100 * used / max(info["life_min"], 1e-6)
+            parts.append(f"Ömür %{pct:.0f} · {used:.0f}/{info['life_min']:.0f} dk")
+        self.tool_info.setText("  ·  ".join(parts))
+        # Konum
+        st = ctl.status
+        if con and st.mpos:
+            wp = st.wpos
+            for a in AXES:
+                big, small = self.ax[a]
+                if self.show_machine:
+                    big.setText(f"{st.mpos.get(a, 0):.3f}")
+                    small.setText(f"İŞ  {wp.get(a, 0):.3f}")
+                else:
+                    big.setText(f"{wp.get(a, 0):.3f}")
+                    small.setText(f"MAK  {st.mpos.get(a, 0):.3f}")
+        else:
+            for big, small in self.ax.values():
+                big.setText("—")
+                small.setText("")
+        ovp = st.feed_ov or 100
+        self.ov_lbl.setText(f"%{ovp}")
+        self.ov_lbl.setStyleSheet(f"font-size:17pt; font-weight:800; font-family:Consolas,monospace; color:"
+                                  f"{ERR if ovp > 120 else OK if ovp != 100 else TEXT};")
+        # izinler
+        why_job = "iş sürerken kapalı"
+        nocon = "kart bağlı değil"
+        es = "ACİL STOP basılı"
+        self.b_sec.set_state(not running, why_job)
+        if running and paused:
+            self.b_start.set_text("DEVAM")
+            self.b_start.set_state(not estop, es)
+        else:
+            self.b_start.set_text("BAŞLAT")
+            ok = con and not running and job.report is not None and not estop and not busy
+            reason = (es if estop else nocon if not con else "çalışıyor" if running else
+                      "önce iş seçin" if job.path is None else "analiz bekleniyor" if job.report is None else
+                      "makine meşgul")
+            self.b_start.set_state(ok, reason)
+        self.b_pause.set_state(running and not paused, "duraklatılmış" if paused else "iş yok")
+        self.b_stop.set_state(running, "iş yok")
+        self.b_tool.set_state(not running, why_job)
+        self.b_clean.set_text("PARK" if ctl.clean_stage else "TEMİZLİK")
+        self.b_clean.set_state(con and not running and not estop and not busy,
+                               es if estop else nocon if not con else why_job)
+        for b in (self.s_home, self.s_blok):
+            b.setEnabled(con and not running and not estop and not busy)
+        self.s_alarm.setEnabled(con and not running)
+        self.s_resume.setEnabled(job.can_start())
+        self.s_report.setEnabled(job.report is not None)
+        self.s_stl.setEnabled(job.toolpath is not None and not job.toolpath.empty)
+        for b in (self.ov_minus, self.ov_plus):
+            b.setEnabled(con)

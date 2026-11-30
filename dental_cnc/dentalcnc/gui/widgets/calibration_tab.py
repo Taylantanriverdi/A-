@@ -120,9 +120,38 @@ class CalibrationTab(QScrollArea):
             return None
         return {a: self.ctl.cfg.eding(a, st.mpos[a]) for a in AXES}
 
+    # ---------------------------------------------- yedek + tehlikeli onay
+    def backup(self) -> str:
+        """Ayar yazmadan once otomatik yedek: yedekler/ayar_YYYYmmdd_HHMMSS.json."""
+        import json
+        import time
+        from pathlib import Path
+        cfg = self.ctl.cfg
+        base = Path(cfg.path).parent if cfg.path else Path.home()
+        d = base / "yedekler"
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / f"ayar_{time.strftime('%Y%m%d_%H%M%S')}.json"
+        p.write_text(json.dumps({"vars": {str(k): v for k, v in sorted(cfg.vars.items())},
+                                 "positions": cfg.positions, "machine_offset": cfg.machine_offset},
+                                indent=2), encoding="utf-8")
+        return str(p.relative_to(base))
+
+    def confirm_danger(self, title: str, text: str, rows: list, backup: str) -> bool:
+        from .primer_dialogs import DangerDialog
+        return DangerDialog(title, text, rows, backup, self).exec() == DangerDialog.Accepted
+
+    def _danger(self, title: str, text: str, rows: list) -> bool:
+        try:
+            bk = self.backup()
+        except OSError as e:
+            QMessageBox.critical(self, "Yedek alınamadı", f"Yedek alınamadığı için değer yazılmadı:\n{e}")
+            return False
+        return self.confirm_danger(title, text, rows, bk)
+
     def _store(self, values: dict, what: str) -> None:
-        text = "\n".join(f"#{n} ({VAR_NAMES.get(n, '')}) = {v:.3f}" for n, v in values.items())
-        if not self.confirm(self, "Kaydet", f"{what} kaydedilsin mi?\n\n{text}"):
+        rows = [(f"#{n} {VAR_NAMES.get(n, '')}", f"{self.ctl.cfg.var(n):.3f}", f"{v:.3f}")
+                for n, v in values.items()]
+        if not self._danger(f"{what.upper()} YAZILACAK", f"{what} kalibrasyona yazılacak.", rows):
             return
         for n, val in values.items():
             self.ctl.cfg.set_var(n, round(val, 4))
@@ -166,6 +195,12 @@ class CalibrationTab(QScrollArea):
             self.last_param_error = problems
             return
         self.last_param_error = []
+        rows = [(f"#{n}", f"{self.ctl.cfg.var(n):.3f}", f"{sp.value():.3f}") for n, sp in self.param_spins.items()
+                if abs(self.ctl.cfg.var(n) - sp.value()) > 1e-9]
+        if not rows:
+            return
+        if not self._danger("ÖLÇÜM PARAMETRELERİ YAZILACAK", "Takım değiştirme/ölçüm parametreleri değişecek.", rows):
+            return
         for n, sp in self.param_spins.items():
             self.ctl.cfg.set_var(n, sp.value())
         self.ctl.cfg.save()
@@ -175,13 +210,21 @@ class CalibrationTab(QScrollArea):
     def zero_axis(self, axis: str) -> None:
         if not self.ctl.is_connected:
             return
+        st = self.ctl.status
+        cur = st.wpos.get(axis) if st.mpos else None
+        rows = [(f"G54 {axis}", f"{self.ctl.cfg.positions['g54'][axis]:.3f}",
+                 f"{self.ctl.cfg.eding(axis, st.mpos[axis]):.3f}" if st.mpos else "şu anki konum")]
+        if not self._danger(f"G54 {axis} YAZILACAK", f"Şu anki konum {axis} ekseninde iş sıfırı olacak"
+                            f"{f' (iş {axis} {cur:.3f} → 0)' if cur is not None else ''}.", rows):
+            return
         self.ctl.command(f"G10 L20 P1 {axis}0", f"İş sıfırı {axis}")
         self.ctl.read_offsets()
 
     def write_g54(self) -> None:
         g54 = self.ctl.cfg.positions["g54"]
         words = " ".join(f"{a}{self.ctl.cfg.mach(a, g54[a]):.4f}" for a in AXES)
-        if self.confirm(self, "G54", f"Kayıtlı G54 karta yazılacak:\n{words}"):
+        rows = [(f"G54 {a}", "kart", f"{g54[a]:.3f}") for a in AXES]
+        if self._danger("G54 KARTA YAZILACAK", f"Kayıtlı G54 karta yazılacak: G10 L2 P1 {words}", rows):
             self.ctl.command(f"G10 L2 P1 {words}", "G54 karta yaz")
 
     def _on_offsets(self, data: dict) -> None:

@@ -46,13 +46,16 @@ def win(app, tmp_path):
     ui = QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat)
     ui.setValue("conn/demo_speed", 0.0)          # testlerde sahte kart aninda calissin
     ui.setValue("sim/live_auto_open", "false")   # testlerde tarayici acilmasin
+    ui.setValue("conn/auto", "false")            # testlerde otomatik baglanma / HOME yok
+    ui.setValue("start/home", "false")
     w = MainWindow(MachineConfig.load(cfg_path), state_path=tmp_path / "state.json",
                    settings=ui)
     w.quiet = True
     w.job.quiet = True
     yes = lambda *a: True  # noqa: E731
-    for widget in (w.machine, w.spindle, w.tools, w.calib, w.settings_tab, w.maint):
+    for widget in (w.machine, w.spindle, w.tools, w.calib, w.settings_tab, w.maint, w.production, w.slots):
         widget.confirm = yes
+    w.calib.confirm_danger = lambda *a: True
     w.ctl.pause_handler = lambda text, code: True
     w.show()
     yield w
@@ -233,6 +236,7 @@ def test_open_3d_simulation(app, win, tmp_path):
 
 
 def test_demo_speed_selector(app, win):
+    win.tabs.setCurrentIndex(3)                  # Ayarlar sayfasi (baglanti burada)
     win.conn.mode.setCurrentIndex(win.conn.mode.findData("fake"))
     assert win.conn.speed.isVisible()
     win.conn.speed.setCurrentIndex(win.conn.speed.findData(5.0))
@@ -352,3 +356,101 @@ def test_spindle_warmup_runs(app, win):
     win.ctl.run_ops("isitma", lambda: warmup_ops(win.ctl, "short"))
     assert idle(app, win, 20)
     assert "S30000 M3" in fake.log and fake.log[-1] == "M5"
+
+
+def test_estop_latches_and_blocks_motion(app, win):
+    fake = connect(app, win)
+    win.emergency_stop()
+    assert win.ctl.estop and win.bottom.release.isVisible()
+    assert str(win.settings.value("estop")) == "true"
+    n = len(fake.log)
+    win.ctl.command("G53 G0 X-10")
+    win.ctl.home()
+    win.job.start(confirm=False)
+    app.processEvents()
+    time.sleep(0.3)
+    assert not any("X-10" in l or l == "$H" for l in fake.log[n:])
+    assert wait_until(app, lambda: win.top.state_key == "estop", 3)
+    win.release_estop()
+    assert not win.ctl.estop and str(win.settings.value("estop")) == "false"
+
+
+def test_feed_override_and_slots(app, win):
+    fake = connect(app, win)
+    win.production.override(-10)
+    assert wait_until(app, lambda: win.ctl.status.feed_ov == 90, 3)
+    win.production.override(0)
+    assert wait_until(app, lambda: win.ctl.status.feed_ov == 100, 3)
+    # YAKLAS: once YUVAYA GIT sart, milde frez varken kapali
+    assert "YUVAYA GİT" in win.ctl.approach_slot("1")
+    assert win.ctl.go_slot("1")
+    assert idle(app, win)
+    assert win.ctl.last_slot == "1"
+    assert win.ctl.approach_slot("1") == ""
+    assert idle(app, win)
+    assert abs(fake.m["Z"] - win.ctl.cfg.mach("Z", win.ctl.cfg.var(4001))) < 1e-6
+    win.ctl.state.tool = 2
+    assert "frez var" in win.ctl.approach_slot("1")
+
+
+def test_clean_then_park(app, win):
+    fake = connect(app, win)
+    assert win.ctl.clean_or_park() == "temizlik"
+    assert idle(app, win)
+    g54 = win.ctl.cfg.positions["g54"]
+    assert abs(fake.m["A"] - g54["A"]) < 1e-6 and abs(fake.m["B"] - g54["B"]) < 1e-6
+    assert win.ctl.clean_or_park() == "park"
+    assert idle(app, win)
+    g30 = win.ctl.cfg.positions["g30"]
+    assert abs(fake.m["X"] - g30["X"]) < 1e-6
+
+
+def test_devam_record_persists(app, win, tmp_path):
+    connect(app, win)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.ctl.pause_handler = lambda text, code: False      # operator vazgecer -> is yarim kalir
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.job.start(confirm=False)
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 30)
+    assert not win.job.finished_message[0]
+    from dentalcnc.sender import MachineState
+    d = MachineState.load(win.ctl.state.path).devam
+    assert d and Path(d["file"]) == nc and d["line"] > 1
+
+
+def test_calibration_write_takes_backup_and_shows_old_new(app, win):
+    connect(app, win)
+    seen = []
+    win.calib.confirm_danger = lambda title, text, rows, backup: seen.append((title, rows, backup)) or True
+    win.calib.save_sensor()
+    assert seen, "tehlikeli onay gosterilmedi"
+    title, rows, backup = seen[0]
+    assert "YAZILACAK" in title and backup.startswith("yedekler")
+    assert (win.cfg.path.parent / backup).exists()
+    assert rows[0][0].startswith("#4020")
+
+
+def test_escape_anywhere_is_estop(app, win):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    connect(app, win)
+    win.tabs.setCurrentWidget(win.console)
+    win.console.mdi.setFocus()
+    app.sendEvent(win.console.mdi, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+    assert wait_until(app, lambda: win.ctl.estop, 3)
+    win.release_estop()
+
+
+def test_new_block_program_runs(app, win, tmp_path):
+    from dentalcnc import blok
+    win.ctl.cfg.vars[4030] = 0.0                         # otomatik magazin (T2 ile kazima)
+    fake = connect(app, win)
+    nc = tmp_path / "PM_blok_17.nc"
+    nc.write_text("\n".join(blok.sadece_isim_nc("17", 18.0)) + "\n", encoding="latin-1")
+    win.job.autostart = True                             # 'SADECE ISMI KAZI' gibi: analizden sonra baslar
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 40)
+    assert win.job.finished_message[0], win.job.finished_message
+    assert "M61 Q2" in fake.log and win.ctl.state.tool == 0
