@@ -248,12 +248,24 @@ lg.setAttribute('position',new THREE.BufferAttribute(lp,3));lg.setAttribute('col
 const liveL=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true}));liveL.frustumCulled=false;S.add(liveL);
 function livePush(tip,tool){if(lPrev&&lPrev.distanceTo(tip)>LJUMP){lPrev=tip.clone();return}if(lPrev&&lPrev.distanceTo(tip)>0.05){const k=lN%LMAX;const c=tcol[(tool||1)-1]||[.5,.5,.5];lp.set([lPrev.x,lPrev.y,lPrev.z,tip.x,tip.y,tip.z],k*6);lc.set([...c,...c],k*6);lN++;lg.setDrawRange(0,Math.min(lN,LMAX)*2);lg.attributes.position.needsUpdate=true;lg.attributes.color.needsUpdate=true}if(!lPrev||lPrev.distanceTo(tip)>0.05)lPrev=tip.clone()}
 // canli durum sorgusu
-let Lcur=null,Lprev=null,Ltc=0,Ldt=100,Lok=false,Lfail=0;
+let Lcur=null,Lprev=null,Lok=false,Lfail=0;
+// Zaman damgali tampon: kartin durum raporlari (20 Hz) gelis zamanlariyla saklanir,
+// ekran LDELAY kadar geriden ve ornekler arasi dogrusal gecisle cizilir (akici hareket).
+const LBUF=[],LDELAY=0.15;let Loff=null,LlastTs=0;
 const toFrame=s=>[0,...s.m,s.rpm,s.tool,s.clamp,s.blow,s.cool,0,0,0,s.probe||(s.pin_probe?1:0),s.line];
 async function poll(){const t0=performance.now();try{const r=await fetch('/state',{cache:'no-store'});const s=await r.json();
-  Lprev=Lcur?Lcur:{f:toFrame(s)};Lcur={f:toFrame(s),s};Ldt=Math.max(40,Math.min(400,performance.now()-Ltc));Ltc=performance.now();Lok=true;Lfail=0;}
+  const now=performance.now()/1000;
+  if(s.ts&&s.ts!==LlastTs){LlastTs=s.ts;const o=now-s.ts;Loff=Loff===null?o:Math.min(o,Loff+0.002);
+    LBUF.push({t:s.ts,f:toFrame(s)});while(LBUF.length>60)LBUF.shift();}
+  if(!LBUF.length)LBUF.push({t:now,f:toFrame(s)});
+  Lcur={f:toFrame(s),s};Lok=true;Lfail=0;}
   catch(e){Lok=false;Lfail++}
-  setTimeout(poll,Math.max(20,100-(performance.now()-t0)));}
+  setTimeout(poll,Math.max(10,40-(performance.now()-t0)));}
+function liveSample(){const rt=performance.now()/1000-(Loff||0)-LDELAY;
+  let j=LBUF.length-1;while(j>0&&LBUF[j-1].t>rt)j--;
+  const b=LBUF[j],a=LBUF[Math.max(0,j-1)];
+  if(rt>=LBUF[LBUF.length-1].t)return [LBUF[LBUF.length-1].f,LBUF[LBUF.length-1].f,1];
+  const k=b.t>a.t?Math.min(1,Math.max(0,(rt-a.t)/(b.t-a.t))):1;return [b.f,a.f,k];}
 if(LIVE)poll();
 
 // ------------------------------------------------ kamera
@@ -299,7 +311,7 @@ function frame(now){
   if(playing){t+=dt*speed;if(t>=T){t=T;playing=false;$('pp').textContent='▶ Oynat'}}
   let i=seg(t), f=F[i], p=F[Math.max(0,i-1)];
   let k=f[0]>p[0]?Math.min(1,Math.max(0,(t-p[0])/(f[0]-p[0]))):1;
-  if(LIVE){if(!Lcur){requestAnimationFrame(frame);return}f=Lcur.f;p=Lprev.f;k=Math.min(1,(now-Ltc)/Ldt);i=-2;}
+  if(LIVE){if(!Lcur||!LBUF.length){requestAnimationFrame(frame);return}const q=liveSample();f=q[0];p=q[1];k=q[2];i=-2;}
   const m=[1,2,3,4,5].map(j=>p[j]+(f[j]-p[j])*k);
   const tip=W(m[0],m[1],m[2]+C);
   head.position.copy(tip);

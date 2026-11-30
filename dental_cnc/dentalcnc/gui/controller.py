@@ -111,7 +111,7 @@ class MachineController(QObject):
         self.worker.start()
 
         self.poll = QTimer(self)
-        self.poll.setInterval(200)  # 5 Hz durum sorgusu
+        self.poll.setInterval(50)  # 20 Hz durum sorgusu (DRO ve canli 3B akici olsun)
         self.poll.timeout.connect(self._poll)
 
     # ------------------------------------------------------------- baglanti

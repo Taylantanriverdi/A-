@@ -28,6 +28,7 @@ class FakeGrbl(Transport):
         self._anim = None          # (baslangic, hedef, t0, sure)
         self._anim_cancel = False
         self._hold_pos = None
+        self._vend = 0.0
         self.overflow = False
         self._closed = False
         self.rx_buffer = rx_buffer
@@ -85,7 +86,11 @@ class FakeGrbl(Transport):
         if dur <= 0:
             return
         self._anim_cancel = False
-        start = time.monotonic()
+        now = time.monotonic()
+        # Sanal saat: hareket bir oncekinin bittigi anda baslar (gercek kartin
+        # planlayicisi gibi). Uyku/isleme gecikmeleri birikmez, satirlar arasinda
+        # durma olmaz; geride kalinirsa yetisilir.
+        start = self._vend if self._vend and 0 <= now - self._vend < 0.25 else now
         self._anim = (before, dict(self.m), start, dur)
         held = 0.0
         while not self._closed and not self._anim_cancel:
@@ -99,9 +104,11 @@ class FakeGrbl(Transport):
                 self._hold_pos = None
                 self._anim = (before, self._anim[1], start + held, dur)
                 continue
-            if now - start - held >= dur:
+            left = start + held + dur - now
+            if left <= 0:
                 break
-            time.sleep(min(0.02, dur))
+            time.sleep(min(0.005, left))
+        self._vend = start + held + dur
         self._anim = None
 
     def _live_pos(self) -> dict:

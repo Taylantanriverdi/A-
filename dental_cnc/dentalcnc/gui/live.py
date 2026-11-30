@@ -51,6 +51,7 @@ class LiveState:
         self.job = ""
         self.msgs: deque[str] = deque(maxlen=30)
         self.seq = 0
+        self.ts = 0.0             # durum raporunun geldigi an (time.time)
 
     # ------------------------------------------------------- guncelleme
     def set_status(self, st) -> None:
@@ -64,6 +65,7 @@ class LiveState:
             if st.acc is not None:
                 self.cool = int("M" in st.acc or "F" in st.acc)
             self.pins = st.pins or ""
+            self.ts = st.time or time.time()
             self.seq += 1
 
     def on_sent(self, line: str) -> None:
@@ -141,7 +143,7 @@ class LiveState:
                 "clamp": self.clamp, "blow": self.blow, "cool": self.cool,
                 "probe": self.probe, "pin_probe": int("P" in self.pins),
                 "gline": self.gline, "line": self.line, "total": self.total,
-                "job": self.job, "msgs": list(self.msgs), "seq": self.seq,
+                "job": self.job, "msgs": list(self.msgs), "seq": self.seq, "ts": self.ts,
             }
 
 
