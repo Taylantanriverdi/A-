@@ -1,0 +1,63 @@
+# Dental 5 Eksen CNC: Eding CPU5B → Nucleo-H743ZI2 + grblHAL
+
+Bu projenin amacı, Eding CNC CPU5B kartıyla çalışan 5 eksenli dental freze makinesini (eksenler XYZAB) **Nucleo-H743ZI2 + grblHAL** ile çalıştırmak ve bunun için yeni bir PC yazılımı (Python + Qt) yazmaktır.
+
+hyperDENT post-processor'ü **değiştirilmiyor**. hyperDENT'in ürettiği mevcut dosyalar olduğu gibi okunur. Eding'e özel satırları bu yazılım çevirir.
+
+## Mimari
+
+```
+[PC yazılımı - Python/Qt]                     [Nucleo-H743ZI2 + grblHAL]
+ hyperDENT .nc  →  çevirici  →  gönderici  ──►  5 eksen hareket, homing, prob
+                    (GOSUB, M6, M100)    ◄──   spindle, pens, hava, girişler
+```
+
+## Şu anki durum: 1. adım, çevirici ve simülatör
+
+| Modül | Görevi |
+|---|---|
+| `dentalcnc/translator.py` | `GOSUB CHECK_EMPTY_TOOL / Z_SAFE / AZXY_SAFE`, `Tn M6`, `M100`, `M101`, `G30` satırlarını `macro.cnc` davranışının karşılığına açar. Manuel ve otomatik (6 yuvalı magazin) takım değişimini destekler. |
+| `dentalcnc/render.py` | Çevrilen akışı düz grblHAL G-code'una dönüştürür (`M64/M65`, `M66`, `G38.2`, `G92`, `M61`). |
+| `dentalcnc/simulator.py` | Akışı donanım olmadan yürütür. Makine limitlerini, desteklenmeyen kodları ve takım değişimlerini kontrol eder, süre tahmini yapar. |
+| `dentalcnc/grbl_settings.py` | grblHAL `$` ayar taslağını üretir. |
+| `machine.json` | Eding `cnc.ini` dosyasından alınan eksen ayarları, konumlar ve kalıcı değişkenler (`#4000–#4033`). |
+
+## Kullanım
+
+```bash
+python3 -m dentalcnc check dosya.nc                 # çevir + simüle et + rapor ver
+python3 -m dentalcnc translate dosya.nc -o cikti.gcode
+python3 -m dentalcnc settings                       # grblHAL $ ayar taslağı
+python3 -m pytest -q
+```
+
+## Gerçek dosyalarla sonuç (hyperDENT, 3 iş)
+
+| Dosya | grblHAL satırı | 5 eksen eş zamanlı | Takımlar | Tahmini süre* | Sonuç |
+|---|---|---|---|---|---|
+| A1 | 67.562 | 17.122 | T1→T2→T3→T0 | 0:09:10 | UYGUN |
+| A3 | 870.252 | 84.227 | T1→T2→T3→T0 | 1:59:11 | UYGUN |
+| B1 | 224.268 | 0 (3+2) | T1→T2→T3→T0 | 0:30:28 | UYGUN |
+
+\* İvme hesaba katılmadan bulunan alt sınır. Gerçek süre daha uzun olur.
+
+## I/O eşlemesi (taslak, bağlantı aşamasında kesinleşecek)
+
+| Eding | İşlev | grblHAL |
+|---|---|---|
+| AUX2 OUT (`M54/M55 P2`) | Pens aç/kapa | `M64/M65 P0` |
+| AUX4 OUT (`M54/M55 P4`) | Koni üfleme | `M64/M65 P1` |
+| AUX1 IN (`M56 P1`) | Hava basıncı | `M66 P0 L3` |
+| Prob girişi | Takım sensörü | grblHAL probe |
+| PWM1 | Spindle (RHZ-0.75 invertör) | spindle PWM |
+
+## Açık konular
+- `machine_offset`: grblHAL'in homing sonrası makine koordinatı, özellikle A ekseninde, Eding'den farklı olabilir. Devreye alma sırasında ölçülecek.
+- 5 eksen hareketlerde ilerleme hızının hangi eksenlere uygulandığı Eding ile grblHAL arasında farklı olabilir. Bu fark gerçek makinede ölçülecek (iki süre tahmini bunun etkisini gösteriyor).
+- Boy kontrolü (`M100`) ve boş mil kontrolü düz G-code'da karar veremez. Bu kontrolleri PC gönderici yazılımı prob sonucuna göre yürütecek.
+
+## Sonraki adımlar
+1. Gönderici: grblHAL ile seri/Ethernet bağlantısı, akış kontrolü, çalışma anı kontrolleri
+2. Qt arayüzü: bağlantı, home, jog, iş yükleme, 3D önizleme, takım ve yuva kalibrasyonu
+3. Nucleo-H743ZI2 pin haritası ve grblHAL derlemesi
+4. Arayüz kartı (3.3V ↔ 5/24V), bağlantılar, devreye alma
