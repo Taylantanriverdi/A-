@@ -58,6 +58,8 @@ class StockResult:
     removed_mm3: float = 0.0
     tools: list = field(default_factory=list)
     crash_lines: list = field(default_factory=list)   # G0 (hizli) ile kalan malzemeye dalinan satirlar
+    kin: str = "iso"                                   # kullanilan eksen duzeni
+    align: dict = field(default_factory=dict)          # {duzen: ust/alt ortusme orani} (iki yuzlu islerde)
 
     @property
     def inside(self) -> np.ndarray:
@@ -89,21 +91,34 @@ class _CutRecorder(_Recorder):
                 self.segs.append((before, after, self.tool, self._src or 0, bool(rapid) and flat))
 
 
-def _to_disc(p: np.ndarray, a_deg: np.ndarray, b_deg: np.ndarray):
-    """İş koordinatı (x,y,z) ve A/B -> disk koordinatı + takım ekseninin disk normaline göre yönü.
-    3B sayfa ile aynı: sahne=(x, z, -y); disk = Rx(-B)·Rz(-A)·sahne."""
-    sx, sy, sz = p[:, 0], p[:, 2], -p[:, 1]
-    a, b = np.radians(-a_deg), np.radians(-b_deg)
-    ca, sa, cb, sb = np.cos(a), np.sin(a), np.cos(b), np.sin(b)
-    # Rz(a)
-    x1, y1, z1 = ca * sx - sa * sy, sa * sx + ca * sy, sz
-    # Rx(b)
-    x2, y2, z2 = x1, cb * y1 - sb * z1, sb * y1 + cb * z1
-    # takım ekseni (sahne +Y) aynı dönüşle
-    ty = cb * ca            # y bileşeni: Rz -> (−sa, ca, 0), Rx -> y = cb*ca
-    disc = np.column_stack([x2, -z2, y2])   # geri: X=x, Y=-z, Z=y
-    return disc, ty
+def _rot(axis: str, ang: np.ndarray, x, y, z):
+    """Makine ekseni etrafinda saga-el donusu (ang radyan, dizi)."""
+    c, s_ = np.cos(ang), np.sin(ang)
+    if axis == "X":
+        return x, c * y - s_ * z, s_ * y + c * z
+    if axis == "Y":
+        return c * x + s_ * z, y, -s_ * x + c * z
+    return c * x - s_ * y, s_ * x + c * y, z
 
+
+def _to_disc(p: np.ndarray, a_deg: np.ndarray, b_deg: np.ndarray, kin: str = "iso"):
+    """Is koordinati (x,y,z) ve A/B -> disk koordinati (X, Y, yukseklik) + takim ekseninin disk
+    normaline gore yonu (z bileseni). Disk tutucu: p = R_A · R_B · disk (A distaki, B icteki eksen).
+      iso    : A makine X, B makine Y etrafinda  -> disk = R_Y(-B) · R_X(-A) · p
+      legacy : A makine Y, B makine X etrafinda  -> disk = R_X(-B) · R_Y(+A) · p
+    3B sayfadaki aG / bG donusleriyle birebir aynidir (template.html KIN)."""
+    a, b = np.radians(a_deg), np.radians(b_deg)
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    one = np.ones_like(a)
+    if kin == "legacy":
+        x, y, z = _rot("Y", a, x, y, z)
+        x, y, z = _rot("X", -b, x, y, z)
+        tx, ty, tz = _rot("X", -b, *_rot("Y", a, 0 * one, 0 * one, one))
+    else:
+        x, y, z = _rot("X", -a, x, y, z)
+        x, y, z = _rot("Y", -b, x, y, z)
+        tx, ty, tz = _rot("Y", -b, *_rot("X", -a, 0 * one, 0 * one, one))
+    return np.column_stack([x, y, z]), tz
 
 def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
             tool_names: Optional[dict] = None, res: float = 0.15, start_tool: int = 0,
@@ -165,7 +180,13 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
                            top_tool.reshape(n, n), bot_tool.reshape(n, n))
     P, A, B = np.concatenate(P), np.concatenate(A), np.concatenate(B)
     T, L, R = np.concatenate(T), np.concatenate(L), np.concatenate(R)
-    disc, ty = _to_disc(P, A, B)
+    kin = cfg.kinematics
+    align = _alignment(P[~R], A[~R], B[~R], thickness / 2.0)
+    if cfg.kinematics_mode == "auto" and align:
+        other = "legacy" if kin == "iso" else "iso"
+        if align[other] >= 0.5 and align[other] > align[kin] + 0.25:
+            kin = other                  # ust ve alt yuz bu duzende denk geliyor
+    disc, ty = _to_disc(P, A, B, kin)
 
     up = ty >= 0
     tools_used = sorted(set(int(x) for x in np.unique(T)))
@@ -237,7 +258,35 @@ def compute(cfg: MachineConfig, lines: Iterable[str], thickness: float = 18.0,
     report(100)
     return StockResult(res, x0, x0, n, thickness, top.reshape(n, n), bot.reshape(n, n),
                        top_line.reshape(n, n), bot_line.reshape(n, n),
-                       top_tool.reshape(n, n), bot_tool.reshape(n, n), removed, tools_used, crash)
+                       top_tool.reshape(n, n), bot_tool.reshape(n, n), removed, tools_used, crash,
+                       kin, align)
+
+
+def _alignment(P: np.ndarray, A: np.ndarray, B: np.ndarray, half: float, cell: float = 1.0) -> dict:
+    """Iki yuzlu islerde ust ve alt yuzden kesilen bolgelerin (disk duzleminde) ortusmesi, her
+    eksen duzeni icin. Ayni restorasyonun ust ve alt yuzu ayni yerdedir: dogru duzende ortusme
+    yuksek, yanlista dusuktur. Tek yuzlu islerde bos sozluk."""
+    out = {}
+    if len(P) == 0:
+        return out
+    step = max(1, len(P) // 400000)
+    P, A, B = P[::step], A[::step], B[::step]
+    for k in ("iso", "legacy"):
+        d, tz = _to_disc(P, A, B, k)
+        top = (tz > 0.5) & (d[:, 2] < half - 0.05)
+        bot = (tz < -0.5) & (d[:, 2] > -half + 0.05)
+        if top.sum() < 50 or bot.sum() < 50:
+            return {}
+        n = int(2 * DISK_R / cell) + 2
+
+        def occ(m):
+            g = np.zeros((n, n), bool)
+            ij = np.floor((d[m, :2] + DISK_R) / cell).astype(int).clip(0, n - 1)
+            g[ij[:, 0], ij[:, 1]] = True
+            return g
+        t, b = occ(top), occ(bot)
+        out[k] = round(float((t & b).sum()) / max(1, min(t.sum(), b.sum())), 3)
+    return out
 
 
 # ---------------------------------------------------------------- STL
@@ -342,7 +391,7 @@ def payload(sr: StockResult, step: int = 2) -> dict:
         return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 
     out = {"n": int(sr.top[::step, ::step].shape[0]), "res": sr.res * step, "x0": sr.x0 + sr.res * (step - 1) / 2,
-           "T": sr.thickness, "tools": sr.tools, "crash": sr.crash_lines[:20]}
+           "T": sr.thickness, "tools": sr.tools, "crash": sr.crash_lines[:20], "kin": sr.kin}
     for side, h, ln, tl in (("top", sr.top, sr.top_line, sr.top_tool), ("bot", sr.bot, sr.bot_line, sr.bot_tool)):
         hh = h[::step, ::step]
         q = np.where(np.isnan(hh), -32768, np.round(hh * 100)).astype("<i2")

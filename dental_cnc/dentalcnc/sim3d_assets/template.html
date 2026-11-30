@@ -161,8 +161,9 @@ const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devic
 const S=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(40,1,1,3000);
 const ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;
-S.add(new THREE.HemisphereLight(0xffffff,0x667088,.9));
+S.add(new THREE.HemisphereLight(0xffffff,0xb8bfcc,.9));
 const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(-120,260,180);S.add(sun);
+const under=new THREE.DirectionalLight(0xffffff,.55);under.position.set(80,-260,-120);S.add(under);  // alt yuz de okunsun
 const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.15},o));
 const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
 const cyl=(r1,r2,h,m,s=32)=>new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,s),m);
@@ -230,7 +231,13 @@ const bG=new THREE.Group();aG.add(bG);
 const ring=new THREE.Mesh(new THREE.TorusGeometry(52,3.5,12,64),M(0x8a3ffc));ring.rotation.x=Math.PI/2;bG.add(ring);
 const disc=cyl(49,49,14,M(0xf4efe6,{roughness:.8}),64);bG.add(disc);
 const mark=box(30,14.4,3,M(0x8a3ffc));mark.position.set(0,0,-36);bG.add(mark);
-const shaft=cyl(3,3,128,steel);shaft.rotation.z=Math.PI/2;bG.add(shaft);
+const shaft=cyl(3,3,128,steel);bG.add(shaft);
+// eksen duzeni: iso = A makine X, B makine Y etrafinda; legacy = A makine Y, B makine X etrafinda
+// (sahne = (x, z, -y): makine X = sahne X, makine Y etrafinda +d = sahne Z etrafinda -d)
+let KIN=D.kin||'iso';
+function setKin(k){KIN=k==='legacy'?'legacy':'iso';
+  if(KIN==='iso'){shaft.rotation.set(Math.PI/2,0,0);}else{shaft.rotation.set(0,0,Math.PI/2);}}
+setKin(KIN);
 // B ekseni bir yonu belli olsun diye diskte isaret var; is sifiri
 const ax=new THREE.AxesHelper(18);bG.add(ax);
 
@@ -278,6 +285,7 @@ function buildStock(P){
   if(STK){STK.objs.forEach(o=>bG.remove(o));STK=null}
   if(!P){disc.visible=true;trailL.visible=true;return}
   disc.visible=false;trailL.visible=false;liveL.visible=false;
+  if(P.kin)setKin(P.kin);            // parca hesabinin sectigi eksen duzeni (otomatik)
   const n=P.n,res=P.res,x0=P.x0,half=P.T/2,sides=[],objs=[];
   for(const key of ['top','bot']){
     const h=b64(P[key].h,Int16Array),ln=b64(P[key].line,Int32Array),tl=b64(P[key].tool,Uint8Array);
@@ -372,8 +380,9 @@ function frame(now){
   const hz=tip.z, hTop=tip.y+L+76;
   yRam.scale.z=Math.max(1,hz+8);yRam.position.set(tip.x,topY-14,(hz-8)/2+4);
   zCol.scale.y=Math.max(1,topY-14-hTop);zCol.position.set(tip.x,(topY-14+hTop)/2,hz);
-  aG.rotation.z=THREE.MathUtils.degToRad(m[3]-g54.A);
-  bG.rotation.x=THREE.MathUtils.degToRad(m[4]-g54.B);
+  const ra=THREE.MathUtils.degToRad(m[3]-g54.A),rb=THREE.MathUtils.degToRad(m[4]-g54.B);
+  if(KIN==='iso'){aG.rotation.set(ra,0,0);bG.rotation.set(0,0,-rb);}   // p = R_X(A)·R_Y(B)·disk
+  else{aG.rotation.set(0,0,ra);bG.rotation.set(rb,0,0);}               // p = R_Y(-A)·R_X(B)·disk
   let [ps,rk]=LIVE?[0,null]:phys[i];
   if(LIVE){ps=f[7];rk=[1,2,3,4,5,6].map(n=>n!==ps?1:0)}
   spTools.forEach((o,n)=>o.visible=ps===n+1);

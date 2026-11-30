@@ -198,6 +198,7 @@ def geometry(cfg: MachineConfig) -> dict:
                    "touch": cfg.mach("Z", cfg.simulation.get("probe_touch_z", -7.0)),
                    "work": V.get(4002, 0.0)},
         "auto": not cfg.manual_tool_change,
+        "kin": cfg.kinematics,        # disk tutucu eksen duzeni (stock._to_disc ile ayni)
     }
 
 

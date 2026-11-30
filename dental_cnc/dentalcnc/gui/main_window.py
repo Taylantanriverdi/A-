@@ -244,10 +244,29 @@ class MainWindow(QMainWindow):
         self.opt_thick.valueChanged.connect(self._thickness_changed)
         g.addWidget(QLabel("Disk kalınlığı (parça simülasyonu, yeni blok):"), 4, 0)
         g.addWidget(self.opt_thick, 4, 1)
+        self.opt_kin = QComboBox()
+        for key, text in (("auto", "Otomatik (üst/alt yüz örtüşmesine göre)"),
+                          ("iso", "A → X, B → Y etrafında (ISO)"), ("legacy", "A → Y, B → X etrafında")):
+            self.opt_kin.addItem(text, key)
+        self.opt_kin.setCurrentIndex(max(0, self.opt_kin.findData(self.ctl.cfg.kinematics_mode)))
+        self.opt_kin.setToolTip("Disk tutucunun eksen düzeni: B=180'de alt yüzün hangi yönde aynalandığı.\n"
+                                "Parça simülasyonunda alt ve üst yüz denk gelmiyorsa değiştirin.")
+        self.opt_kin.currentIndexChanged.connect(self._kin_changed)
+        g.addWidget(QLabel("Disk çevirme (A/B) eksen düzeni:"), 5, 0)
+        g.addWidget(self.opt_kin, 5, 1)
         esc = QLabel("Klavye: <b>Esc = ACİL STOP</b> (her pencerede) · Ctrl+O iş seç · Ctrl+ok tuşları jog")
         esc.setProperty("role", "muted")
         g.addWidget(esc, 3, 0, 1, 2)
         return box
+
+    def _kin_changed(self, _i: int) -> None:
+        self.ctl.cfg.simulation["kinematics"] = self.opt_kin.currentData()
+        try:
+            self.ctl.cfg.save()
+        except OSError as e:
+            self.bottom.show_message("error", f"machine.json yazılamadı: {e}")
+        if getattr(self.job, "stock", None) is not None and not self.job.running:
+            self.job.start_stock()
 
     def _thickness_changed(self, v: float) -> None:
         self.settings.setValue("blok/kalinlik", v)

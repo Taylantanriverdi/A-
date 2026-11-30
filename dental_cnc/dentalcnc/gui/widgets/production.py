@@ -519,6 +519,7 @@ class ProductionPage(QWidget):
         nocon = "kart bağlı değil"
         es = "ACİL STOP basılı"
         moving = ctl.is_moving()
+        busy = busy or not ctl.worker.gate.is_set()      # RESET suruyor
         task = busy and not running
         alarm = ctl.status.state.startswith("Alarm") and con
         motion_ok = con and not running and not estop and not busy and not moving

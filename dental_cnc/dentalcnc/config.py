@@ -50,6 +50,21 @@ class MachineConfig:
         self.path = p
         return p
 
+    KINEMATICS = {"iso": "A ekseni X etrafında, B (diski çeviren) Y etrafında (ISO, Eding A dönme noktası Y/Z)",
+                  "legacy": "A ekseni Y etrafında, B (diski çeviren) X etrafında"}
+
+    @property
+    def kinematics_mode(self) -> str:
+        """'auto' (varsayilan: iki yuzlu iste ust/alt ortusmesine gore secilir), 'iso' ya da 'legacy'."""
+        k = str(self.simulation.get("kinematics", "auto"))
+        return k if k in ("auto", "iso", "legacy") else "auto"
+
+    @property
+    def kinematics(self) -> str:
+        """Disk tutucunun eksen duzeni: 'iso' ya da 'legacy' (auto -> varsayilan iso). B=180'de alt
+        yuz iso'da X yonunde, legacy'de Y yonunde aynalanir."""
+        return "legacy" if self.kinematics_mode == "legacy" else "iso"
+
     def set_var(self, n: int, value: float) -> None:
         self.vars[int(n)] = float(value)
 

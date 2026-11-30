@@ -63,3 +63,34 @@ def test_progress_is_monotonic_and_reaches_100():
     seen = []
     stock.compute(cfg(), lines, 18.0, {1: "Ø1.0 küre"}, progress=seen.append)
     assert seen == sorted(seen) and seen[-1] == 100 and len(seen) > 5
+
+
+def _two_sided(bottom_xy):
+    import math
+    L = ["GOSUB CHECK_EMPTY_TOOL", "T1 M6", "S24000 M3"]
+
+    def pocket(cx, cy, z, b):
+        L.extend([f"G00 G90 B{b} A0.0", f"G00 X{cx} Y{cy}", "G00 Z12"])
+        for r in (1, 2, 3, 4, 5):
+            for k in range(0, 361, 15):
+                a = math.radians(k)
+                L.append(f"G01 X{cx + r * math.cos(a):.3f} Y{cy + r * math.sin(a):.3f} Z{z} F2000")
+        L.append("G00 Z12")
+    pocket(20, 10, 6, 0)
+    pocket(-25, 15, 8, 0)
+    pocket(*bottom_xy, 6, 180)
+    L += ["G00 Z12", "G0 B0", "M5", "T0 M6", "M30"]
+    return L
+
+
+def test_kinematics_auto_aligns_top_and_bottom():
+    """Alt yüz (B=180) kazıması üstteki cebin altına denk gelmeli; eksen düzeni otomatik seçilir."""
+    c = cfg()
+    for xy, want in (((-20, 10), "iso"), ((20, -10), "legacy")):
+        sr = stock.compute(c, _two_sided(xy), 18.0, {1: "Ø2.0 küre"}, res=0.5)
+        assert sr.kin == want and sr.align[want] > 0.9 and sr.align[{"iso": "legacy", "legacy": "iso"}[want]] < 0.2
+        i, j = int((20 - sr.x0) / sr.res), int((10 - sr.x0) / sr.res)
+        assert sr.top[i, j] < 7 and sr.bot[i, j] > -7          # ayni disk noktasi iki yuzden de kazindi
+    c.simulation["kinematics"] = "legacy"                        # elle sabitlenince otomatik secim yok
+    sr = stock.compute(c, _two_sided((-20, 10)), 18.0, {1: "Ø2.0 küre"}, res=0.5)
+    assert sr.kin == "legacy"

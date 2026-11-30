@@ -39,6 +39,8 @@ class MachineWorker(QThread):
         super().__init__(parent)
         self._q: "queue.Queue[Optional[tuple[str, Callable]]]" = queue.Queue()
         self.busy = False
+        self.gate = threading.Event()      # RESET surerken kapali: siradaki isler beklesin
+        self.gate.set()
 
     def submit(self, name: str, fn: Callable[[], None]) -> None:
         self._q.put((name, fn))
@@ -52,6 +54,7 @@ class MachineWorker(QThread):
             if item is None:
                 return
             name, fn = item
+            self.gate.wait(10.0)           # RESET bitmeden yeni hareket baslamasin (reset onu keserdi)
             self.busy = True
             self.task_started.emit(name)
             ok, err = True, ""
@@ -413,6 +416,8 @@ class MachineController(QObject):
         self.clean_stage = 0
         g = self.grbl
 
+        self.worker.gate.clear()
+
         def seq():
             try:
                 self._stop_sequence(g, log=False)
@@ -424,6 +429,8 @@ class MachineController(QObject):
                 self.log.emit("ok", "RESET: kart sıfırlandı" + ("" if self.homed else " · HOME gerekli"))
             except Exception as e:
                 self.log.emit("error", f"RESET sırasında hata: {e}")
+            finally:
+                self.worker.gate.set()
         threading.Thread(target=seq, daemon=True).start()
 
     def stop_motion(self) -> None:

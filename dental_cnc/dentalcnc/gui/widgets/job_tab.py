@@ -306,6 +306,15 @@ class JobTab(QWidget):
             ex = ", ".join(str(x) for x in sr.crash_lines[:8])
             self.report_view.append(f"<div style='color:#ff4d4f'><b>ÇARPIŞMA RİSKİ:</b> hızlı hareket (G0) ile "
                                     f"diskte kalan malzemeye dalış, satır {ex}</div>")
+        if sr.align and self.report is not None:
+            names = {"iso": "A→X, B→Y (ISO)", "legacy": "A→Y, B→X"}
+            pct = int(100 * sr.align.get(sr.kin, 0))
+            color = "#2ecc71" if pct >= 50 else "#f5a623"
+            self.report_view.append(f"<div style='color:{color}'><b>Alt/üst yüz:</b> eksen düzeni {names[sr.kin]}, "
+                                    f"örtüşme %{pct}</div>")
+            if pct < 50:
+                self.ctl.log.emit("warn", "Parça simülasyonu: alt ve üst yüz zayıf örtüşüyor "
+                                          "(Ayarlar › Disk çevirme eksen düzeni)")
         self.stock_changed.emit(sr)
         then, self._stock_then = getattr(self, "_stock_then", None), None
         if then == "stl":
