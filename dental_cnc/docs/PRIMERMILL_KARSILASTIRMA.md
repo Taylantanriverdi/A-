@@ -54,3 +54,20 @@ Makinenin çalışma şekli (takım değişimi makroları, ölçüm, G92 ile boy
 | Pasif düğme | Altında neden, ipucu, dokununca alt şeritte | Büyük düğmeler + bakım şeridi + Kapat: neden ipucunda, dokununca alt şeritte |
 | Takımlar düğmeleri | AL/ÖLÇ/AŞINMA/BOŞ MU/YUKARI normal onay; YUVAYA GİT/YAKLAŞ tehlikeli onay | Önce: yalnız PENS AÇ ve FREZİ BIRAK onaylıydı. Şimdi hepsi onaylı |
 | Kapat (sol menü altı) | PROGRAM / BİLGİSAYAR KAPAT / YENİDEN BAŞLAT; iş sürerken pasif | Eklendi (demo'da bilgisayar kapatılmaz) |
+
+## Uçtan uca simülasyon ile bulunan ve düzeltilen hatalar
+Demo kartla gerçek pencere üzerinde 18 senaryo + tüm sayfalardaki ~100 düğmeye tek tek basan tarama.
+| Hata | Sonuç (önce) | Düzeltme |
+|---|---|---|
+| Alarmda `$X`/`$H` sırasında gelen "Alarm" durum raporu komutu hata sayıyordu | HOME / RESET rastgele başarısız | `$` komutları durum raporundaki alarmı yok sayar (kartın ALARM:n bildirimi hâlâ hata) |
+| Bağlantı kopması algılanmıyordu (özellikle ağ kablosu) | İş "çalışıyor" görünür, ekran HAZIR | USB anında, ağ 4 sn cevapsızlıkta: iş durur, devam kaydı, HOME gerekli |
+| Makine dururken (onay beklerken) DURAKLAT | Ekran DURAKLATILDI, makine devam ediyordu | Gönderici de bekler |
+| Devam satırı kartın *aldığı* satırdı | Devamda tampondaki satırlar atlanabilirdi | Kartın *işlediği* satır (Bf + pay); `$10=511` |
+| Reset/durdur sonrası spindle "dönüyor" sanılıyordu | Pens aç engelli, 3B'de mil dönüyor | Kart resetlenince spindle/soğutma kapalı sayılır |
+| Alarmda BAŞLAT ve hareket düğmeleri etkindi | Kart reddediyordu | Alarmda yalnız HOME / RESET |
+| ACİL STOP / DURDUR ile kesilen HOME | "HOME yapıldı" sayılabiliyordu | Reset sayacı + durum kontrolü |
+| Analiz sürerken başka dosya seçmek | Eski dosyanın raporu yenisinin yerine geçebilirdi | Eski analiz sonucu yok sayılır |
+| KALAN süre | Duraklatma/onay beklemeleri hızı düşürüyordu | Beklemeler hesaba katılmaz |
+| Hareket sekmesi Soft reset / STOP | Hareketteyken konum kaybı (ALARM:3) | Güvenli RESET / durdurma |
+| İş sonu SATIR göstergesi | Son satırlar görünmeyebiliyordu | Bitişte toplam satır |
+| Durdurma mesajları | Bağlantı kopması "operatör durdurdu" yazıyordu | Gerçek neden yazılır |
