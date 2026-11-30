@@ -42,6 +42,7 @@ class Status:
     pins: str = ""
     acc: Optional[str] = None       # |A: alani (S/C spindle, F flood, M mist); None = rapor yok
     feed_ov: Optional[int] = None   # |Ov: ilerleme orani (%)
+    bf: Optional[tuple] = None      # |Bf: (planlayicida bos blok, rx tamponunda bos bayt)
     time: float = 0.0
 
     @property
@@ -70,6 +71,9 @@ class GrblClient:
         self.on_status = on_status
         self.on_sent: Optional[Callable[[str], None]] = None      # satir karta yazildi
         self.on_executed: Optional[Callable[[str], None]] = None  # kart satiri isledi ('ok')
+        self.on_reset: Optional[Callable[[], None]] = None        # kart acildi / resetlendi (karsilama)
+        self.on_dead: Optional[Callable[[str], None]] = None      # baglanti koptu (okuma hatasi)
+        self.planner_size = 0     # planlayici blok sayisi ($I OPT ya da en buyuk Bf)
         self._collect: Optional[list] = None  # $$ / $# / $I cevaplarini toplamak icin
         self.status = Status()
         self.last_probe: Optional[Probe] = None
@@ -92,9 +96,14 @@ class GrblClient:
             try:
                 data = self.t.read(0.05)
             except Exception as e:  # baglanti koptu
-                self.alarm = f"bağlantı: {e}"
+                self.alarm = f"bağlantı koptu: {e}"
                 with self._space:
                     self._space.notify_all()
+                if self.on_dead and not self._stop:
+                    try:
+                        self.on_dead(str(e))
+                    except Exception:
+                        pass
                 return
             if not data:
                 continue
@@ -136,6 +145,11 @@ class GrblClient:
             return
         if line.lower().startswith("grbl"):
             self._welcome.set()
+            if self.on_reset:
+                try:
+                    self.on_reset()
+                except Exception:
+                    pass
             return
         self.messages.append(line)
 
@@ -157,6 +171,13 @@ class GrblClient:
                 st.pins = val
             elif key == "A":
                 st.acc = val
+            elif key == "Bf":
+                try:
+                    a, _, b = val.partition(",")
+                    st.bf = (int(a), int(b or 0))
+                    self.planner_size = max(self.planner_size, st.bf[0])
+                except ValueError:
+                    pass
             elif key == "Ov":
                 try:
                     st.feed_ov = int(float(val.split(",")[0]))
@@ -206,7 +227,7 @@ class GrblClient:
     def pending(self) -> int:
         return len(self._inflight)
 
-    def wait_acks(self, timeout: float = 600.0, on_ack=None) -> None:
+    def wait_acks(self, timeout: float = 600.0, on_ack=None, ignore_alarm: bool = False) -> None:
         """Gonderilen tum satirlarin cevabini bekler."""
         deadline = time.time() + timeout
         while self.pending or not self._acks.empty():
@@ -216,7 +237,9 @@ class GrblClient:
                     on_ack(*ack)
                 elif ack[1]:
                     raise GrblError(ack[1])
-            if self.alarm:
+            # ignore_alarm: yalniz durum raporundan gelen genel 'ALARM' yok sayilir; kartin bu komut
+            # sirasinda bildirdigi 'ALARM:n' (orn. HOME basarisiz) ve baglanti kopmasi yine hatadir
+            if self.alarm and (not ignore_alarm or self.alarm != "ALARM"):
                 raise GrblError(self.alarm)
             if time.time() > deadline:
                 raise GrblError("cevap zaman aşımı")
@@ -243,9 +266,13 @@ class GrblClient:
             time.sleep(poll)
 
     def command(self, line: str, timeout: float = 30.0) -> None:
-        """Tek komut gonder ve cevabini bekle (hata varsa istisna)."""
+        """Tek komut gonder ve cevabini bekle (hata varsa istisna). '$' komutlari ($X, $H, $$ ...)
+        alarm durumunda da calisir: arada gelen 'Alarm' durum raporu onlari hata saydirmaz."""
+        dollar = line.strip().startswith("$")
+        if dollar:
+            self.alarm = None
         self.send(line)
-        self.wait_acks(timeout)
+        self.wait_acks(timeout, ignore_alarm=dollar)
 
     def query_lines(self, line: str, timeout: float = 5.0) -> list[str]:
         """Komut gonderir ve 'ok'a kadar gelen bilgi satirlarini dondurur ($$, $#, $I)."""

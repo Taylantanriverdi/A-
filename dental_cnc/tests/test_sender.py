@@ -195,3 +195,57 @@ def test_tool_life_counter(cfg, tmp_path):
     assert state.tool_left_min(2) == -0.5
     state.save()
     assert MachineState.load(tmp_path / "s.json").tools["2"]["used_s"] == 90
+
+
+def test_dollar_commands_survive_alarm_status_race():
+    """Alarmda $X/$H: arada gelen 'Alarm' durum raporu komutu hata saydırmamalı."""
+    import time as _t
+    from dentalcnc.fakegrbl import FakeGrbl
+    from dentalcnc.grbl import GrblClient
+    c = MachineConfig.load(TEST_CONFIG)
+    f = FakeGrbl(c)
+    g = GrblClient(f)
+    assert g.wait_welcome(2)
+    f.alarm = "1"
+    for _ in range(5):
+        g.query_status()
+        g.alarm = "ALARM"                      # durum raporundan gelen genel alarm
+        g.command("$X", timeout=5)             # hata vermemeli
+        assert f.alarm is None
+        f.alarm = "1"
+    g.close()
+
+
+def test_executed_line_steps_back_over_planner():
+    from dentalcnc.sender import JobRunner
+    r = JobRunner.__new__(JobRunner)
+    from collections import deque
+    r.acked_hist = deque(range(100, 200))
+    r.queued_blocks = 10
+    assert r.executed_line() == 199 - 10 - JobRunner.SAFETY_BACK
+    r.queued_blocks = None
+    assert r.executed_line() == 199 - JobRunner.FALLBACK_BACK
+    r.acked_hist = deque([5, 6])
+    assert 1 <= r.executed_line() <= 5
+
+
+def test_held_runner_sends_nothing(tmp_path):
+    import threading
+    import time as _t
+    from dentalcnc.fakegrbl import FakeGrbl
+    from dentalcnc.grbl import GrblClient
+    from dentalcnc.sender import JobRunner, MachineState
+    c = MachineConfig.load(TEST_CONFIG)
+    f = FakeGrbl(c)
+    g = GrblClient(f)
+    assert g.wait_welcome(2)
+    r = JobRunner(g, c, MachineState.load(tmp_path / "s.json"))
+    r.hold()
+    th = threading.Thread(target=lambda: r.run(Translator(c).translate(["G90 G54 G1 F600", "X-20", "X-5"])))
+    th.start()
+    _t.sleep(0.5)
+    assert not [x for x in f.log if "X-20" in x]      # duraklatılmışken satır gitmedi
+    r.resume()
+    th.join(5)
+    assert [x for x in f.log if "X-5" in x]
+    g.close()

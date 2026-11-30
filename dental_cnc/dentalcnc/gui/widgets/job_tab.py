@@ -424,7 +424,8 @@ class JobTab(QWidget):
     # ---------------------------------------------------------- calistir
     def can_start(self) -> bool:
         return (self.report is not None and self.ctl.is_connected and not self.running
-                and not self.ctl.worker.busy and not self.ctl.estop)
+                and not self.ctl.worker.busy and not self.ctl.estop
+                and not self.ctl.status.state.startswith("Alarm"))
 
     def update_buttons(self) -> None:
         self.start_btn.setEnabled(self.can_start())

@@ -125,6 +125,14 @@ class LiveState:
                 self.spin = self.acc_spin = False
                 self.clamp = self.blow = self.cool = self.probe = 0
 
+    def on_reset(self) -> None:
+        """Kart resetlendi / acildi: grblHAL spindle'i ve sogutmayi kapatir, prob biter."""
+        with self.lock:
+            self.spin = self.acc_spin = False
+            self.cool = 0
+            self.probe = 0
+            self.speed = 0.0
+
     def set_tool(self, tool: int) -> None:
         with self.lock:
             self.tool = tool

@@ -78,6 +78,7 @@ class MachineController(QObject):
     busy_changed = Signal(bool, str)       # mesgul mu, gorev adi
     task_failed = Signal(str, str)         # gorev adi, hata
     job_progress = Signal(int)             # kaynak satir
+    conn_lost = Signal(str)                # baglanti koptu (okuma is parcacigindan)
     job_finished = Signal(bool, str)       # basarili, mesaj
     tool_changed = Signal(int)
     pause_requested = Signal(str, int)     # metin, kod (ana is parcacigina)
@@ -112,6 +113,7 @@ class MachineController(QObject):
         self.tool_changed.connect(self.live.set_tool)
         self.log.connect(self.live.message)
         self.job_progress.connect(self.live.set_line)
+        self.conn_lost.connect(self._on_conn_lost)
 
         self.worker = MachineWorker(self)
         self.worker.task_started.connect(lambda n: self.busy_changed.emit(True, n))
@@ -149,6 +151,7 @@ class MachineController(QObject):
             if not g.wait_welcome(2.5):
                 g.reset()
                 g.wait_welcome(2.5)
+            info = []
             try:
                 info = g.query_lines("$I", timeout=3)
                 for line in info:
@@ -160,6 +163,14 @@ class MachineController(QObject):
                 pass  # alarmdaysa $I yine calisir; olmazsa varsayilan tampon
             g.on_sent = self.live.on_sent
             g.on_executed = self.live.on_executed
+            g.on_reset = self.live.on_reset
+            g.on_dead = lambda why: self.conn_lost.emit(f"okuma hatası: {why}")
+            for line in info:
+                if line.startswith("[OPT:"):
+                    parts = line[5:-1].split(",")
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        g.planner_size = int(parts[1])
+            self._last_status_t = time.time()
             self.transport, self.grbl, self.conn_desc = t, g, desc
             if kind == "fake":
                 g.command(f"M61 Q{self.state.tool}")
@@ -204,6 +215,11 @@ class MachineController(QObject):
     # -------------------------------------------------------------- durum
     def _on_status(self, st: Status) -> None:  # okuma is parcacigi
         self.status = st
+        self._last_status_t = time.time()
+        r = self.runner
+        if r is not None and st.bf and st.state.startswith(("Run", "Hold")):
+            size = self.grbl.planner_size if self.grbl else 0
+            r.queued_blocks = max(0, size - st.bf[0]) if size else None
         self.live.set_status(st)
         if st.state.startswith("Alarm"):
             self.homed = False
@@ -227,14 +243,35 @@ class MachineController(QObject):
                     pass
         self._cut_t = now if spinning else None
 
+    STATUS_TIMEOUT = 4.0       # bu kadar sure durum raporu gelmezse baglanti kopmus sayilir
+
     def _poll(self) -> None:
         g = self.grbl
         if g is not None:
             try:
                 g.realtime(RT_STATUS)
             except Exception as e:
-                self.log.emit("error", f"Bağlantı hatası: {e}")
-                self.disconnect_board()
+                self._on_conn_lost(f"yazma hatası: {e}")
+                return
+            # kablo / ag koptugunda TCP sessizce susar: durum raporu gelmiyorsa baglanti yok say
+            if time.time() - getattr(self, "_last_status_t", time.time()) > self.STATUS_TIMEOUT:
+                self._on_conn_lost(f"{self.STATUS_TIMEOUT:.0f} sn'dir karttan cevap yok")
+
+    def _on_conn_lost(self, why: str) -> None:
+        """Baglanti koptu: is durur (devam kaydi kalir), baglanti kapatilir, HOME gerekli olur."""
+        g = self.grbl
+        if g is None:
+            return
+        self.log.emit("error", f"BAĞLANTI KOPTU: {why}. İş durduruldu; kablo/ağı kontrol edip yeniden bağlanın.")
+        g.alarm = f"bağlantı koptu: {why}"
+        if self.runner is not None:
+            self.runner.abort(f"bağlantı koptu ({why})")
+            self._pause_answer = False
+            self._pause_evt.set()
+        with g._space:
+            g._space.notify_all()
+        self.homed = False
+        self.disconnect_board()
 
     def _on_task_finished(self, name: str, ok: bool, err: str) -> None:
         if name == "Bağlanılıyor":
@@ -268,7 +305,7 @@ class MachineController(QObject):
         self.estop = True
         self.last_slot = None
         if self.runner is not None:
-            self.runner.abort()
+            self.runner.abort("ACİL STOP ile kesildi")
         g = self.grbl
         if g is not None:
             try:
@@ -360,7 +397,7 @@ class MachineController(QObject):
         if self.grbl is None:
             return
         if self.runner is not None:
-            self.runner.abort()
+            self.runner.abort("RESET ile durduruldu")
             self._pause_answer = False
             self._pause_evt.set()
         self.last_slot = None
@@ -403,16 +440,24 @@ class MachineController(QObject):
 
     def soft_reset(self) -> None:
         if self.runner:
-            self.runner.abort()
+            self.runner.abort("RESET ile durduruldu")
         if self.grbl is not None:
             self.grbl.reset()                 # hareket sirasindaysa kart ALARM verir -> homed duser
             self.log.emit("warn", "Soft reset gönderildi")
 
     def feed_hold(self) -> None:
-        self.realtime(RT_HOLD)
+        r = self.runner
+        if r is not None:
+            r.hold()               # gonderici de bekler (makine o an dursa bile)
+        else:
+            self.realtime(RT_HOLD)
 
     def resume(self) -> None:
-        self.realtime(RT_RESUME)
+        r = self.runner
+        if r is not None:
+            r.resume()
+        else:
+            self.realtime(RT_RESUME)
 
     def jog(self, axis: str, distance: float, feed: float) -> None:
         if self.job_active or self.grbl is None or self._blocked("Jog"):
@@ -624,6 +669,7 @@ class MachineController(QObject):
                     with open(path, encoding="latin-1", newline=None) as fh:
                         runner.run(Translator(self.cfg, start_tool=self.state.tool).translate(fh))
                 ok, msg = True, "İş tamamlandı"
+                self.job_progress.emit(total_lines)        # seyreltme son bildirimi yutmasin
             except JobAborted as e:
                 msg = f"İş durduruldu: {e}"
             except (JobError, TranslationError, GrblError, ValueError) as e:
@@ -635,9 +681,14 @@ class MachineController(QObject):
                 # yarim is kaydi (program kapansa da kalir)
                 if ok:
                     self.state.devam = None
-                elif self.last_job_line > 1:
-                    self.state.devam = {"file": str(path), "line": int(self.last_job_line),
-                                        "time": time.strftime("%Y-%m-%d %H:%M")}
+                else:
+                    done = runner.executed_line()          # kartin isledigi satir (tampon payi dusulur)
+                    if start_line > 1:
+                        done = max(done, start_line)
+                    self.last_job_line = done
+                    if done > 1:
+                        self.state.devam = {"file": str(path), "line": int(done),
+                                            "time": time.strftime("%Y-%m-%d %H:%M")}
                 try:
                     self.state.save()
                 except OSError:

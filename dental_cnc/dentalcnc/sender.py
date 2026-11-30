@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import threading
+import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -101,18 +103,54 @@ class JobRunner:
         self.on_progress = on_progress
         self.on_tool = on_tool
         self._abort = threading.Event()
+        self._held = threading.Event()
         self.last_touch: Optional[float] = None
         self.acked_line = 0
+        self.acked_hist: deque = deque(maxlen=4096)   # karta ulasan (ok) kaynak satirlari, sirayla
+        self.queued_blocks: Optional[int] = None      # planlayicida bekleyen blok (durum raporu Bf)
+
+    # kart 'ok' dedigi satiri planlayiciya almistir, henuz islememis olabilir. Bf yoksa bu kadar
+    # satir geri gidilir (grblHAL varsayilan planlayici 35 blok + pay)
+    FALLBACK_BACK = 48
+    SAFETY_BACK = 6
+
+    def executed_line(self) -> int:
+        """Kartin gercekten isledigi (ya da islemekte oldugu) en son kaynak satir tahmini.
+        Devam icin kullanilir: bir kac satir fazla geri gitmek zararsizdir (havada tekrar kesim),
+        ileri gitmek kazinmamis bolge birakir; bu yuzden tahmin hep geriye dogru pay birakir."""
+        h = self.acked_hist
+        if not h:
+            return 0
+        back = (self.queued_blocks + self.SAFETY_BACK) if self.queued_blocks is not None else self.FALLBACK_BACK
+        i = len(h) - 1 - back
+        return h[max(0, i)] if i >= 0 else max(1, h[0] - 1)
 
     # ------------------------------------------------------ operator kontrolu
     def hold(self) -> None:
+        """DURAKLAT: kart feed hold yapar VE gonderici yeni satir gondermez. Makine o an duruyorsa
+        (orn. operator onayi beklenirken) feed hold etkisizdir; gonderici beklemese makine
+        'duraklatilmis' gorunurken hareket ederdi."""
+        self._held.set()
         self.g.realtime(RT_HOLD)
 
     def resume(self) -> None:
+        self._held.clear()
         self.g.realtime(RT_RESUME)
 
-    def abort(self) -> None:
+    @property
+    def held(self) -> bool:
+        return self._held.is_set()
+
+    def _wait_held(self) -> None:
+        while self._held.is_set() and not self._abort.is_set():
+            time.sleep(0.05)
+
+    def abort(self, reason: str = "iş operatör tarafından durduruldu") -> None:
+        self.abort_reason = reason
         self._abort.set()
+
+    def _why(self) -> str:
+        return getattr(self, "abort_reason", "iş operatör tarafından durduruldu")
 
     # ------------------------------------------------------------- yardimci
     def _drain(self) -> None:
@@ -124,6 +162,8 @@ class JobRunner:
 
     def _on_ack(self, tag, err) -> None:
         if isinstance(tag, int):
+            if not self.acked_hist or self.acked_hist[-1] != tag:
+                self.acked_hist.append(tag)
             self.acked_line = max(self.acked_line, tag)
             self.on_progress(self.acked_line)
         if err:
@@ -141,9 +181,10 @@ class JobRunner:
         self.g.wait_acks(on_ack=self._on_ack)
 
     def _send(self, line: str, src) -> None:
+        self._wait_held()
         if self._abort.is_set():
             self._emergency()
-            raise JobAborted("iş operatör tarafından durduruldu", src)
+            raise JobAborted(self._why(), src)
         if self.g.alarm:
             raise JobError(f"kart alarmda: {self.g.alarm}", src)
         self.g.send(line, tag=src)
@@ -163,11 +204,11 @@ class JobRunner:
             if self._abort.is_set():
                 # DURDUR son satirlar gonderildikten sonra basildiysa reset kuyrugu siler;
                 # is 'tamamlandi' sayilmamali
-                raise JobAborted("iş operatör tarafından durduruldu", self.acked_line or None)
+                raise JobAborted(self._why(), self.acked_line or None)
             self.on_message("info", "İş tamamlandı")
         except GrblError as e:
             if self._abort.is_set():      # operator DURDUR'a bastiysa sonuc 'durduruldu'dur
-                raise JobAborted("iş operatör tarafından durduruldu", self.acked_line or None) from e
+                raise JobAborted(self._why(), self.acked_line or None) from e
             self._emergency()
             raise JobError(str(e), self.acked_line or None) from e
         finally:
@@ -199,6 +240,7 @@ class JobRunner:
         elif isinstance(op, Pause):
             self._sync()
             self.g.wait_idle()
+            self._wait_held()
             if not self.on_pause(op.text, op.code):
                 raise JobAborted("operatör devam etmedi", src)
         elif isinstance(op, Probe):

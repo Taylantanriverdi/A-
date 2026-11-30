@@ -14,6 +14,10 @@ $3=0          ; DIR tersleme maskesi (yon ters ise ilgili biti ac)
 $4=1          ; ENABLE tersle (Eding invertAmpEnableOut=1)
 $37=0         ; tum motorlar birlikte enerjisiz birakilir
 
+; --- Durum raporu ---
+$10=511       ; MPos + tampon (Bf) + satir no + hiz + pinler + WCO + override/aksesuar (A:) + prob
+              ; DentalMill 'kaldigi yerden' satirini Bf ile hesaplar: kapatmayin
+
 ; --- Girisler ---
 $5=0          ; limit/home tersleme maskesi. NPN-NO proximity + PC817 opto: algilayinca pin LOW
               ; = grblHAL'in normal (aktif-LOW) mantigi -> 0. Sensorler NC ise $5=31.

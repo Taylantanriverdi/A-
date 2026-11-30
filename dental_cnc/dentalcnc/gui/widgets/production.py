@@ -512,17 +512,23 @@ class ProductionPage(QWidget):
         es = "ACİL STOP basılı"
         moving = ctl.is_moving()
         task = busy and not running
+        alarm = ctl.status.state.startswith("Alarm") and con
         motion_ok = con and not running and not estop and not busy and not moving
         motion_why = (es if estop else nocon if not con else why_job if running else
                       "işlem sürüyor" if task else "makine hareket ediyor")
+        # alarmda yalniz HOME ve RESET: diger hareketler kartca reddedilir (error:9)
+        home_ok, home_why = motion_ok, motion_why
+        if alarm and motion_ok:
+            motion_ok, motion_why = False, "ALARM: önce RESET ya da HOME"
         self.b_sec.set_state(not running, why_job)
         if running and paused:
             self.b_start.set_text("DEVAM")
             self.b_start.set_state(not estop, es)
         else:
             self.b_start.set_text("BAŞLAT")
-            ok = con and not running and job.report is not None and not estop and not busy
+            ok = con and not running and job.report is not None and not estop and not busy and not alarm
             reason = (es if estop else nocon if not con else "çalışıyor" if running else
+                      "ALARM: önce RESET ya da HOME" if alarm else
                       "önce iş seçin" if job.path is None else "analiz bekleniyor" if job.report is None else
                       "makine meşgul")
             self.b_start.set_state(ok, reason)
@@ -534,7 +540,7 @@ class ProductionPage(QWidget):
         self.b_tool.set_state(motion_ok, motion_why)
         self.b_clean.set_text("TEMİZLİK")
         self.b_clean.set_state(motion_ok, motion_why)
-        self.s_home.set_state(motion_ok, motion_why)
+        self.s_home.set_state(home_ok, home_why)
         self.s_park.set_state(motion_ok, motion_why)
         self.s_blok.set_state(motion_ok, motion_why)
         need_home = con and not ctl.homed and not estop
@@ -544,7 +550,6 @@ class ProductionPage(QWidget):
             self.s_home.setStyleSheet(f"QPushButton{{border:2px solid {GOLD}; color:{GOLD}; font-weight:800;}}"
                                       "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}"
                                       if need_home else "font-weight:700;")
-        alarm = ctl.status.state.startswith("Alarm")
         akey = "estop" if estop else "alarm" if alarm else "normal"
         if getattr(self, "_akey", None) != akey:
             self._akey = akey
@@ -554,7 +559,7 @@ class ProductionPage(QWidget):
                 f"QPushButton{{border:2px solid {ERR}; color:{ERR}; font-weight:800;}}" if akey == "alarm" else
                 "font-weight:700;")
         self.s_alarm.set_state(estop or con, nocon)
-        self.s_resume.set_state(job.can_start(), why_job if running else "yarım iş yok / kart bağlı değil")
+        self.s_resume.set_state(job.can_start() and not alarm, "ALARM: önce RESET" if alarm else why_job if running else "yarım iş yok / kart bağlı değil")
         self.s_report.set_state(job.report is not None, "önce iş seçin")
         self.s_stl.set_state(job.report is not None and not job.stock_busy and not running,
                              why_job if running else "hesaplanıyor" if job.stock_busy else "önce iş seçin")

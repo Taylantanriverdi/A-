@@ -39,6 +39,7 @@ class FakeGrbl(Transport):
         self.log: list[str] = []
         self.probe_touch_z = cfg.mach("Z", cfg.simulation.get("probe_touch_z", -7.0))
         self.air_ok = True
+        self.frozen = False        # True: kart hic cevap vermez (sessiz baglanti kopmasi)
         self.tool_in_spindle = None  # None: M61'e gore; True/False: zorla
         self.max_inflight = 0
         self.settings = self._default_settings()
@@ -189,6 +190,8 @@ class FakeGrbl(Transport):
 
     # --------------------------------------------------------- Transport
     def write(self, data: bytes) -> None:
+        if self.frozen:
+            return
         if not any(c in data for c in b"?!~\x18") and not any(b >= 0x80 for b in data):
             with self.cv:
                 self.inbuf += data
@@ -231,7 +234,14 @@ class FakeGrbl(Transport):
                         self.overflow = True  # akis kontrolu hatasi
                     self.cv.notify_all()
 
+    PLANNER = 35          # Bf icin planlayici boyutu (sahte kart satiri 'ok'dan sonra isler: derinlik 1)
+
     def read(self, timeout: float = 0.1) -> bytes:
+        if self._closed:                    # USB cekildi: gercek seri port gibi hata verir
+            raise OSError("cihaz baglantisi kesildi")
+        if self.frozen:                     # ag kablosu koptu: TCP gibi sessizce susar
+            time.sleep(timeout)
+            return b""
         with self.cv:
             if not self.out:
                 self.cv.wait_for(lambda: self.out, timeout)
@@ -255,7 +265,9 @@ class FakeGrbl(Transport):
         spd = self.spindle_speed if self.spindle_on else 0
         acc = ("S" if self.spindle_on else "") + ("F" if 8 in self.coolant else "") + \
               ("M" if 7 in self.coolant else "")
-        extra = (f"|A:{acc}" if acc else "") + f"|Ov:{self.feed_ov},100,100"
+        free = self.PLANNER - (1 if self._anim is not None else 0)
+        extra = (f"|Bf:{free},{max(0, self.rx_buffer - len(self.inbuf))}" + (f"|A:{acc}" if acc else "")
+                 + f"|Ov:{self.feed_ov},100,100")
         self._emit(f"<{st}|MPos:{self._fmt(self._live_pos())}|FS:{self.feed:.0f},{spd:.0f}"
                    f"|WCO:{self._fmt(wco)}{extra}>")
 
@@ -301,7 +313,7 @@ class FakeGrbl(Transport):
             self._home()
         elif up == "$I":
             self._emit("[VER:1.1f.20250101:DENTAL]")
-            self._emit(f"[OPT:VNMSL,35,{self.rx_buffer},5,0]")
+            self._emit(f"[OPT:VNMSL,{self.PLANNER},{self.rx_buffer},5,0]")
         elif up == "$$":
             for k in sorted(self.settings):
                 self._emit(f"${k}={self.settings[k]}")

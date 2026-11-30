@@ -633,3 +633,30 @@ def test_primer_buttons_reset_stop_park_tool(app, win):
     p.refresh()
     assert p.s_alarm.text() == "KİLİDİ KALDIR" and p.s_alarm.isEnabled()
     win.release_estop()
+
+
+def test_connection_loss_stops_job_and_disconnects(app, win, tmp_path):
+    fake = connect(app, win)
+    win.ctl.homed = True
+    fake.time_scale = 20.0
+    nc = tmp_path / "uzun.nc"
+    nc.write_text("G90 G54 G1 F600\n" + "\n".join(f"X{-5 - i % 2 * 5} Y{-5 - i % 3}" for i in range(400)) + "\nM30\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.job.start(confirm=False)
+    assert wait_until(app, lambda: win.job.cur_line > 20, 10)
+    fake.frozen = True                                  # ağ kablosu koptu: kart susar
+    assert wait_until(app, lambda: not win.ctl.is_connected, 8)
+    assert wait_until(app, lambda: not win.job.running, 8)
+    ok, msg = win.job.finished_message
+    assert not ok and "bağlantı" in msg
+    assert win.ctl.state.devam and win.ctl.state.devam["line"] >= 1, (win.ctl.last_job_line, win.job.cur_line)
+    assert not win.ctl.homed
+
+
+def test_reset_clears_spindle_in_live_state(app, win):
+    fake = connect(app, win)
+    win.ctl.command("M3 S12000")
+    assert wait_until(app, lambda: win.ctl.live.snapshot()["rpm"] > 0, 3)
+    win.ctl.reset_machine()
+    assert wait_until(app, lambda: win.ctl.live.snapshot()["rpm"] == 0, 5)

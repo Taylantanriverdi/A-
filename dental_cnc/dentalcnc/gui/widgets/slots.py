@@ -191,8 +191,10 @@ class SlotsPage(QWidget):
             self.sel_lbl.setText(f"Seçili: {s.upper()}  ·  ayarlı değil (Kalibrasyon sekmesinden kaydedin)")
         con = ctl.is_connected
         busy = ctl.worker.busy or ctl.job_active
-        base = con and not busy and not ctl.estop
-        why = "ACİL STOP basılı" if ctl.estop else "kart bağlı değil" if not con else "makine meşgul" if busy else ""
+        alarm = con and ctl.status.state.startswith("Alarm")
+        base = con and not busy and not ctl.estop and not alarm
+        why = ("ACİL STOP basılı" if ctl.estop else "kart bağlı değil" if not con else "makine meşgul" if busy
+               else "ALARM: önce RESET ya da HOME" if alarm else "")
         ek = {"1": "İ", "2": "Yİ", "3": "Ü", "4": "Ü", "5": "İ", "6": "YI"}   # T1'i, T2'yi, T3'ü ...
         self.b_take.set_text(f"T{s}'{ek[s]} AL" if s.isdigit() else "AL")
         self.b_take.set_state(base and s.isdigit() and int(s) != t,
