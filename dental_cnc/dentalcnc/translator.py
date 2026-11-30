@@ -42,6 +42,13 @@ class Translator:
         self.tool = start_tool      # mildeki takim (Eding #5008)
         self.pending_tool = None    # son T kelimesi
         self.distance_mode = 90
+        # Programin kendi modal durumu (makrolardan sonra geri yuklenir)
+        self.prog_motion: int | None = None   # 0/1/2/3
+        self.prog_feed: float | None = None
+        self.prog_speed: float | None = None
+        self.prog_spindle = 5                 # 3/4 acik, 5 kapali
+        self.prog_coolant: set[int] = set()   # {7, 8}
+        self._macro_stopped = False           # makro spindle/sogutmayi kapatti mi
         self._src = None
         self.tool_changes: list[tuple[int, int, int]] = []  # (satir, eski, yeni)
 
@@ -94,6 +101,8 @@ class Translator:
             if sub is None:
                 raise TranslationError(f"bilinmeyen alt program: GOSUB {name}", self._src)
             yield from sub()
+            if name != "check_empty_tool":
+                yield from self.restore_program_state()
             return
 
         words = parse_words(code)
@@ -112,11 +121,27 @@ class Translator:
             self.distance_mode = 90
         if 91 in g_codes:
             self.distance_mode = 91
+        for g in g_codes:
+            if g in (0, 1, 2, 3):
+                self.prog_motion = int(g)
+        for L, v in words:
+            if L == "F":
+                self.prog_feed = v
+            elif L == "S":
+                self.prog_speed = v
+        for m in m_codes:
+            if m in (3, 4, 5):
+                self.prog_spindle = m
+            elif m in (7, 8):
+                self.prog_coolant.add(m)
+            elif m == 9:
+                self.prog_coolant.clear()
 
         if 30 in g_codes:
             if len(words) != 1:
                 raise TranslationError("G30 sadece eksensiz destekleniyor", self._src)
             yield from self.go_g30()
+            yield from self.restore_program_state(motion_only=True)
             return
 
         special = [m for m in m_codes if m in (6, 100, 101)]
@@ -140,10 +165,38 @@ class Translator:
                 if self.pending_tool is None:
                     raise TranslationError("M6 icin T numarasi yok", self._src)
                 yield from self.change_tool(self.pending_tool)
+                self._macro_stopped = False
+                self.prog_spindle, self.prog_coolant = 5, set()   # degisim spindle/sogutmayi kapatir
+                yield from self.restore_program_state(motion_only=True)
             elif m == 100:
                 yield from self.sub_m100()
+                yield from self.restore_program_state()
             elif m == 101:
                 yield Comment(src=self._src, text="M101 (Eding'de bos makro)")
+
+    # ------------------------------------------- program durumunu geri yukle
+    def restore_program_state(self, motion_only: bool = False) -> Iterator[Op]:
+        """Makro (takim degisimi, prob, G53 hareketleri) programin modal durumunu
+        degistirir: G0/G1, G90/G91, F (prob F50, takim alma F800). Bir sonraki
+        program satiri F yazmazsa yanlis hizla kesilmesin diye geri yuklenir.
+        motion_only=False ise (M100, GOSUB) program spindle/sogutmayi acik
+        biraktiysa yeniden acilir ve devrin oturmasi beklenir."""
+        words = []
+        if self.prog_motion is not None:
+            words.append(f"G{self.prog_motion}")
+        words.append(f"G{self.distance_mode}")
+        if self.prog_feed:
+            words.append(f"F{fmt(self.prog_feed)}")
+        yield Comment(src=self._src, text="PROGRAM DURUMU GERI YUKLENDI")
+        yield self._g(" ".join(words))
+        stopped, self._macro_stopped = self._macro_stopped, False
+        if motion_only or not stopped:
+            return
+        if self.prog_spindle in (3, 4) and self.prog_speed:
+            yield self._g(f"S{fmt(self.prog_speed)} M{self.prog_spindle}")
+            yield self.dwell(float(self.cfg.spindle.get("ramp_up_s", 1.0)))
+        if self.prog_coolant:
+            yield self._g(" ".join(f"M{m}" for m in sorted(self.prog_coolant)))
 
     # ------------------------------------------------- dosyadaki GOSUB'lar
     def sub_check_empty_tool(self) -> Iterator[Op]:
@@ -188,6 +241,7 @@ class Translator:
         self.sensor_check()
         yield self._g("M5")
         yield self._g("M9")
+        self._macro_stopped = True
         if move_a:
             yield self.g53(Z=self.cfg.safe_z, A=self.g54["A"])
         else:

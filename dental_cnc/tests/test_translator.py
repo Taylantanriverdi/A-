@@ -125,3 +125,36 @@ def test_simulator_flags_limit(cfg):
     ops = list(Translator(cfg).translate(["G0 G90 X-100"]))  # G54 X -53.3 -> makine -153.3
     r = Simulator(cfg).run(ops)
     assert r.limit_violations
+
+
+def _gcodes(ops):
+    from dentalcnc.ops import Gcode
+    return [o.text for o in ops if isinstance(o, Gcode)]
+
+
+def test_program_feed_restored_after_tool_change(cfg):
+    """Prob (F50) ve takim alma (F800) programin F'sini bozmamali."""
+    lines = ["G90 G1 F2500", "GOSUB CHECK_EMPTY_TOOL", "T1 M6", "X1 Y1 Z5"]
+    g = _gcodes(Translator(auto_cfg(cfg)).translate(lines))
+    i = g.index("X1 Y1 Z5")
+    assert g[i - 1] == "G1 G90 F2500", g[i - 3:i + 1]
+
+
+def test_spindle_restored_after_m100_only_if_stopped(cfg):
+    lines = ["G90 G1 F2000", "GOSUB CHECK_EMPTY_TOOL", "T1 M6", "S24000 M3", "M7",
+             "X1", "GOSUB Z_SAFE", "X2", "M100", "X3"]
+    g = _gcodes(Translator(auto_cfg(cfg)).translate(lines))
+    # Z_SAFE spindle'i durdurmaz: yeniden baslatma ve bekleme yok
+    i2 = g.index("X2")
+    assert "S24000 M3" not in g[g.index("X1"):i2]
+    # M100 sensore gider (M5 M9): spindle, bekleme ve sogutma geri gelir
+    i3 = g.index("X3")
+    tail = g[i2:i3]
+    assert tail[-4:] == ["G1 G90 F2000", "S24000 M3", "G4 P1", "M7"], tail[-6:]
+
+
+def test_distance_mode_restored_after_probe(cfg):
+    lines = ["GOSUB CHECK_EMPTY_TOOL", "T1 M6", "G91 G1 F1000", "M100", "X1"]
+    g = _gcodes(Translator(auto_cfg(cfg)).translate(lines))
+    i = g.index("X1")
+    assert "G91" in g[i - 1].split() and "G90" not in g[i - 1].split()
