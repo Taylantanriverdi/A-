@@ -11,7 +11,11 @@ komutlardan once G4 P0 gonderildigi icin o an hareketler bitmis olur.
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
+import socket
+import sys
 import threading
 import time
 from collections import deque
@@ -54,6 +58,8 @@ class LiveState:
         self.stock = None          # yuklu isin parca simulasyonu (StockResult)
         self.stock_id = 0
         self.ts = 0.0             # durum raporunun geldigi an (time.time)
+        self.inst = f"{os.getpid()}-{secrets.token_hex(4)}"   # bu DentalMill oturumu
+        self.last_poll = 0.0      # sayfanin /state'i en son sordugu an (izleyici var mi?)
 
     # ------------------------------------------------------- guncelleme
     def set_status(self, st) -> None:
@@ -151,6 +157,7 @@ class LiveState:
                 "probe": self.probe, "pin_probe": int("P" in self.pins),
                 "gline": self.gline, "line": self.line, "total": self.total,
                 "job": self.job, "msgs": list(self.msgs), "seq": self.seq, "ts": self.ts, "stock_id": self.stock_id,
+                "inst": self.inst,
             }
 
 
@@ -186,11 +193,23 @@ class _Handler(BaseHTTPRequestHandler):
                 body = json.dumps(payload(sr) if sr is not None else None)
                 self._send(body.encode(), "application/json")
             elif path == "/state":
+                live.state.last_poll = time.time()
                 self._send(json.dumps(live.state.snapshot()).encode(), "application/json")
             else:
                 self.send_error(404)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+
+class _Server(ThreadingHTTPServer):
+    # Windows'ta SO_REUSEADDR ayni portu IKI programa birden actirir: tarayici eski (arka planda
+    # kalmis) DentalMill'i gosterir. Port ozel alinir; doluysa siradaki port denenir.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 class LiveSimServer:
@@ -199,7 +218,7 @@ class LiveSimServer:
         self.httpd: Optional[ThreadingHTTPServer] = None
         for port in list(ports) + [0]:
             try:
-                self.httpd = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+                self.httpd = _Server(("127.0.0.1", port), _Handler)
                 break
             except OSError:
                 continue
@@ -207,6 +226,10 @@ class LiveSimServer:
         self.httpd.live = self  # type: ignore[attr-defined]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
+
+    def has_viewer(self, within: float = 3.0) -> bool:
+        """3B sayfa açık ve bu programı izliyor mu?"""
+        return time.time() - self.state.last_poll < within
 
     @property
     def url(self) -> str:

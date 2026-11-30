@@ -253,7 +253,9 @@ let Lcur=null,Lprev=null,Lok=false,Lfail=0;
 // ekran LDELAY kadar geriden ve ornekler arasi dogrusal gecisle cizilir (akici hareket).
 const LBUF=[],LDELAY=0.15;let Loff=null,LlastTs=0;
 const toFrame=s=>[0,...s.m,s.rpm,s.tool,s.clamp,s.blow,s.cool,0,0,0,s.probe||(s.pin_probe?1:0),s.line];
+let Linst=null;
 async function poll(){const t0=performance.now();try{const r=await fetch('/state',{cache:'no-store'});const s=await r.json();
+  if(s.inst){if(Linst&&s.inst!==Linst){location.reload();return}Linst=s.inst}   // DentalMill yeniden açıldı: geometri/parça yeniden yüklenir
   const now=performance.now()/1000;
   if(s.ts&&s.ts!==LlastTs){LlastTs=s.ts;const o=now-s.ts;Loff=Loff===null?o:Math.min(o,Loff+0.002);
     LBUF.push({t:s.ts,f:toFrame(s)});while(LBUF.length>60)LBUF.shift();}

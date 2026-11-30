@@ -178,6 +178,8 @@ class MainWindow(QMainWindow):
             lambda on: self.settings.setValue("sim/live_auto_open", "true" if on else "false"))
         if auto:
             QTimer.singleShot(800, self.open_live_sim)
+        # BASLAT: 3B sayfa açık değilse (veya başka programı izliyorsa) açılır
+        self.job.job_state_changed.connect(self._live_on_job)
         if self._flag("conn/auto", True):
             QTimer.singleShot(300, lambda: (not self.ctl.is_connected) and self.conn._clicked())
 
@@ -301,6 +303,11 @@ class MainWindow(QMainWindow):
             key, det = "prep", ""
         if getattr(self.top, "state_key", None) != key:
             self.top.set_state(key, det)
+
+    def _live_on_job(self, running: bool) -> None:
+        if running and self.job.live_auto.isChecked() and getattr(self, "live_server", None) \
+                and self.live_server.httpd and not self.live_server.has_viewer():
+            self.open_live_sim()
 
     def open_live_sim(self) -> None:
         if getattr(self, "live_server", None) and self.live_server.httpd:

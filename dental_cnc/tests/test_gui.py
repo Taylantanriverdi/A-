@@ -526,3 +526,31 @@ def test_part_view_and_part_stl(app, win, tmp_path):
     import urllib.request
     p = json.loads(urllib.request.urlopen(win.live_server.url + "stock.json", timeout=5).read())
     assert p["n"] > 100 and "top" in p
+
+
+def test_live_page_follows_this_instance(app, win):
+    import json
+    import urllib.request
+    from dentalcnc.gui.live import LiveSimServer
+    other = LiveSimServer(win.ctl.live.__class__(win.ctl.cfg))      # ikinci program
+    try:
+        assert other.url != win.live_server.url                     # ayni portu paylasamaz
+        s1 = json.loads(urllib.request.urlopen(win.live_server.url + "state", timeout=5).read())
+        s2 = json.loads(urllib.request.urlopen(other.url + "state", timeout=5).read())
+        assert s1["inst"] != s2["inst"]                             # sayfa yeniden baglanirsa yenilenir
+        assert win.live_server.has_viewer() and not other.has_viewer(within=-1)
+    finally:
+        other.stop()
+
+
+def test_start_opens_live_page_when_nobody_watches(app, win, monkeypatch):
+    opened = []
+    monkeypatch.setattr(win, "open_live_sim", lambda: opened.append(1))
+    win.job.live_auto.setChecked(True)
+    win.ctl.live.last_poll = 0
+    win._live_on_job(True)
+    assert opened == [1]
+    win.ctl.live.last_poll = __import__("time").time()             # sayfa zaten izliyor
+    win._live_on_job(True)
+    win._live_on_job(False)
+    assert opened == [1]
