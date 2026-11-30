@@ -64,16 +64,20 @@ if errorlevel 1 (
 
 REM ------------------------------------------------------------ 3. test
 echo.
-echo [3/4] Testler calistiriliyor...
+echo [3/4] Hizli kontrol testleri (yaklasik 10 sn)...
+echo       Not: bu pencereye tiklarsaniz Windows islemi durdurur (baslikta "Select" yazar).
+echo       Devam etmek icin Esc tusuna basin.
 set "VPY=%HEDEF%\.venv\Scripts\python.exe"
 pushd "%HEDEF%"
 "%VPY%" -m pip install --quiet --disable-pip-version-check pytest
-"%VPY%" -m pytest -q > "%HEDEF%\test_log.txt" 2>&1
+REM cekirdek testler: G-code cevirisi, is gonderici, kaldigi yerden devam, parca, blok kazima.
+REM Arayuz testleri (pencere acar, birkac dakika surer) burada calistirilmaz: TUM_TESTLER.bat
+set "QT_QPA_PLATFORM=offscreen"
+"%VPY%" -m pytest -q -p no:cacheprovider tests\test_translator.py tests\test_sender.py tests\test_stock.py tests\test_blok.py
 set "TESTRC=%ERRORLEVEL%"
 popd
-type "%HEDEF%\test_log.txt" | findstr /r /c:"passed" /c:"failed" /c:"error"
 if not "%TESTRC%"=="0" (
-  echo  UYARI: bazi testler gecmedi. Ayrintilar: %HEDEF%\test_log.txt
+  echo  UYARI: bazi testler gecmedi. Yukaridaki ciktiyi bana gonderin.
 )
 
 REM ------------------------------------------------------------ 4. firmware
