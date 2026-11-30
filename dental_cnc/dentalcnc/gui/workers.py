@@ -120,3 +120,31 @@ class AnalyzeWorker(QThread):
             self.failed.emit(f"Ceviri hatasi: {e}")
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+class Sim3DWorker(QThread):
+    """Dosyadan gercekci 3B simulasyon sayfasi uretir (simulasyon/index.html)."""
+
+    progress = Signal(int)          # yuzde
+    done = Signal(str)              # index.html yolu
+    failed = Signal(str)
+
+    def __init__(self, path: Path, cfg: MachineConfig, start_tool: int, out_dir: Path,
+                 total_lines: int = 0, parent=None):
+        super().__init__(parent)
+        self.path = Path(path)
+        self.cfg = cfg
+        self.start_tool = start_tool
+        self.out_dir = Path(out_dir)
+        self.total = total_lines
+
+    def run(self) -> None:
+        from ..sim3d import simulate_file
+        try:
+            page = simulate_file(self.cfg, self.path, self.out_dir, self.start_tool,
+                                 lambda n: self.progress.emit(int(100 * n / max(self.total, 1))))
+            self.done.emit(str(page))
+        except TranslationError as e:
+            self.failed.emit(f"Ceviri hatasi: {e}")
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")

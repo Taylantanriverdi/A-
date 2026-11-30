@@ -5,7 +5,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSettings, QTimer, Signal
+from PySide6.QtCore import QSettings, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QMessageBox, QProgressBar, QPushButton, QSplitter,
                                QTextEdit, QVBoxLayout, QWidget)
@@ -13,7 +14,7 @@ from PySide6.QtWidgets import (QFileDialog, QGridLayout, QGroupBox, QHBoxLayout,
 from ...config import AXES
 from ...simulator import SimReport
 from ..controller import MachineController
-from ..workers import AnalyzeWorker, Toolpath
+from ..workers import AnalyzeWorker, Sim3DWorker, Toolpath
 from .preview import ToolpathView
 
 
@@ -94,7 +95,13 @@ class JobTab(QWidget):
         self.analyze_bar.setVisible(False)
         self.analyze_lbl = QLabel("")
         self.analyze_lbl.setProperty("role", "muted")
+        self.sim_btn = QPushButton("3B simulasyonu ac (gercek zamanli)")
+        self.sim_btn.setToolTip("Isin makinede nasil calisacagini 3B izleyin: eksenler, spindle,\n"
+                                "takim degisimi, prob. Hiz: x1 (gercek zaman), x5, x10 ...")
+        self.sim_worker: Optional[Sim3DWorker] = None
+        self.last_sim_page: Optional[str] = None
         fl.addWidget(self.open_btn)
+        fl.addWidget(self.sim_btn)
         fl.addWidget(self.file_lbl)
         fl.addWidget(self.analyze_bar)
         fl.addWidget(self.analyze_lbl)
@@ -132,6 +139,7 @@ class JobTab(QWidget):
         split.setSizes([700, 420])
 
         self.open_btn.clicked.connect(self.choose_file)
+        self.sim_btn.clicked.connect(self.open_simulation)
         self.start_btn.clicked.connect(self.start)
         self.pause_btn.clicked.connect(self.toggle_pause)
         self.stop_btn.clicked.connect(self.stop)
@@ -194,6 +202,40 @@ class JobTab(QWidget):
         self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
         self.update_buttons()
 
+    # ------------------------------------------------------ 3B simulasyon
+    def sim_dir(self) -> Path:
+        base = Path(self.ctl.cfg.path).parent if self.ctl.cfg.path else Path.home()
+        return base / "simulasyon"
+
+    def open_simulation(self) -> None:
+        if self.path is None or self.report is None or self.sim_worker is not None:
+            return
+        self.sim_btn.setText("3B simulasyon hazirlaniyor...")
+        w = Sim3DWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self.sim_dir(),
+                        self.total_lines, self)
+        w.progress.connect(lambda p: self.sim_btn.setText(f"3B simulasyon hazirlaniyor... %{p}"))
+        w.done.connect(self._on_sim_ready)
+        w.failed.connect(self._on_sim_failed)
+        self.sim_worker = w
+        self.update_buttons()
+        w.start()
+
+    def _sim_finished(self) -> None:
+        self.sim_worker = None
+        self.sim_btn.setText("3B simulasyonu ac (gercek zamanli)")
+        self.update_buttons()
+
+    def _on_sim_ready(self, page: str) -> None:
+        self._sim_finished()
+        self.last_sim_page = page
+        if not getattr(self, "quiet", False):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(page))
+
+    def _on_sim_failed(self, msg: str) -> None:
+        self._sim_finished()
+        if not getattr(self, "quiet", False):
+            QMessageBox.critical(self, "3B simulasyon", msg)
+
     # ---------------------------------------------------------- calistir
     def can_start(self) -> bool:
         return (self.report is not None and self.ctl.is_connected and not self.running
@@ -204,6 +246,7 @@ class JobTab(QWidget):
         self.pause_btn.setEnabled(self.running)
         self.stop_btn.setEnabled(self.running)
         self.open_btn.setEnabled(not self.running)
+        self.sim_btn.setEnabled(self.report is not None and self.sim_worker is None)
 
     def start(self, confirm: bool = True) -> None:
         if not self.can_start():

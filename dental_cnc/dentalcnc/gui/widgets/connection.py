@@ -6,6 +6,9 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushB
                                QWidget)
 
 BAUDS = ["115200", "230400", "250000", "460800", "921600"]
+# Sahte kartta hareket hizi: 0 = aninda (test), 1 = gercek zaman, n = n kat hizli
+DEMO_SPEEDS = [("Anlik", 0.0), ("x1 gercek zaman", 1.0), ("x2", 2.0), ("x5", 5.0),
+               ("x10", 10.0), ("x25", 25.0), ("x100", 100.0)]
 
 
 def list_serial_ports() -> list[tuple[str, str]]:
@@ -23,6 +26,7 @@ def list_serial_ports() -> list[tuple[str, str]]:
 class ConnectionBar(QWidget):
     connect_requested = Signal(str, str, int)   # tur, hedef, baud
     disconnect_requested = Signal()
+    demo_speed_changed = Signal(float)
 
     def __init__(self, settings: QSettings, parent=None):
         super().__init__(parent)
@@ -45,11 +49,16 @@ class ConnectionBar(QWidget):
         self.btn = QPushButton("Baglan")
         self.btn.setProperty("role", "primary")
         self.btn.setMinimumWidth(130)
+        self.speed_lbl = QLabel("Demo hizi:")
+        self.speed = QComboBox()
+        for label, v in DEMO_SPEEDS:
+            self.speed.addItem(label, v)
+        self.speed.setToolTip("Sahte kartta islerin hizi. x1 = gercek makine suresi.")
         self.info = QLabel("Bagli degil")
         self.info.setProperty("role", "muted")
 
         for w in (QLabel("Baglanti:"), self.mode, self.port, self.refresh_btn, self.baud,
-                  self.ip, self.btn, self.info):
+                  self.ip, self.btn, self.speed_lbl, self.speed, self.info):
             lay.addWidget(w)
         lay.addStretch(1)
 
@@ -57,6 +66,7 @@ class ConnectionBar(QWidget):
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self.refresh_btn.clicked.connect(self.refresh_ports)
         self.btn.clicked.connect(self._clicked)
+        self.speed.currentIndexChanged.connect(self._speed_changed)
 
         self.refresh_ports()
         self._restore()
@@ -68,6 +78,9 @@ class ConnectionBar(QWidget):
         self.mode.setCurrentIndex(max(i, 0))
         self.ip.setText(self.settings.value("conn/ip", ""))
         self.baud.setCurrentText(self.settings.value("conn/baud", "115200"))
+        sp = float(self.settings.value("conn/demo_speed", 10.0))
+        k = self.speed.findData(sp)
+        self.speed.setCurrentIndex(k if k >= 0 else self.speed.findData(10.0))
         port = self.settings.value("conn/port", "")
         j = self.port.findData(port)
         if j >= 0:
@@ -90,6 +103,15 @@ class ConnectionBar(QWidget):
         for w in (self.port, self.refresh_btn, self.baud):
             w.setVisible(m == "serial")
         self.ip.setVisible(m == "tcp")
+        self.speed_lbl.setVisible(m == "fake")
+        self.speed.setVisible(m == "fake")
+
+    def demo_speed(self) -> float:
+        return float(self.speed.currentData())
+
+    def _speed_changed(self) -> None:
+        self.settings.setValue("conn/demo_speed", self.demo_speed())
+        self.demo_speed_changed.emit(self.demo_speed())
 
     def _clicked(self) -> None:
         if self.connected:

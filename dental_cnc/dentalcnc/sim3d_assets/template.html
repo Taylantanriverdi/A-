@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>DentalMill 3B Simülasyon</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* VOICE work: a machine operator's view
+   IDEA the machine's own control panel: 3D cell + DRO + status lamps, like a CNC HMI
+   PICTURE the 3D machine cell (spindle, tool rack, sensor, A/B disc cradle) large on the left
+   COLOUR white / near-black ink, cobalt #1240e0 leading, amber for air, green for clamp-closed, red for probe
+   TYPE Space Grotesk + Inter, JetBrains Mono for numbers
+   LAYOUT laptop: 3D 2/3 left, panel right; phone: 3D on top, controls under */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0e16);--ink:light-dark(#11141b,#e9ecf3);--mut:light-dark(#5b6170,#9aa2b4);--pan:light-dark(#f2f4f9,#141926);--edge:light-dark(#d9dde7,#273047);--acc:light-dark(#1240e0,#6f8fff);--amb:#e59a12;--grn:#18a35b;--red:#e0372b;--scene:light-dark(#eef1f7,#121827)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding-block:14px 10px;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--edge)}
+h1{font:700 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--mut);font-size:14px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0;height:calc(100% - 64px);min-height:560px}
+.view{position:relative;background:var(--scene);min-height:420px}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cams{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:2}
+.cams button,.speed button{font:600 13px Inter,sans-serif;border:1px solid var(--edge);background:var(--bg);color:var(--ink);border-radius:7px;padding:7px 10px;min-height:34px;cursor:pointer}
+.cams button.on,.speed button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.step{position:absolute;left:12px;right:12px;bottom:12px;z-index:2;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--edge);border-radius:10px;padding:10px 14px;pointer-events:none}
+.step b{display:block;font:700 18px/1.25 "Space Grotesk",sans-serif}
+.step code{font:500 13px "JetBrains Mono",monospace;color:var(--acc);overflow-wrap:anywhere}
+.legend{position:absolute;right:12px;top:12px;z-index:2;font-size:12px;background:color-mix(in srgb,var(--bg) 85%,transparent);border:1px solid var(--edge);border-radius:8px;padding:6px 10px;line-height:1.7}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+aside{border-left:1px solid var(--edge);overflow:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.play{display:flex;gap:8px;align-items:center}
+.play>button{font:700 15px Inter,sans-serif;background:var(--acc);color:#fff;border:0;border-radius:8px;min-height:44px;padding:0 18px;cursor:pointer}
+.play .t{font:500 14px "JetBrains Mono",monospace;margin-left:auto;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.speed{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mut)}
+.dro{display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 12px;background:var(--pan);border:1px solid var(--edge);border-radius:10px;padding:10px 14px;font-family:"JetBrains Mono",monospace}
+.dro .h{font:600 12px Inter,sans-serif;color:var(--mut);text-align:right}
+.dro .ax{font:700 18px "Space Grotesk",sans-serif}
+.dro .v{text-align:right;font-size:17px;white-space:nowrap}
+.dro .w{text-align:right;font-size:14px;color:var(--mut);white-space:nowrap}
+.dro .v.mv{color:var(--acc)}
+.lamps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lamp{border:1px solid var(--edge);border-radius:9px;padding:8px 10px;display:flex;gap:9px;align-items:center;font-size:13px}
+.lamp span{width:14px;height:14px;border-radius:50%;background:var(--edge);flex:none}
+.lamp b{display:block;font-size:14px}
+.lamp small{color:var(--mut)}
+.spin{display:flex;align-items:center;gap:12px;background:var(--pan);border:1px solid var(--edge);border-radius:10px;padding:10px 14px}
+.spin svg{flex:none}
+.spin b{font:700 22px "JetBrains Mono",monospace}
+h2{font:700 15px "Space Grotesk",sans-serif;margin:4px 0 0}
+.chap{list-style:none;margin:0;padding:0;font-size:13px}
+.chap li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer}
+.chap li:hover{background:var(--pan)}
+.chap li.on{background:color-mix(in srgb,var(--acc) 16%,transparent);font-weight:600}
+.chap li em{font-style:normal;font-family:"JetBrains Mono",monospace;color:var(--mut)}
+.note{font-size:12.5px;color:var(--mut);margin:0}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);height:auto}.view{height:62svh;min-height:380px}aside{border-left:0;border-top:1px solid var(--edge)}}
+@media(max-width:520px){.legend{display:none}.step b{font-size:15px}}
+</style>
+
+</head>
+<body>
+<header>
+  <h1>DentalMill 3B simülasyon</h1>
+  <p id="sub">Kart bağlı olsaydı makine bu işi böyle yapardı.</p>
+</header>
+
+<div class="app">
+  <div class="view" id="view">
+    <div class="cams" id="cams">
+      <button data-c="all" class="on">Genel</button><button data-c="rack">Takım magazini</button><button data-c="sensor">Sensör</button><button data-c="disc">Disk / A-B</button><button data-c="follow">Takip</button>
+    </div>
+    <div class="legend">
+      <div><i style="background:#1240e0"></i>X / Y / Z hareketi</div>
+      <div><i style="background:#e59a12"></i>A ekseni (eğme)</div>
+      <div><i style="background:#8a3ffc"></i>B ekseni (döndürme)</div>
+      <div><i style="background:#e0372b"></i>Prob / sensör</div>
+    </div>
+    <div class="step"><b id="lbl">Hazırlanıyor…</b><code id="gc"></code></div>
+  </div>
+
+  <aside>
+    <div class="play"><button id="pp">▶ Oynat</button><button id="rs" style="background:var(--pan);color:var(--ink);border:1px solid var(--edge)">Başa</button><span class="t" id="tm">0:00 / 0:00</span></div>
+    <input type="range" id="sc" min="0" max="1000" value="0" aria-label="Zaman">
+    <div class="speed">Hız: <span id="sp"></span></div>
+    <div class="note" id="src"></div>
+
+    <div class="dro" id="dro"></div>
+
+    <div class="spin"><svg width="44" height="44" viewBox="-22 -22 44 44"><circle r="20" fill="none" stroke="var(--edge)" stroke-width="3"/><g id="fan"><path d="M0-17 4-3 0 0-4-3Z" fill="var(--acc)"/><path d="M0-17 4-3 0 0-4-3Z" fill="var(--acc)" transform="rotate(120)"/><path d="M0-17 4-3 0 0-4-3Z" fill="var(--acc)" transform="rotate(240)"/></g></svg>
+      <div><small style="color:var(--mut)">Spindle (M3 S…)</small><br><b id="rpm">0</b> <span style="color:var(--mut)">rpm</span></div>
+      <div style="margin-left:auto;text-align:right"><small style="color:var(--mut)">Mildeki takım</small><br><b id="tool" style="font-size:20px">—</b></div>
+    </div>
+
+    <div class="lamps">
+      <div class="lamp" id="lc"><span></span><div><b>Pens</b><small>M64/M65 P0</small></div></div>
+      <div class="lamp" id="lb"><span></span><div><b>Üfleme</b><small>M64/M65 P1</small></div></div>
+      <div class="lamp" id="lk"><span></span><div><b>Kesim havası</b><small>M7 / M9</small></div></div>
+      <div class="lamp" id="lp"><span></span><div><b>Prob</b><small>G38.2 / G38.3</small></div></div>
+    </div>
+
+    <h2>Adımlar</h2>
+    <ul class="chap" id="chap"></ul>
+    <p class="note" id="errs" style="color:var(--red)"></p>
+    <p class="note">Hareketler DentalMill'in çeviricisi ve simülatöründen, machine.json'daki magazin, sensör ve G54 konumlarıyla üretildi; karta aynı komutlar aynı sırayla gider. Makine gövdesi ve A/B eksenlerinin yerleşimi şematiktir: A diski eğer, B diski döndürür / 180° çevirir. Süreler ivmesiz tahmindir (gerçek iş biraz daha uzun sürer). ×1 = gerçek zaman.</p>
+  </aside>
+</div>
+
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const TR={"Baslangic: makine G28 konumunda":"Başlangıç: makine G28 konumunda","Hazirlik: guvenli konuma gidis":"Hazırlık: güvenli konuma gidiş","Sensor ustune guvenli gidis":"Sensörün üstüne güvenli gidiş","Hava basinci kontrolu (M66)":"Hava basıncı kontrolü (M66)","Bos mil kontrolu (G38.3) - temas OLMAMALI":"Boş mil kontrolü (G38.3): sensöre DEĞMEMELİ","Takim boyu olcumu (G38.2)":"Takım boyu ölçümü (G38.2)","Takim boyu kontrolu - kirik frez? (M100)":"Takım boyu kontrolü: kırık frez var mı? (M100)","KABA FREZE - UST YUZ":"Kaba freze: üst yüz","KABA FREZE - ALT YUZ, DISK 180 DERECE CEVRILDI":"Kaba freze: alt yüz (disk B=180° çevrildi)","INCE FREZE - 5 EKSEN ES ZAMANLI":"İnce freze: 5 eksen eş zamanlı","G30 park konumu":"G30 park konumu","Z guvenli yukseklige":"Z güvenli yüksekliğe"};
+const tr=s=>s===''?'Başlangıç: makine G28 konumunda':TR[s]||s.replace("TAKIM DEGISIMI","Takım değişimi").replace(/Takim (\d) aliniyor/,"T$1 magazinden alınıyor").replace(/Takim (\d) birakildi/,"T$1 magazine bırakıldı").replace(/T(\d) yerine T(\d) takildi/,"T$2 takıldı (önceki T$1)").replace("Takim 0 birakiliyor","Mil boş, pens açılıyor");
+if(window.SIMDATA&&window.THREE)start(window.SIMDATA);else document.getElementById('lbl').textContent='Veri veya three.js yüklenemedi';
+
+function start(D){
+const fmtT=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const F=D.frames, T=F[F.length-1][0];
+const C=D.sensor.work-D.sensor.touch;          // makine Z -> takim ucu (is Z)
+const L=22;                                     // gorsel takim boyu
+const g54=D.g54;
+const W=(x,y,z)=>new THREE.Vector3(x,z,-y);     // makine X,Y,ucZ -> sahne
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// ------------------------------------------------ fiziksel takim (pens olaylarindan)
+const slots=D.rack.y, rackX=D.rack.x;
+const phys=[]; let inSp=0; const inRack=[1,1,1,1,1,1];
+for(let i=0;i<F.length;i++){
+  const f=F[i], p=F[i-1];
+  if(p && p[8]!==f[8]){
+    const s=slots.findIndex(y=>Math.abs(y-f[2])<1);
+    if(Math.abs(f[1]-rackX)<1 && s>=0 && f[3]<=D.rack.zPick+2){
+      if(f[8]===1 && inSp){inRack[inSp-1]=1;inSp=0}
+      else if(f[8]===0 && !inSp){inSp=s+1;inRack[s]=0}
+    }
+  }
+  phys.push([inSp,inRack.slice()]);
+}
+
+// ------------------------------------------------ sahne
+const view=document.getElementById('view');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));view.prepend(R.domElement);
+const S=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,1,1,3000);
+const ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;
+S.add(new THREE.HemisphereLight(0xffffff,0x667088,.9));
+const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(-120,260,180);S.add(sun);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.15},o));
+const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+const cyl=(r1,r2,h,m,s=32)=>new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,s),m);
+const steel=M(0xb8bfcc,{metalness:.6,roughness:.35}), dark=M(0x2b3140), blue=M(0x1240e0), base=M(0x8b93a5);
+
+// tabla
+const cx=-62, cz=50, floorY=-48;
+const tb=box(190,8,150,base);tb.position.set(cx,floorY-4,cz);S.add(tb);
+const grid=new THREE.GridHelper(180,18,0x9aa3b8,0xc5ccda);grid.position.set(cx,floorY+.2,cz);S.add(grid);
+// arka kolon ve kopru (sematik)
+const topY=floorY+175;
+const colL=box(12,175,14,dark);colL.position.set(cx-100,floorY+87.5,-22);S.add(colL);
+const colR=colL.clone();colR.position.x=cx+100;S.add(colR);
+const beam=box(212,16,16,dark);beam.position.set(cx,topY,-22);S.add(beam);
+
+// X arabasi (kopru boyunca), Y kizagi, Z kafasi
+const xCar=box(30,26,22,blue);S.add(xCar);
+const yRam=box(14,12,1,steel);S.add(yRam);
+const zCol=box(10,1,10,steel);S.add(zCol);
+const head=new THREE.Group();S.add(head);
+const zBody=box(22,30,22,blue);zBody.position.y=L+46+15;head.add(zBody);
+const spBody=cyl(9,9,46,M(0xdfe3ea,{metalness:.5}));spBody.position.y=23+L;head.add(spBody);
+const nut=cyl(8,6,6,steel);nut.position.y=L+3;head.add(nut);
+const collet=new THREE.Mesh(new THREE.TorusGeometry(7.5,1.4,10,32),M(0x18a35b));collet.rotation.x=Math.PI/2;collet.position.y=L+1;head.add(collet);
+const toolG=new THREE.Group();head.add(toolG);
+function toolMesh(n){
+  const g=new THREE.Group();
+  const sh=cyl(1.5,1.5,L*.55,steel,16);sh.position.y=L*.72;g.add(sh);
+  const col=[0xe59a12,0x18a35b,0x8a3ffc,0x0aa5c8,0xd6336c,0x6b7280][n-1]||0x999999;
+  const ring=cyl(1.9,1.9,1.6,M(col),16);ring.position.y=L*.5;g.add(ring);
+  const fl=cyl(1,.5,L*.45,M(0x9ca3af,{metalness:.8,roughness:.25}),12);fl.position.y=L*.22;g.add(fl);
+  const stripe=box(.5,L*.4,2.1,M(0x374151));stripe.position.y=L*.22;g.add(stripe);
+  return g;
+}
+const spTools=[1,2,3,4,5,6].map(n=>{const t=toolMesh(n);t.visible=false;toolG.add(t);return t});
+// ufleme / kesim havasi partikulleri
+const pg=new THREE.BufferGeometry();const NP=120;pg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(NP*3),3));
+const air=new THREE.Points(pg,new THREE.PointsMaterial({color:0xe59a12,size:1.6}));head.add(air);
+const mist=new THREE.Points(pg.clone(),new THREE.PointsMaterial({color:0x4aa3ff,size:1.2}));head.add(mist);
+const seeds=[...Array(NP)].map((_,i)=>[Math.sin(i*12.9898)*.5+.5,Math.sin(i*78.233)*.5+.5,Math.sin(i*39.425)*.5+.5]);
+
+// takim magazini
+const rackG=new THREE.Group();S.add(rackG);
+const rTipY=D.rack.zPick+C;
+slots.forEach((y,i)=>{const pl=box(14,3,10,M(0x6b7280));pl.position.copy(W(rackX,y,rTipY+L*.5));rackG.add(pl);
+  const po=box(4,rTipY+L*.5-floorY,4,M(0x6b7280));po.position.copy(W(rackX+9,y,(rTipY+L*.5+floorY)/2));rackG.add(po);
+  const br=box(4,3,10,M(0x6b7280));br.position.copy(W(rackX+6,y,rTipY+L*.5));rackG.add(br)});
+if(!D.auto||!rackX)rackG.visible=false;
+const rackTools=slots.map((y,i)=>{const t=toolMesh(i+1);t.position.copy(W(rackX,y,rTipY));rackG.add(t);return t});
+// sensor
+const sTop=D.sensor.work;
+const sBody=cyl(6,7,sTop-floorY,M(0x374151));sBody.position.copy(W(D.sensor.x,D.sensor.y,(sTop+floorY)/2));S.add(sBody);
+const sCap=cyl(5,5,2,M(0xe0372b,{emissive:0x000000}));sCap.position.copy(W(D.sensor.x,D.sensor.y,sTop-1));S.add(sCap);
+
+// disk tutucu: A (egme, sahne Z ekseni) > B (donme, sahne X ekseni) > disk
+const pivot=W(g54.X,g54.Y,0);
+const cradle=new THREE.Group();cradle.position.copy(pivot);S.add(cradle);
+const ped=box(20,-floorY-14,20,dark);ped.position.set(-62,(floorY)/2-7,0);cradle.add(ped);
+const ped2=ped.clone();ped2.position.x=62;cradle.add(ped2);
+const aG=new THREE.Group();cradle.add(aG);
+const fork=box(130,8,10,M(0xe59a12));fork.position.set(0,-56,0);aG.add(fork);
+const arm1=box(8,56,10,M(0xe59a12));arm1.position.set(-61,-28,0);aG.add(arm1);
+const arm2=arm1.clone();arm2.position.x=61;aG.add(arm2);
+const bG=new THREE.Group();aG.add(bG);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(52,3.5,12,64),M(0x8a3ffc));ring.rotation.x=Math.PI/2;bG.add(ring);
+const disc=cyl(49,49,14,M(0xf4efe6,{roughness:.8}),64);bG.add(disc);
+const mark=box(30,14.4,3,M(0x8a3ffc));mark.position.set(0,0,-36);bG.add(mark);
+const shaft=cyl(3,3,128,steel);shaft.rotation.z=Math.PI/2;bG.add(shaft);
+// B ekseni bir yonu belli olsun diye diskte isaret var; is sifiri
+const ax=new THREE.AxesHelper(18);bG.add(ax);
+
+// takim yolu izi (sahne uzayinda)
+const trail=[];F.forEach((f,i)=>{if(f[6]>0 && !f[13] && i>0 && F[i-1][6]>0)trail.push(i)});
+const tg=new THREE.BufferGeometry();const tp=new Float32Array(trail.length*6), tc=new Float32Array(trail.length*6);
+const tcol=[[.9,.6,.07],[.09,.64,.36],[.54,.25,.99]];
+trail.forEach((i,k)=>{const a=F[i-1],b=F[i];const pa=W(a[1],a[2],a[3]+C),pb=W(b[1],b[2],b[3]+C);tp.set([pa.x,pa.y,pa.z,pb.x,pb.y,pb.z],k*6);const c=tcol[(b[7]||1)-1]||[.5,.5,.5];tc.set([...c,...c],k*6)});
+tg.setAttribute('position',new THREE.BufferAttribute(tp,3));tg.setAttribute('color',new THREE.BufferAttribute(tc,3));
+const trailL=new THREE.LineSegments(tg,new THREE.LineBasicMaterial({vertexColors:true}));S.add(trailL);
+
+// ------------------------------------------------ kamera
+const CAMS={all:[[cx+170,210,330],[cx,0,45]],rack:[[rackX-130,70,120],[rackX,rTipY+10,48]],sensor:[[D.sensor.x-80,sTop+45,-D.sensor.y+70],[D.sensor.x,sTop,-D.sensor.y]],disc:[[pivot.x+60,70,pivot.z+110],[pivot.x+8,0,pivot.z]]};
+let follow=false;
+function setCam(k){follow=k==='follow';document.querySelectorAll('#cams button').forEach(b=>b.classList.toggle('on',b.dataset.c===k));if(follow)return;const [p,t]=CAMS[k];cam.position.set(...p);ctl.target.set(...t);ctl.update()}
+document.getElementById('cams').onclick=e=>{const k=e.target.dataset.c;if(k)setCam(k)};
+setCam('all');
+function resize(){const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();S.background=new THREE.Color(getComputedStyle(view).backgroundColor||'#eef1f7')}
+const ro=new ResizeObserver(resize);ro.observe(view);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',resize);
+
+// ------------------------------------------------ UI
+const $=id=>document.getElementById(id);
+const AX=['X','Y','Z','A','B'];
+$('dro').innerHTML='<span></span><span class="h">Makine</span><span class="h">İş (G54)</span>'+AX.map(a=>`<span class="ax">${a}</span><span class="v" id="m${a}">0</span><span class="w" id="w${a}">0</span>`).join('');
+const SPEEDS=[1,5,10,25,50,100,250];let speed=10;
+$('sp').innerHTML=SPEEDS.map(s=>`<button data-s="${s}" class="${s===speed?'on':''}" title="${s===1?'gerçek zaman':s+' kat hızlı'}">${s===1?'×1 gerçek':'×'+s}</button>`).join('');
+if(D.title){document.title=D.title+' - 3B simülasyon';$('sub').textContent=D.title+' · toplam '+fmtT(T)+' (ivmesiz tahmin)'}
+if(D.errors&&D.errors.length)$('errs').textContent='Analiz uyarıları: '+D.errors.join(' | ');
+$('sp').onclick=e=>{const s=+e.target.dataset.s;if(!s)return;speed=s;[...$('sp').children].forEach(b=>b.classList.toggle('on',+b.dataset.s===s))};
+// adimlar
+const chaps=[];let prevL=-1;
+F.forEach(f=>{const l=D.labels[f[11]];if(f[11]!==prevL&&l&&!/Hava basinci/.test(l)&&!(chaps.length&&chaps[chaps.length-1].l===l)){chaps.push({t:f[0],l})}prevL=f[11]});
+if(chaps.length>400)chaps.splice(400);
+const ci=chaps.map(c=>c.t);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('chap').innerHTML=chaps.map((c,i)=>`<li data-i="${i}"><em>${fmtT(c.t)}</em><span>${esc(tr(c.l))}</span></li>`).join('');
+$('chap').onclick=e=>{const li=e.target.closest('li');if(li){t=chaps[+li.dataset.i].t+.01;}};
+let t=0,playing=false,last=performance.now(),dragging=false;
+$('pp').onclick=()=>{playing=!playing;if(t>=T)t=0;$('pp').textContent=playing?'❚❚ Duraklat':'▶ Oynat'};
+$('rs').onclick=()=>{t=0};
+$('sc').oninput=()=>{t=$('sc').value/1000*T};
+$('sc').onpointerdown=()=>dragging=true;$('sc').onpointerup=()=>dragging=false;
+
+function seg(t){let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi)>>1;if(F[m][0]<t)lo=m+1;else hi=m}return lo}
+function lamp(id,on,col,txt){const el=$(id);el.querySelector('span').style.background=on?col:'';el.querySelector('small').textContent=txt}
+let spinA=0,lastI=-1,prevPos=null;
+
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>=T){t=T;playing=false;$('pp').textContent='▶ Oynat'}}
+  const i=seg(t), f=F[i], p=F[Math.max(0,i-1)];
+  const k=f[0]>p[0]?Math.min(1,Math.max(0,(t-p[0])/(f[0]-p[0]))):1;
+  const m=[1,2,3,4,5].map(j=>p[j]+(f[j]-p[j])*k);
+  const tip=W(m[0],m[1],m[2]+C);
+  head.position.copy(tip);
+  xCar.position.set(tip.x,topY,-8);
+  const hz=tip.z, hTop=tip.y+L+76;
+  yRam.scale.z=Math.max(1,hz+8);yRam.position.set(tip.x,topY-14,(hz-8)/2+4);
+  zCol.scale.y=Math.max(1,topY-14-hTop);zCol.position.set(tip.x,(topY-14+hTop)/2,hz);
+  aG.rotation.z=THREE.MathUtils.degToRad(m[3]-g54.A);
+  bG.rotation.x=THREE.MathUtils.degToRad(m[4]-g54.B);
+  const [ps,rk]=phys[i];
+  spTools.forEach((o,n)=>o.visible=ps===n+1);
+  rackTools.forEach((o,n)=>o.visible=!!rk[n]);
+  const rpm=f[6];spinA+=dt*Math.min(rpm,30000)/60*0.35;toolG.rotation.y=spinA;
+  $('fan').setAttribute('transform',`rotate(${(spinA*57)%360})`);
+  collet.material.color.set(f[8]?0xe59a12:0x18a35b);
+  const touch=f[14]&&f[14]!==3&&Math.abs(m[2]-D.sensor.touch)<.05;
+  sCap.material.emissive.set(f[14]?(touch?0xff2200:0x551100):0x000000);
+  // partikuller
+  const pa=air.geometry.attributes.position.array, pm=mist.geometry.attributes.position.array;
+  for(let n=0;n<NP;n++){const s=seeds[n],q=(now/400+s[0])%1;
+    pa[n*3]=(s[1]-.5)*14*q;pa[n*3+1]=-q*16;pa[n*3+2]=(s[2]-.5)*14*q;
+    pm[n*3]=(s[2]-.5)*8*q+3;pm[n*3+1]=2-q*6;pm[n*3+2]=(s[1]-.5)*8*q}
+  air.visible=!!f[9];mist.visible=!!f[10]&&rpm>0;
+  air.geometry.attributes.position.needsUpdate=true;mist.geometry.attributes.position.needsUpdate=true;
+  // iz: sadece gecen kisim
+  let lo2=0,hi2=trail.length;while(lo2<hi2){const q=(lo2+hi2)>>1;if(F[trail[q]][0]<=t)lo2=q+1;else hi2=q}tg.setDrawRange(0,lo2*2);
+  if(follow){ctl.target.lerp(tip,.15);}
+  ctl.update();R.render(S,cam);
+  // panel
+  if(i!==lastI||playing||dragging){
+    lastI=i;
+    const work=[m[0]-g54.X,m[1]-g54.Y,m[2]+C,m[3]-g54.A,m[4]-g54.B];
+    AX.forEach((a,j)=>{$('m'+a).textContent=m[j].toFixed(3);$('w'+a).textContent=work[j].toFixed(3);$('m'+a).classList.toggle('mv',Math.abs(f[j+1]-p[j+1])>1e-4&&k<1)});
+    $('rpm').textContent=rpm.toLocaleString('tr-TR');
+    $('tool').textContent=ps?'T'+ps:'boş';
+    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':'kapalı: takım tutuluyor');
+    lamp('lb',f[9],'var(--amb)',f[9]?'hava üflüyor':'kapalı');
+    lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7)':'kapalı');
+    lamp('lp',f[14],'var(--red)',f[14]===3?'boş mil kontrolü':f[14]===1?'boy ölçümü':f[14]===2?'boy kontrolü':'—');
+    $('lbl').textContent=tr(D.labels[f[11]]||'');
+    $('gc').textContent=D.gcode[f[12]]||'';
+    $('src').textContent=f[15]?'Dosya satırı: '+f[15].toLocaleString('tr-TR'):'';
+    let c=0;while(c+1<ci.length&&ci[c+1]<=t)c++;
+    [...$('chap').children].forEach((li,j)=>li.classList.toggle('on',j===c));
+  }
+  $('tm').textContent=`${fmtT(t)} / ${fmtT(T)}`;
+  if(!dragging)$('sc').value=Math.round(t/T*1000);
+  requestAnimationFrame(frame);
+}
+resize();requestAnimationFrame(frame);
+}
+}
+</script>
+
+</body>
+</html>

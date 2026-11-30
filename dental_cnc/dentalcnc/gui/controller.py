@@ -90,6 +90,7 @@ class MachineController(QObject):
         self.state = MachineState.load(Path(state_path))
         self.grbl: Optional[GrblClient] = None
         self.transport = None
+        self.demo_speed = 0.0
         self.conn_desc = ""
         self.status = Status()
         self.runner: Optional[JobRunner] = None
@@ -121,7 +122,7 @@ class MachineController(QObject):
             from ..transport import SerialTransport, TcpTransport
             if kind == "fake":
                 from ..fakegrbl import FakeGrbl
-                t = FakeGrbl(self.cfg)
+                t = FakeGrbl(self.cfg, time_scale=self.demo_speed)
                 desc = "Sahte kart (demo)"
             elif kind == "tcp":
                 host, _, port = target.partition(":")
@@ -149,6 +150,13 @@ class MachineController(QObject):
             self.connected_changed.emit(True, desc)
 
         self.worker.submit("Baglaniliyor", task)
+
+    def set_demo_speed(self, speed: float) -> None:
+        """Sahte kartin hareket hizi (0 = aninda, 1 = gercek zaman)."""
+        self.demo_speed = float(speed)
+        t = self.transport
+        if t is not None and hasattr(t, "time_scale"):
+            t.time_scale = self.demo_speed
 
     def disconnect_board(self) -> None:
         g = self.grbl

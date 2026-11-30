@@ -91,6 +91,8 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(QLabel(f"v{__version__}  ·  config: {self.cfg.path}"))
 
         # sinyaller
+        self.ctl.set_demo_speed(self.conn.demo_speed())
+        self.conn.demo_speed_changed.connect(self.ctl.set_demo_speed)
         self.conn.connect_requested.connect(self.ctl.connect_board)
         self.conn.disconnect_requested.connect(self._disconnect)
         self.ctl.connected_changed.connect(self._on_connected)

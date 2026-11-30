@@ -144,3 +144,18 @@ def test_simulator_flags_tool_in_empty_check(cfg):
     r = Simulator(c).run(Translator(c).translate(lines))
     assert not any("milde takim var" in e for e in map(str, r.errors))
     assert [(a, b) for _, a, b in r.tool_changes] == [(0, 1), (1, 2), (2, 0)]
+
+
+def test_fake_realtime_motion(cfg):
+    """time_scale>0: hareket gercek suresine gore surer, durum ara konumu gosterir."""
+    fake = FakeGrbl(cfg, time_scale=10.0)
+    g = GrblClient(fake)
+    assert g.wait_welcome(2)
+    t0 = time.monotonic()
+    # 30 mm @ 600 mm/dk = 3 sn gercek -> x10 ile 0.3 sn
+    g.command("G53 G1 X-30 F600")
+    g.wait_idle()
+    el = time.monotonic() - t0
+    assert 0.25 < el < 1.5, el
+    assert abs(fake.m["X"] - (-30)) < 1e-6
+    g.close()

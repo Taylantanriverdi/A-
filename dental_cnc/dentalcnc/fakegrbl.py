@@ -1,10 +1,13 @@
 """Sahte grblHAL: donanim yokken gondericiyi ve arayuzu test etmek icin.
 
 Gercek kart gibi 'ok'/'error'/'ALARM' cevaplari, durum raporu (<...>) ve
-prob sonucu ([PRB:...]) uretir. Hareketler aninda tamamlanir.
+prob sonucu ([PRB:...]) uretir. time_scale=0 ise hareketler aninda biter;
+time_scale>0 ise her hareket (ivmesiz) gercek suresinin 1/time_scale'i kadar
+surer ve durum raporu ara konumu gosterir (1 = gercek zaman).
 """
 from __future__ import annotations
 
+import math
 import threading
 import time
 
@@ -17,9 +20,14 @@ SUPPORTED_M = {0, 2, 3, 4, 5, 7, 8, 9, 30, 61, 62, 63, 64, 65, 66}
 
 
 class FakeGrbl(Transport):
-    def __init__(self, cfg: MachineConfig, rx_buffer: int = 1024, line_delay: float = 0.0):
+    def __init__(self, cfg: MachineConfig, rx_buffer: int = 1024, line_delay: float = 0.0,
+                 time_scale: float = 0.0):
         self.cfg = cfg
         self.line_delay = line_delay
+        self.time_scale = time_scale
+        self._anim = None          # (baslangic, hedef, t0, sure)
+        self._anim_cancel = False
+        self._hold_pos = None
         self.overflow = False
         self._closed = False
         self.rx_buffer = rx_buffer
@@ -47,7 +55,64 @@ class FakeGrbl(Transport):
                 raw, self.inbuf = self.inbuf.split(b"\n", 1)
             if self.line_delay:
                 time.sleep(self.line_delay)
-            self._line(raw.decode().strip())
+            line = raw.decode().strip()
+            before = dict(self.m)
+            self._line(line)
+            if self.time_scale > 0 and not self.alarm:
+                self._animate(before, line)
+
+    # ---------------------------------------------------- gercek zaman
+    def _duration(self, before: dict, line: str) -> float:
+        words = parse_words(line.upper())
+        if line.startswith("$") or line.startswith("("):
+            return 0.0
+        gs = [v for L, v in words if L == "G"]
+        if 4 in gs:
+            return next((v for L, v in words if L == "P"), 0.0)
+        d = {a: self.m[a] - before[a] for a in AXES}
+        if not any(abs(v) > 1e-9 for v in d.values()):
+            return 0.0
+        rate = {a: max(self.cfg.axes[a]["max_rate"], 1e-6) for a in AXES}
+        axis_t = max(abs(d[a]) / rate[a] for a in AXES) * 60.0
+        probe = any(g in (38.2, 38.3) for g in gs)
+        if self.motion == 0 and not probe:
+            return axis_t
+        dist = math.sqrt(sum(v * v for v in d.values()))
+        return max(dist / max(self.feed, 1e-6) * 60.0, axis_t)
+
+    def _animate(self, before: dict, line: str) -> None:
+        dur = self._duration(before, line) / self.time_scale
+        if dur <= 0:
+            return
+        self._anim_cancel = False
+        start = time.monotonic()
+        self._anim = (before, dict(self.m), start, dur)
+        held = 0.0
+        while not self._closed and not self._anim_cancel:
+            now = time.monotonic()
+            if self.state.startswith("Hold"):
+                h0 = now
+                self._hold_pos = self._live_pos()
+                while self.state.startswith("Hold") and not self._closed and not self._anim_cancel:
+                    time.sleep(0.02)
+                held += time.monotonic() - h0
+                self._hold_pos = None
+                self._anim = (before, self._anim[1], start + held, dur)
+                continue
+            if now - start - held >= dur:
+                break
+            time.sleep(min(0.02, dur))
+        self._anim = None
+
+    def _live_pos(self) -> dict:
+        if self._hold_pos is not None:
+            return self._hold_pos
+        an = self._anim
+        if not an:
+            return self.m
+        a0, a1, t0, dur = an
+        k = min(1.0, max(0.0, (time.monotonic() - t0) / dur)) if dur > 0 else 1.0
+        return {a: a0[a] + (a1[a] - a0[a]) * k for a in AXES}
 
     def close(self) -> None:
         self._closed = True
@@ -102,6 +167,7 @@ class FakeGrbl(Transport):
             elif c == b"\x85":
                 pass  # jog iptal: hareketler aninda bittigi icin bir sey yapma
             elif c == b"\x18":
+                self._anim_cancel = True
                 with self.cv:
                     self.inbuf = b""
                 self._reset_state()
@@ -133,9 +199,11 @@ class FakeGrbl(Transport):
     def _status(self) -> None:
         wco = {a: self.g54[a] + self.g92[a] for a in AXES}
         st = "Alarm" if self.alarm else self.state
+        if st == "Idle" and self.time_scale > 0 and (self._anim or b"\n" in self.inbuf):
+            st = "Run"
         spd = self.spindle_speed if self.spindle_on else 0
         extra = ""
-        self._emit(f"<{st}|MPos:{self._fmt(self.m)}|FS:{self.feed:.0f},{spd:.0f}"
+        self._emit(f"<{st}|MPos:{self._fmt(self._live_pos())}|FS:{self.feed:.0f},{spd:.0f}"
                    f"|WCO:{self._fmt(wco)}{extra}>")
 
     def _line(self, line: str) -> None:

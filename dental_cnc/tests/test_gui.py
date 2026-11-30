@@ -43,8 +43,10 @@ def win(app, tmp_path):
     from dentalcnc.gui.main_window import MainWindow
     cfg_path = tmp_path / "machine.json"
     shutil.copy(TEST_CONFIG, cfg_path)
+    ui = QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat)
+    ui.setValue("conn/demo_speed", 0.0)          # testlerde sahte kart aninda calissin
     w = MainWindow(MachineConfig.load(cfg_path), state_path=tmp_path / "state.json",
-                   settings=QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat))
+                   settings=ui)
     w.quiet = True
     w.job.quiet = True
     yes = lambda *a: True  # noqa: E731
@@ -211,3 +213,26 @@ def test_real_file_preview_loads_fast(app, win):
     assert win.job.report.ok
     assert time.time() - t0 < 10
     win.job.preview.repaint()
+
+
+def test_open_3d_simulation(app, win, tmp_path):
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    assert win.job.sim_btn.isEnabled()
+    win.job.open_simulation()
+    assert wait_until(app, lambda: win.job.last_sim_page is not None, 30)
+    page = Path(win.job.last_sim_page)
+    assert page == tmp_path / "simulasyon" / "index.html"
+    for name in ("data.js", "three.min.js", "OrbitControls.js"):
+        assert (page.parent / name).exists()
+    assert "window.SIMDATA=" in (page.parent / "data.js").read_text()
+    assert win.job.sim_btn.isEnabled()
+
+
+def test_demo_speed_selector(app, win):
+    win.conn.mode.setCurrentIndex(win.conn.mode.findData("fake"))
+    assert win.conn.speed.isVisible()
+    win.conn.speed.setCurrentIndex(win.conn.speed.findData(5.0))
+    assert win.ctl.demo_speed == 5.0
