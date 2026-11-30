@@ -334,7 +334,7 @@ def to_mesh(sr: StockResult, step: int = 1):
 def write_stl(sr: StockResult, path: Path, step: int = 1) -> dict:
     from .stl_export import write_stl as _w
     verts, faces = to_mesh(sr, step)
-    _w(Path(path), verts, faces, "DentalMill parca " + Path(path).stem)
+    _w(Path(path), verts, faces, "TMOT parca " + Path(path).stem)
     return {"triangles": int(len(faces)), "bytes": Path(path).stat().st_size,
             "size": [float(x) for x in verts.max(0) - verts.min(0)], "path": str(path)}
 

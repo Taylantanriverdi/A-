@@ -144,9 +144,9 @@ class TopBar(QWidget):
         h.setSpacing(14)
         h.setAlignment(Qt.AlignVCenter)
         brand = QLabel(f"<span style='color:{GOLD}; font-size:22pt'>◆</span>"
-                       f"<span style='font-size:19pt; font-weight:900'>&nbsp;PRIMER</span><br>"
+                       f"<span style='font-size:24pt; font-weight:900; letter-spacing:4px'>&nbsp;TMOT</span><br>"
                        f"<span style='color:{GOLD}; font-size:8pt; font-weight:800'>&nbsp;&nbsp;&nbsp;&nbsp;"
-                       f"&nbsp;&nbsp;DENTALMILL · OPERATÖR</span>")
+                       f"&nbsp;&nbsp;5 EKSEN DENTAL FREZE</span>")
         brand.setTextFormat(Qt.RichText)
         h.addWidget(brand)
         self.pill = QLabel()

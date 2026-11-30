@@ -75,7 +75,7 @@ def idle(app, w, timeout=15):
 
 
 def test_window_constructs(win):
-    assert win.windowTitle() == "DentalMill - Dental 5 Eksen CNC"
+    assert win.windowTitle() == "TMOT · 5 Eksen Dental Freze"
     assert win.tabs.count() == 6  # İş, Takımlar, Kalibrasyon, Ayarlar, Bakım, Konsol
     assert not win.jog.buttons[("X", 1)].isEnabled()  # bagli degilken jog kapali
 

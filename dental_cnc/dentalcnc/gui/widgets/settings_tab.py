@@ -57,7 +57,7 @@ class SettingsTab(QWidget):
             ol.addWidget(sp, 0, i)
             self.off_spins[a] = sp
         hint = QLabel("Eding'de konumu bilinen bir noktaya (ör. takım sensörü) gidin; aynı noktada "
-                      "DentalMill'in gösterdiği makine konumundan Eding değerini çıkarıp buraya girin. "
+                      "TMOT'un gösterdiği makine konumundan Eding değerini çıkarıp buraya girin. "
                       "Kalibrasyondaki tüm Eding koordinatları bu ofsetle karta çevrilir.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")

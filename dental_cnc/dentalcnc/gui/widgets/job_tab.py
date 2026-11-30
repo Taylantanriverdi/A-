@@ -118,7 +118,7 @@ class JobTab(QWidget):
         self.last_sim_page: Optional[str] = None
         self.live_btn = QPushButton("Canlı 3B simülasyon (makineyle eş zamanlı)")
         self.live_btn.setToolTip("Makinenin (demo veya gerçek kart) anlık hareketlerini 3B gösterir.")
-        self.live_auto = QCheckBox("DentalMill açılınca canlı 3B simülasyonu da aç")
+        self.live_auto = QCheckBox("TMOT açılınca canlı 3B simülasyonu da aç")
         self.open_btn.setMinimumHeight(40)
         fl.addWidget(self.open_btn)
         fl.addWidget(self.file_lbl)

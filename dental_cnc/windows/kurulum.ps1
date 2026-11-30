@@ -19,7 +19,7 @@ if (-not $Hedef) {
 $Kaynak = Split-Path -Parent $PSScriptRoot           # ...\dental_cnc
 New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
 $script:Log = Join-Path $Hedef "kurulum_log.txt"
-Yaz "=== DentalMill kurulumu basladi ===" "Cyan"
+Yaz "=== TMOT kurulumu basladi ===" "Cyan"
 Yaz "Kaynak: $Kaynak"
 Yaz "Hedef : $Hedef"
 
@@ -117,14 +117,17 @@ else { Yaz "Dogrulama tamam" "Green" }
 
 # ---------------------------------------------------------------- kisayol
 $bat = Join-Path $Hedef "windows\DentalMill.bat"
-$lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "DentalMill.lnk"
+$desk = [Environment]::GetFolderPath("Desktop")
+$eski = Join-Path $desk "DentalMill.lnk"
+if (Test-Path $eski) { Remove-Item $eski -Force -ErrorAction SilentlyContinue }   # eski ad
+$lnk = Join-Path $desk "TMOT.lnk"
 $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk)
 $s.TargetPath = $bat
 $s.WorkingDirectory = $Hedef
 $ico = Join-Path $Hedef "dentalcnc\gui\icon.ico"
 if (Test-Path $ico) { $s.IconLocation = $ico }
-$s.Description = "DentalMill - Dental 5 Eksen CNC"
+$s.Description = "TMOT - 5 Eksen Dental Freze"
 $s.Save()
-Yaz "Masaustune 'DentalMill' kisayolu olusturuldu" "Green"
+Yaz "Masaustune 'TMOT' kisayolu olusturuldu" "Green"
 Yaz "=== Kurulum tamamlandi ===" "Cyan"

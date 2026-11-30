@@ -92,7 +92,7 @@ def toolpath_to_mesh(pts: np.ndarray, kind: np.ndarray, voxel: float = 0.12,
     return verts.astype(np.float32), faces.astype(np.int64)
 
 
-def write_stl(path: Path, verts: np.ndarray, faces: np.ndarray, name: str = "DentalMill") -> None:
+def write_stl(path: Path, verts: np.ndarray, faces: np.ndarray, name: str = "TMOT") -> None:
     tri = verts[faces]                                   # (M,3,3)
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     ln = np.linalg.norm(n, axis=1, keepdims=True)
@@ -108,7 +108,7 @@ def write_stl(path: Path, verts: np.ndarray, faces: np.ndarray, name: str = "Den
 
 def toolpath_to_stl(pts, kind, path: Path, **kw) -> dict:
     verts, faces = toolpath_to_mesh(pts, kind, **kw)
-    write_stl(Path(path), verts, faces, "DentalMill toolpath " + Path(path).stem)
+    write_stl(Path(path), verts, faces, "TMOT toolpath " + Path(path).stem)
     size = verts.max(0) - verts.min(0)
     return {"triangles": int(len(faces)), "size": [float(s) for s in size],
             "bytes": Path(path).stat().st_size}

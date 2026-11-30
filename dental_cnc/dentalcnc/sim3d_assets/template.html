@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>DentalMill 3B Simülasyon</title>
+<title>TMOT 3B Simülasyon</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /* VOICE work: a machine operator's view
@@ -70,7 +70,7 @@ body:not(.live) .lv{display:none}
 </head>
 <body>
 <header>
-  <h1>DentalMill 3B simülasyon</h1>
+  <h1><b style="letter-spacing:2px">TMOT</b> 3B simülasyon</h1>
   <p id="sub">Kart bağlı olsaydı makine bu işi böyle yapardı.</p>
 </header>
 
@@ -89,7 +89,7 @@ body:not(.live) .lv{display:none}
   </div>
 
   <aside>
-    <div class="lv livebar"><i id="ldot"></i><span id="lstat">DentalMill bekleniyor…</span></div>
+    <div class="lv livebar"><i id="ldot"></i><span id="lstat">TMOT bekleniyor…</span></div>
     <div class="lv note" id="ljob"></div>
     <div class="play pb"><button id="pp">▶ Oynat</button><button id="rs" style="background:var(--pan);color:var(--ink);border:1px solid var(--edge)">Başa</button><span class="t" id="tm">0:00 / 0:00</span></div>
     <input class="pb" type="range" id="sc" min="0" max="1000" value="0" aria-label="Zaman">
@@ -116,7 +116,7 @@ body:not(.live) .lv{display:none}
     <pre class="lv log" id="llog"></pre>
     <p class="note" id="errs" style="color:var(--red)"></p>
     <p class="lv note">Canlı mod: konum, durum ve devir karttan gelen durum raporlarından (saniyede ~10 kez), pens, üfleme, kesim havası ve takım bilgisi kartın işlediği komutlardan gelir. Demo kartta da gerçek kartta da aynı çalışır. İz, spindle dönerken takım ucunun geçtiği yoldur. Makine gövdesi ve A/B yerleşimi şematiktir.</p>
-    <p class="pb note">Hareketler DentalMill'in çeviricisi ve simülatöründen, machine.json'daki magazin, sensör ve G54 konumlarıyla üretildi; karta aynı komutlar aynı sırayla gider. Makine gövdesi ve A/B eksenlerinin yerleşimi şematiktir: A diski eğer, B diski döndürür / 180° çevirir. Süreler ivmesiz tahmindir (gerçek iş biraz daha uzun sürer). ×1 = gerçek zaman.</p>
+    <p class="pb note">Hareketler TMOT'un çeviricisi ve simülatöründen, machine.json'daki magazin, sensör ve G54 konumlarıyla üretildi; karta aynı komutlar aynı sırayla gider. Makine gövdesi ve A/B eksenlerinin yerleşimi şematiktir: A diski eğer, B diski döndürür / 180° çevirir. Süreler ivmesiz tahmindir (gerçek iş biraz daha uzun sürer). ×1 = gerçek zaman.</p>
   </aside>
 </div>
 
@@ -345,7 +345,7 @@ const AX=['X','Y','Z','A','B'];
 $('dro').innerHTML='<span></span><span class="h">Makine</span><span class="h">İş (G54)</span>'+AX.map(a=>`<span class="ax">${a}</span><span class="v" id="m${a}">0</span><span class="w" id="w${a}">0</span>`).join('');
 const SPEEDS=[1,5,10,25,50,100,250];let speed=10;
 $('sp').innerHTML=SPEEDS.map(s=>`<button data-s="${s}" class="${s===speed?'on':''}" title="${s===1?'gerçek zaman':s+' kat hızlı'}">${s===1?'×1 gerçek':'×'+s}</button>`).join('');
-if(LIVE){document.title='DentalMill canlı 3B';$('sub').textContent='DentalMill ile eş zamanlı: makinenin anlık hareketleri'}
+if(LIVE){document.title='TMOT canlı 3B';$('sub').textContent='TMOT ile eş zamanlı: makinenin anlık hareketleri'}
 else if(D.title){document.title=D.title+' - 3B simülasyon';$('sub').textContent=D.title+' · toplam '+fmtT(T)+' (ivmesiz tahmin)'}
 if(D.errors&&D.errors.length)$('errs').textContent='Analiz uyarıları: '+D.errors.join(' | ');
 $('sp').onclick=e=>{const s=+e.target.dataset.s;if(!s)return;speed=s;[...$('sp').children].forEach(b=>b.classList.toggle('on',+b.dataset.s===s))};
@@ -419,7 +419,7 @@ function frame(now){
     lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7/M8)':'kapalı');
     lamp('lp',f[14],'var(--red)',s.probe===3?'boş mil kontrolü':s.probe===1?'prob ölçümü':s.pin_probe?'sensör temas':'—');
     $('ldot').classList.toggle('ok',Lok&&!!s.conn);
-    $('lstat').textContent=!Lok?'DentalMill kapalı veya bağlantı yok':(s.conn?('Canlı · '+s.conn+' · '+({Idle:'Hazır',Run:'Çalışıyor',Hold:'Duraklatıldı',Jog:'Jog',Home:'Home yapılıyor',Alarm:'ALARM',Door:'Kapı açık'}[s.state.split(':')[0]]||s.state)):'DentalMill açık, kart bağlı değil');
+    $('lstat').textContent=!Lok?'TMOT kapalı veya bağlantı yok':(s.conn?('Canlı · '+s.conn+' · '+({Idle:'Hazır',Run:'Çalışıyor',Hold:'Duraklatıldı',Jog:'Jog',Home:'Home yapılıyor',Alarm:'ALARM',Door:'Kapı açık'}[s.state.split(':')[0]]||s.state)):'TMOT açık, kart bağlı değil');
     $('ljob').textContent=s.job?(s.job+(s.total?' · satır '+s.line.toLocaleString('tr-TR')+' / '+s.total.toLocaleString('tr-TR'):'')):'';
     $('lbl').textContent=s.msgs.length?s.msgs[s.msgs.length-1].slice(10):(s.conn?'Makine: '+s.state:'Kart bağlı değil');
     $('gc').textContent=s.gline||'';

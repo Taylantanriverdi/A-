@@ -149,7 +149,7 @@ def main(argv=None):
     c = sub.add_parser("check", help="cevir + simule et + rapor ver")
     c.add_argument("inputs", nargs="+")
     sub.add_parser("settings", help="grblHAL $ ayar taslagini yazdir")
-    sub.add_parser("gui", help="DentalMill arayuzunu ac")
+    sub.add_parser("gui", help="TMOT arayuzunu ac")
     r = sub.add_parser("run", help="isi grblHAL'e gonder")
     r.add_argument("input")
     r.add_argument("--port", help="seri port (orn. COM3, /dev/ttyACM0)")

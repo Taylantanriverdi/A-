@@ -146,7 +146,7 @@ class MaintenanceTab(QWidget):
 
     def backup(self, out: Path | None = None) -> Path | None:
         if out is None:
-            name = f"DentalMill_yedek_{time.strftime('%Y%m%d_%H%M')}.zip"
+            name = f"TMOT_yedek_{time.strftime('%Y%m%d_%H%M')}.zip"
             fn, _ = QFileDialog.getSaveFileName(self, "Yedekle", str(Path.home() / name), "Zip (*.zip)")
             if not fn:
                 return None
@@ -195,7 +195,7 @@ class MaintenanceTab(QWidget):
         self.ctl.log.emit("info", f"Yedekten geri yüklendi: {src}")
         if not getattr(self, "quiet", False):
             QMessageBox.information(self, "Geri yükleme", "Geri yüklendi. Değişikliklerin geçerli olması için "
-                                    "DentalMill'i kapatıp yeniden açın.")
+                                    "TMOT'u kapatıp yeniden açın.")
         return True
 
     def set_enabled_for(self, connected: bool, job: bool) -> None:

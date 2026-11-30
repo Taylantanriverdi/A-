@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
-title DentalMill Kurulum
-echo DentalMill kuruluyor, lutfen bekleyin...
+title TMOT Kurulum
+echo TMOT kuruluyor, lutfen bekleyin...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0kurulum.ps1" %*
 if errorlevel 1 (
   echo.
@@ -10,6 +10,6 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Kurulum tamam. Masaustundeki DentalMill kisayolu ile baslatabilirsiniz.
-start "" "%USERPROFILE%\Desktop\DentalMill.lnk"
+echo Kurulum tamam. Masaustundeki TMOT kisayolu ile baslatabilirsiniz.
+start "" "%USERPROFILE%\Desktop\TMOT.lnk"
 pause

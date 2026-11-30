@@ -8,7 +8,7 @@ REM  4. Isterseniz firmware'i derler (kart takiliysa yukler)
 REM  Bu dosyayi masaustune kopyalayip istediginiz zaman cift tiklayin.
 REM ==========================================================================
 setlocal EnableExtensions
-title DentalMill Guncelle
+title TMOT Guncelle
 
 REM Kendini TEMP'e kopyalayip oradan calistir (kurulum bu dosyanin ustune
 REM yazabilir; calisan .bat degisirse cmd karisir).
@@ -26,7 +26,7 @@ for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]
 set "HEDEF=%DESK%\nucleo"
 
 echo.
-echo  ==== DentalMill guncelleniyor ====
+echo  ==== TMOT guncelleniyor ====
 echo  Hedef: %HEDEF%
 echo.
 
@@ -95,7 +95,7 @@ if "%FWRC%"=="1" echo  FIRMWARE HATASI. Lutfen %HEDEF%\firmware\build_log.txt do
 :SON
 echo.
 echo  ==== Guncelleme bitti ====
-echo  Masaustundeki DentalMill kisayolu ile baslatabilirsiniz.
+echo  Masaustundeki TMOT kisayolu ile baslatabilirsiniz.
 echo.
 pause
 exit /b 0

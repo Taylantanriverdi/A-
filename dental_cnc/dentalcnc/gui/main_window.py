@@ -32,7 +32,7 @@ from .widgets.slots import SlotsPage
 from .widgets.settings_tab import SettingsTab
 from .widgets.tools_tab import ToolsTab
 
-TITLE = "DentalMill - Dental 5 Eksen CNC"
+TITLE = "TMOT · 5 Eksen Dental Freze"
 
 
 class MainWindow(QMainWindow):
@@ -171,7 +171,7 @@ class MainWindow(QMainWindow):
             if Path(d.get("file", "")).exists():
                 QTimer.singleShot(0, lambda: self.job.load_file(Path(d["file"])))
         else:
-            self.bottom.show_message("info", "DentalMill hazır")
+            self.bottom.show_message("info", "TMOT hazır")
         for note in getattr(self.ctl.cfg, "migrations", []):
             self.bottom.show_message("warn", note)
             QTimer.singleShot(1500, lambda n=note: self.ctl.log.emit("warn", n))

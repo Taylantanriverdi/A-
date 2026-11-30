@@ -17,6 +17,10 @@ from .theme import QSS
 
 
 def make_icon() -> QIcon:
+    from pathlib import Path
+    png = Path(__file__).with_name("icon.png")          # TMOT simgesi
+    if png.exists():
+        return QIcon(str(png))
     pm = QPixmap(64, 64)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -42,7 +46,8 @@ def main(argv=None) -> int:
     args, qt_args = ap.parse_known_args(argv)
     app = QApplication.instance() or QApplication([sys.argv[0], *qt_args])
     app.setApplicationName("DentalMill")
-    app.setOrganizationName("DentalMill")
+    app.setOrganizationName("DentalMill")    # ayar anahtari: degistirilirse kayitli ayarlar kaybolur
+    app.setApplicationDisplayName("TMOT")
     app.setStyle("Fusion")
     app.setStyleSheet(QSS)
     app.setWindowIcon(make_icon())
@@ -53,7 +58,7 @@ def main(argv=None) -> int:
         sock.write(b"goster")
         sock.waitForBytesWritten(500)
         sock.disconnectFromServer()
-        QMessageBox.information(None, "DentalMill", "DentalMill zaten açık; açık olan pencere öne getirildi.\n"
+        QMessageBox.information(None, "TMOT", "TMOT zaten açık; açık olan pencere öne getirildi.\n"
                                 "Görünmüyorsa görev çubuğundan veya Görev Yöneticisi'nden kapatıp yeniden açın.")
         return 0
     QLocalServer.removeServer(INSTANCE_KEY)          # cokmus programdan kalan isim
