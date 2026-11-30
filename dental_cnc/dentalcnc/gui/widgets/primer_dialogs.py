@@ -258,7 +258,7 @@ class JobPickDialog(QDialog):
 
     EXT = (".nc", ".cnc", ".tap", ".gcode", ".ngc")
 
-    def __init__(self, folders: list, parent=None, limit: int = 200):
+    def __init__(self, folders: list, parent=None, limit: int = 200, recent: list | None = None):
         super().__init__(parent)
         from pathlib import Path
         from PySide6.QtWidgets import QListWidget, QListWidgetItem
@@ -268,7 +268,7 @@ class JobPickDialog(QDialog):
         self.path = None
         self.browse = False
         v = QVBoxLayout(self)
-        head = QLabel("İş seçin (en yeni üstte)")
+        head = QLabel("İş seçin (son açılanlar üstte)")
         head.setStyleSheet("font-size:14pt; font-weight:800;")
         v.addWidget(head)
         files, seen = [], set()
@@ -281,12 +281,31 @@ class JobPickDialog(QDialog):
             except OSError:
                 continue
         files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
-        self.files = files[:limit]
+        # son acilan isler (en son acilan en ustte), sonra klasorlerdeki digerleri (en yeni dosya ustte)
+        rec = []
+        for r in recent or []:
+            try:
+                rp = Path(r["path"])
+                if rp.is_file() and rp.resolve() not in {x.resolve() for x, _ in rec}:
+                    rec.append((rp, r.get("time", "")))
+            except (OSError, KeyError, TypeError):
+                continue
+        rec_set = {x.resolve() for x, _ in rec}
+        rest = [f for f in files if f.resolve() not in rec_set]
+        self.files = ([x for x, _ in rec] + rest)[:limit]
+        opened = {x.resolve(): t for x, t in rec}
         self.list = QListWidget()
-        self.list.setStyleSheet("QListWidget{font-size:12.5pt;} QListWidget::item{padding:10px 8px;}")
+        self.list.setStyleSheet(
+            "QListWidget{font-size:12.5pt; background:#0F1217; color:#E7E8EA; border:1px solid #2A2F39;"
+            "border-radius:8px; outline:0;}"
+            "QListWidget::item{padding:10px 8px; border-bottom:1px solid #1E222B; color:#E7E8EA;}"
+            "QListWidget::item:selected{background:#3B82F6; color:white;}"
+            "QListWidget::item:hover:!selected{background:#1A1F28;}")
         for f in self.files:
-            when = _t.strftime("%d.%m.%Y %H:%M", _t.localtime(f.stat().st_mtime))
-            it = QListWidgetItem(f"{f.name}\n    {when}  ·  {f.stat().st_size / 1e6:.1f} MB  ·  {f.parent}")
+            st = f.stat()
+            when = _t.strftime("%d.%m.%Y %H:%M", _t.localtime(st.st_mtime))
+            mark = f"⟲ son açılan {opened[f.resolve()]}  ·  " if f.resolve() in opened else ""
+            it = QListWidgetItem(f"{f.name}\n    {mark}{when}  ·  {st.st_size / 1e6:.1f} MB  ·  {f.parent}")
             self.list.addItem(it)
         if not self.files:
             self.list.addItem("İş klasörlerinde .nc dosyası yok: GÖZAT… ile seçin")

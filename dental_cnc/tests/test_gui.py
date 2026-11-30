@@ -747,3 +747,16 @@ def test_analysis_error_is_shown(app, win, tmp_path):
     assert "Analiz yapılamadı" in win.production.status.text()
     assert "analiz hatası" in win.production.b_start.reason
     assert win.production.s_report.isEnabled()
+
+
+def test_recent_job_on_top_of_picker(app, win, tmp_path):
+    import os
+    from dentalcnc.gui.widgets.primer_dialogs import JobPickDialog
+    old, new = tmp_path / "eski.nc", tmp_path / "yeni.nc"
+    for f in (old, new):
+        f.write_text("\n".join(SAMPLE) + "\n")
+    os.utime(old, (1, 1))                       # eski dosya
+    win.job.load_file(old)                      # en son acilan
+    d = JobPickDialog([tmp_path], win, recent=win.job.recent_jobs())
+    assert [f.name for f in d.files][:2] == ["eski.nc", "yeni.nc"]
+    assert "son açılan" in d.list.item(0).text()

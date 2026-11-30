@@ -415,7 +415,7 @@ class ProductionPage(QWidget):
         folders = [base / "isler", self.settings.value("job/dir", "")]
         if self.job.path:
             folders.append(self.job.path.parent)
-        dlg = JobPickDialog([Path(f) for f in folders if f], self)
+        dlg = JobPickDialog([Path(f) for f in folders if f], self, recent=self.job.recent_jobs())
         if dlg.exec() != JobPickDialog.Accepted:
             return
         if dlg.browse:

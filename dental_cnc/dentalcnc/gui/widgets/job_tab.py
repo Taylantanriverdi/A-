@@ -229,10 +229,27 @@ class JobTab(QWidget):
         self.ctl.live.set_job("", 0)
         self.update_buttons()
 
+    def recent_jobs(self) -> list:
+        """Son acilan isler [{path, time}], en son acilan basta."""
+        import json
+        try:
+            v = json.loads(str(self.settings.value("job/recent", "[]")))
+            return v if isinstance(v, list) else []
+        except ValueError:
+            return []
+
+    def _remember(self, path: Path) -> None:
+        import json
+        p = str(Path(path).resolve())
+        rec = [r for r in self.recent_jobs() if isinstance(r, dict) and r.get("path") != p]
+        rec.insert(0, {"path": p, "time": time.strftime("%d.%m %H:%M")})
+        self.settings.setValue("job/recent", json.dumps(rec[:30], ensure_ascii=False))
+
     def load_file(self, path: Path) -> None:
         if self.running:
             return
         self.path = Path(path)
+        self._remember(self.path)
         self.report = None
         self.analyze_error = None
         self.stock = None
