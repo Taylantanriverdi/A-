@@ -1,0 +1,9 @@
+Hazir firmware: dental5x_grblhal_nucleo_h743zi2.bin
+Kaynak : github.com/dresco/STM32H7xx @ a6077e2 (alt moduller sabitlenmis commit'lerde)
+Ortam  : platformio_dental.ini [env:nucleo_h743zi2_dental], kart haritasi boards/nucleo_h743zi2_dental_map.h
+Ozellik: 5 eksen (XYZAB), USB CDC (CN13) + Ethernet/Telnet 192.168.1.50:23, WebSocket 81, prob, E-stop
+SHA256 (ilk 16): 8a5d5b475422a865
+
+Yukleme: NUCLEO-H743ZI2'yi ST-LINK USB'sinden (CN1) baglayin, bu .bin dosyasini
+NOD_H743ZI surucusune surukleyip birakin. Sonra grbl_settings_dental.txt ayarlarini gonderin
+ve $pins komutuyla pinleri dogrulayin.

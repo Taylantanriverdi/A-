@@ -6,8 +6,8 @@
     2. PlatformIO'yu pip ile kurar/gunceller
     3. (git gerekmez)
     4. grblHAL STM32H7xx kaynagini alt modulleriyle zip olarak _build\STM32H7xx klasorune indirir
-    5. Kart haritasi ve my_machine.h dosyasini kopyalar, BOARD_MY_MACHINE'i kaydeder
-    6. platformio.ini'ye [env:nucleo_h743zi2_dental] ekler
+    5. Kart haritasini boards\my_machine_map.h olarak kopyalar
+    6. platformio.ini'ye platformio_dental.ini'deki [env:nucleo_h743zi2_dental] ortamini ekler
     7. pio run ile derler
     8. firmware.bin'i NUCLEO surucusune (NOD_H743ZI) kopyalar
 
@@ -16,7 +16,8 @@
     -Clean     : _build klasorunu silip bastan klonla
     -Branch x  : grblHAL deposunun dali/etiketi (varsayilan: varsayilan dal)
 
-  Bu betik bulutta yazildi; ilk calistirmada hata olursa build_log.txt'yi gonderin.
+  Ortam ve kart haritasi bulutta ayni kaynak kodla derlenerek dogrulandi.
+  Hata olursa build_log.txt'yi gonderin.
 #>
 param(
   [switch]$NoFlash,
@@ -167,33 +168,17 @@ if ($Clean -or -not (Test-Path $marker) -or (Get-Content -Raw $marker).Trim() -n
 Write-Host "grblHAL STM32H7xx commit: $($commit.Substring(0, 10))"
 
 # ------------------------------------------------------------------ Dosyalari yerlestir
-Step "Kart haritasi ve my_machine.h kopyalaniyor"
-$inc = Join-Path $Repo "Inc"
-$boards = Join-Path $inc "boards"
-if (-not (Test-Path $boards)) { Fail "Inc\boards klasoru yok - depo yapisi degismis olabilir" }
-$map = Join-Path $Here "boards\nucleo_h743zi2_dental_map.h"
-Copy-Item -Force $map (Join-Path $boards "nucleo_h743zi2_dental_map.h")
-Copy-Item -Force $map (Join-Path $boards "my_machine_map.h")
-
-$mm = Join-Path $inc "my_machine.h"
-if ((Test-Path $mm) -and -not (Test-Path "$mm.orig")) { Copy-Item $mm "$mm.orig" }
-Copy-Item -Force (Join-Path $Here "my_machine.h") $mm
-
-# BOARD_MY_MACHINE kayitli mi? (cogu surumde driver.h icinde vardir)
-$hdrs = @("driver.h", "boards.h") | ForEach-Object { Join-Path $inc $_ } | Where-Object { Test-Path $_ }
-$registered = $false
-foreach ($h in $hdrs) {
-  if ((Get-Content -Raw $h) -match "my_machine_map\.h") { $registered = $true; Write-Host "BOARD_MY_MACHINE zaten kayitli: $h" }
-}
-if (-not $registered) {
-  $target = $hdrs | Where-Object { (Get-Content -Raw $_) -match "#if\s+defined\(BOARD_" } | Select-Object -First 1
-  if (-not $target) { Fail "Kart secim blogu (#if defined(BOARD_...)) bulunamadi" }
-  $txt = Get-Content -Raw $target
-  $rx = [regex]"#if\s+defined\(BOARD_"
-  $txt = $rx.Replace($txt, "#if defined(BOARD_MY_MACHINE) // DENTAL5X`r`n  #include `"boards/my_machine_map.h`"`r`n#elif defined(BOARD_", 1)
-  Set-Content -NoNewline -Encoding ASCII $target $txt
-  Write-Host "BOARD_MY_MACHINE eklendi: $target"
-}
+# dresco/STM32H7xx yapisi: kart haritalari kokteki boards\ klasorunde, Inc\driver.h
+# BOARD_MY_MACHINE icin boards/my_machine_map.h dosyasini zaten iceriyor.
+# Ayarlar my_machine.h yerine platformio.ini bayraklariyla verilir (OVERRIDE_MY_MACHINE).
+Step "Kart haritasi kopyalaniyor"
+$boards = Join-Path $Repo "boards"
+if (-not (Test-Path $boards)) { $boards = Join-Path $Repo "Inc\boards" }
+if (-not (Test-Path $boards)) { Fail "boards klasoru bulunamadi - depo yapisi degismis olabilir" }
+Copy-Item -Force (Join-Path $Here "boards\nucleo_h743zi2_dental_map.h") (Join-Path $boards "my_machine_map.h")
+$drv = Join-Path $Repo "Inc\driver.h"
+if (-not ((Get-Content -Raw $drv) -match "my_machine_map\.h")) { Fail "Inc\driver.h BOARD_MY_MACHINE desteklemiyor" }
+Write-Host "boards\my_machine_map.h hazir"
 
 # ------------------------------------------------------------------ platformio.ini
 Step "PlatformIO ortami ekleniyor: $EnvName"
@@ -202,41 +187,10 @@ $text = Get-Content -Raw $ini
 $begin = "; >>> DENTAL5X"
 $end = "; <<< DENTAL5X"
 $text = [regex]::Replace($text, "(?s)\r?\n?" + [regex]::Escape($begin) + ".*?" + [regex]::Escape($end) + "\r?\n?", "`r`n")
-
-# Bolumlere ayir
-$sections = [ordered]@{}
-$cur = $null
-foreach ($line in ($text -split "`r?`n")) {
-  if ($line -match "^\[(.+)\]\s*$") { $cur = $Matches[1]; $sections[$cur] = New-Object System.Collections.Generic.List[string]; continue }
-  if ($cur) { $sections[$cur].Add($line) }
-}
-function Body($name) { return ($sections[$name] -join "`n") }
-$envs = $sections.Keys | Where-Object { $_ -like "env:*" }
-$h743 = $envs | Where-Object { (Body $_) -match "board\s*=\s*nucleo_h743zi" }
-$withEth = $h743 | Where-Object { (Body $_) -match "(?i)eth|lwip|network" }
-$src = $null
-if ($withEth) { $src = @($withEth)[0] } elseif ($h743) { $src = @($h743)[0] }
-if (-not $src) {
-  $any743 = $envs | Where-Object { (Body $_) -match "(?i)h743" -and (Body $_) -match "(?i)eth|lwip|network" }
-  if ($any743) { $src = @($any743)[0] }
-}
-
-if ($src) {
-  Write-Host "Sablon ortam: [$src]"
-  $lines = foreach ($l in $sections[$src]) {
-    if ($l -match "^\s*-D\s*BOARD_") { continue }          # baska kart secimi
-    if ($l -match "^\s*-D\s*N_AXIS") { continue }
-    if ($l -match "^\s*board\s*=") { "board = nucleo_h743zi"; continue }
-    $l
-  }
-  $envText = "[env:$EnvName]`r`n" + (($lines | Where-Object { $_ -ne $null }) -join "`r`n").TrimEnd()
-} else {
-  Write-Host "Uygun sablon ortam bulunamadi, platformio_dental.ini kullaniliyor"
-  $envText = (Get-Content -Raw (Join-Path $Here "platformio_dental.ini")) -replace "(?m)^;.*$", ""
-}
-$text = $text.TrimEnd() + "`r`n`r`n$begin`r`n$envText`r`n$end`r`n"
+$envText = ((Get-Content (Join-Path $Here "platformio_dental.ini")) | Where-Object { $_ -notmatch "^\s*;" }) -join "`r`n"
+$text = $text.TrimEnd() + "`r`n`r`n$begin`r`n$($envText.Trim())`r`n$end`r`n"
 Set-Content -NoNewline -Encoding ASCII $ini $text
-Write-Host $envText
+Write-Host "[env:$EnvName] eklendi"
 
 # ------------------------------------------------------------------ Derleme
 Step "Derleniyor (pio run -e $EnvName)"

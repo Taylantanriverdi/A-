@@ -1,10 +1,10 @@
 /*
-  my_machine.h - Dental 5X (NUCLEO-H743ZI2) icin grblHAL derleme secenekleri
+  my_machine.h - Dental 5X secenekleri (BILGI AMACLI)
 
-  build_firmware.bat bu dosyayi grblHAL STM32H7xx deposundaki Inc/my_machine.h
-  uzerine kopyalar (orijinali Inc/my_machine.h.orig olarak saklanir).
-
-  !!! Bulutta yazildi, henuz derlenmedi. Hata olursa build_log.txt gonderin.
+  dresco/STM32H7xx deposunda platformio.ini [common] bolumu OVERRIDE_MY_MACHINE
+  tanimlar; bu dosya derlemede KULLANILMAZ. Gecerli ayarlar
+  platformio_dental.ini icindeki -D bayraklaridir. Bu dosya Arduino/STM32Cube IDE
+  ile elle derleme yapilacaksa referans olarak duruyor.
 */
 
 #ifndef _MY_MACHINE_H_

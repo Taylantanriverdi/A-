@@ -5,7 +5,7 @@
 ## Hızlı başlangıç (Windows)
 1. `KURULUM.bat` dosyasına çift tıklayın. Python, gereken paketler ve masaüstü kısayolu otomatik kurulur. Dosyalar `Masaüstü\nucleo` klasörüne kopyalanır.
 2. Masaüstündeki **DentalMill** kısayolunu açın. Kart yokken "Sahte kart (demo)" ile her şeyi deneyebilirsiniz.
-3. Firmware: `firmware\build_firmware.bat` dosyasına çift tıklayın. grblHAL indirilir, derlenir ve Nucleo'ya yüklenir. Ayrıntılar `firmware/README.md` ve `firmware/PIN_HARITASI.md` dosyalarında.
+3. Firmware: Hazır derlenmiş dosya `firmware\prebuilt\dental5x_grblhal_nucleo_h743zi2.bin` (Nucleo'nun NOD_H743ZI sürücüsüne sürükleyip bırakın). Kendiniz derlemek için: `firmware\build_firmware.bat` dosyasına çift tıklayın. grblHAL indirilir, derlenir ve Nucleo'ya yüklenir. Ayrıntılar `firmware/README.md` ve `firmware/PIN_HARITASI.md` dosyalarında.
 5. **3B simülasyon:** İş sekmesinde dosyayı açtıktan sonra **3B simulasyonu ac** düğmesine basın. Makinenin işi nasıl yapacağı (eksenler, spindle, takım değişimi, prob, A/B disk hareketi) tarayıcıda 3B açılır; hız ×1 (gerçek zaman), ×5, ×10 … ×250. Dosyalar `simulasyon` klasörüne yazılır, internet gerekmez.
 6. **Demo hızı:** Bağlantı "Sahte kart (demo)" iken **Demo hizi** listesinden işin hızını seçin: *x1 gercek zaman*, x5, x10 … *Anlik* (test).
 4. Güncelleme: `GUNCELLE.bat` dosyasını masaüstüne kopyalayın; her çift tıklamada en son sürüm GitHub'dan indirilir, `Masaüstü\nucleo` klasörüne kurulur (`machine.json` korunur), testler çalışır ve isteğe bağlı firmware derlenir.

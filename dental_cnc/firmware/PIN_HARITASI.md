@@ -3,6 +3,7 @@
 > **Önemli:**
 > - Konnektör ve pin etiketleri (CN7–CN12, Dxx) Nucleo-144 Zio düzenine göre yazıldı. Kablolamadan önce kartın kullanım kılavuzundaki (ST **UM2407**) pin tablosundan doğrulayın.
 > - Bu pin haritası `boards/nucleo_h743zi2_dental_map.h` dosyasıyla birebir aynı. Biri değişirse diğeri de değişmeli.
+> - grblHAL'de fonksiyona atanmayan yardımcı pinler tanım sırasına göre numaralanır: kart haritasında pens/üfleme/yedekler `AUXOUTPUT0..3` (M64/M65 P0..P3), hava basıncı ve motor alarmı `AUXINPUT0..1` (M66 P0..P1) olarak en başta tanımlıdır. Firmware'i yükledikten sonra `$pins` komutuyla doğrulayın.
 > - Nucleo pinleri **3.3V**'tur (çoğu 5V toleranslı olsa da). Hiçbir pine doğrudan 24V verilmez. Tüm makine sinyalleri arayüz kartından geçer.
 
 ## 1. Blok şema
