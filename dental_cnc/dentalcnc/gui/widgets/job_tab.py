@@ -192,6 +192,42 @@ class JobTab(QWidget):
             self.settings.setValue("job/dir", str(Path(fn).parent))
             self.load_file(Path(fn))
 
+    def unload(self) -> None:
+        """Yuklu isi kaldirir (RESET): IS paneli bos kalir. Is suruyorsa bitince kaldirilir.
+        Yarim is kaydi (devam) silinmez: ayni dosya yeniden secilirse BASLAT devam teklif eder."""
+        if self.running:
+            self._unload_pending = True
+            return
+        self._unload_pending = False
+        old = getattr(self, "worker", None)
+        if old is not None and old.isRunning():
+            for sig in (old.progress, old.preview_ready, old.finished_ok, old.failed):
+                try:
+                    sig.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            self._old_workers = [w for w in getattr(self, "_old_workers", []) if w.isRunning()] + [old]
+            self.analyze_finished.emit(False)
+        self.path = None
+        self.report = None
+        self.stock = None
+        self._drop_stock_worker()
+        self._stock_then = None
+        self.ctl.job_stock = None
+        self.stock_changed.emit(None)
+        self.total_lines = 0
+        self.cur_line = 0
+        self.resume_line = 0
+        self.file_lbl.setText("Dosya seçilmedi")
+        self.report_view.setHtml("")
+        self.preview.set_toolpath(None)
+        self.toolpath = None
+        self.stl_btn.setEnabled(False)
+        self.analyze_bar.setVisible(False)
+        self.progress.setValue(0)
+        self.ctl.live.set_job("", 0)
+        self.update_buttons()
+
     def load_file(self, path: Path) -> None:
         if self.running:
             return
@@ -592,6 +628,9 @@ class JobTab(QWidget):
         self.job_state_changed.emit(False)
         self.update_buttons()
         self.finished_message = (ok, msg)
+        if getattr(self, "_unload_pending", False):      # RESET: is bilerek kesildi, pencere acma
+            self.unload()
+            return
         if not getattr(self, "quiet", False):
             if ok:
                 QMessageBox.information(self, "İş bitti", msg)

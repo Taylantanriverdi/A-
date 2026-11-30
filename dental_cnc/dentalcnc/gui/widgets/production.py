@@ -357,15 +357,18 @@ class ProductionPage(QWidget):
             self.ctl.park()
 
     def reset(self) -> None:
-        """RESET (alarmda / takıldığında) ya da ACİL STOP basılıyken KİLİDİ KALDIR."""
+        """RESET: süren iş/işlem kesilir, yüklü iş kaldırılır (İŞ paneli boş), kart sıfırlanır,
+        ardından HOME yapılır. ACİL STOP basılıyken KİLİDİ KALDIR."""
         if self.ctl.estop:
             self.release_estop.emit()
             return
-        if (self.job.running or self.ctl.worker.busy) and not self.confirm(
-                self, "RESET", "Süren iş/işlem kesilecek, makine yavaşlayarak durup sıfırlanacak.\n"
-                "Devam edilsin mi?"):
+        if not self.confirm(self, "RESET", "Süren iş/işlem kesilecek, yüklü iş ekrandan kaldırılacak,\n"
+                            "kart sıfırlanıp makine HOME konumuna gidecek.\n"
+                            "Çalışma alanı boş, kapak kapalı mı?"):
             return
+        self.job.unload()
         self.ctl.reset_machine()
+        self.ctl.home()               # RESET bitene kadar kuyrukta bekler (worker.gate)
 
     def stop(self) -> None:
         """DURDUR: iş varsa onaylı durdurur (kaldığı yer kaydedilir); iş yoksa süren işlemi

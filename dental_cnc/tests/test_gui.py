@@ -719,3 +719,19 @@ def test_hardware_estop_button_shown(app, win):
     assert win.top.state_key == "estop"
     assert not win.production.s_alarm.isEnabled() and "BUTONU" in win.production.s_alarm.reason
     fake.alarm = None
+
+
+def test_reset_unloads_job_and_homes(app, win, tmp_path):
+    fake = connect(app, win, homed=False)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.ctl.command("G53 G0 X-60 Y-50")
+    assert idle(app, win)
+    win.production.reset()
+    assert win.job.path is None and win.job.report is None
+    assert wait_until(app, lambda: win.ctl.homed and idle(app, win, 1), 15)
+    assert all(abs(fake.m[a] - win.ctl.cfg.mach(a, 0.0)) < 1e-6 for a in "XY")
+    win.production.refresh()
+    assert "iş seçin" in win.production.file.text() and win.production.t_left.text() == "—"
