@@ -12,8 +12,8 @@ from .config import AXES, MachineConfig
 from .transport import Transport
 from .translator import parse_words
 
-SUPPORTED_G = {0, 1, 4, 17, 21, 38.2, 38.3, 40, 49, 53, 54, 80, 90, 91, 92, 94}
-SUPPORTED_M = {0, 2, 3, 5, 7, 9, 30, 61, 64, 65, 66}
+SUPPORTED_G = {0, 1, 4, 10, 17, 20, 21, 38.2, 38.3, 40, 49, 53, 54, 80, 90, 91, 92, 94}
+SUPPORTED_M = {0, 2, 3, 4, 5, 7, 8, 9, 30, 61, 62, 63, 64, 65, 66}
 
 
 class FakeGrbl(Transport):
@@ -31,6 +31,7 @@ class FakeGrbl(Transport):
         self.air_ok = True
         self.tool_in_spindle = None  # None: M61'e gore; True/False: zorla
         self.max_inflight = 0
+        self.settings = self._default_settings()
         self._reset_state()
         self._emit("GrblHAL 1.1f ['$' or '$HELP' for help]")
         self._worker = threading.Thread(target=self._work, daemon=True)
@@ -61,6 +62,22 @@ class FakeGrbl(Transport):
         self.tool = 0
         self.outputs = set()
         self.alarm = None
+        self.spindle_on = False
+        self.spindle_speed = 0.0
+        self.feed = 0.0
+        self.coolant = set()
+        self.last_prb = {a: 0.0 for a in AXES}
+        self.prb_ok = False
+
+    def _default_settings(self) -> dict:
+        from .grbl_settings import grbl_settings
+        out = {}
+        for line in grbl_settings(self.cfg):
+            line = line.split(";", 1)[0].strip()
+            if line.startswith("$") and "=" in line:
+                k, v = line[1:].split("=", 1)
+                out[int(k)] = v.strip()
+        return out
 
     # --------------------------------------------------------- Transport
     def write(self, data: bytes) -> None:
@@ -76,8 +93,14 @@ class FakeGrbl(Transport):
             c = bytes([b])
             if c == b"?":
                 self._status()
-            elif c in (b"!", b"~"):
-                pass
+            elif c == b"!":
+                if not self.alarm:
+                    self.state = "Hold:0"
+            elif c == b"~":
+                if self.state.startswith("Hold"):
+                    self.state = "Idle"
+            elif c == b"\x85":
+                pass  # jog iptal: hareketler aninda bittigi icin bir sey yapma
             elif c == b"\x18":
                 with self.cv:
                     self.inbuf = b""
@@ -110,7 +133,10 @@ class FakeGrbl(Transport):
     def _status(self) -> None:
         wco = {a: self.g54[a] + self.g92[a] for a in AXES}
         st = "Alarm" if self.alarm else self.state
-        self._emit(f"<{st}|MPos:{self._fmt(self.m)}|FS:0,0|WCO:{self._fmt(wco)}>")
+        spd = self.spindle_speed if self.spindle_on else 0
+        extra = ""
+        self._emit(f"<{st}|MPos:{self._fmt(self.m)}|FS:{self.feed:.0f},{spd:.0f}"
+                   f"|WCO:{self._fmt(wco)}{extra}>")
 
     def _line(self, line: str) -> None:
         self.log.append(line)
@@ -118,14 +144,7 @@ class FakeGrbl(Transport):
             self._emit("error:9")
             return
         if line.startswith("$"):
-            if line == "$X":
-                self.alarm = None
-            elif line == "$H":
-                self.m = {a: 0.0 for a in AXES}
-            elif line == "$I":
-                self._emit("[VER:1.1f.20250101:DENTAL]")
-                self._emit(f"[OPT:VNMSL,35,{self.rx_buffer},5,0]")
-            self._emit("ok")
+            self._dollar(line)
             return
         if line.startswith("(") and line.endswith(")"):
             self._emit("ok")
@@ -137,6 +156,67 @@ class FakeGrbl(Transport):
             return
         if not self.alarm:
             self._emit("ok")
+
+    def _dollar(self, line: str) -> None:
+        up = line.upper()
+        if up.startswith("$J="):
+            if self.alarm:
+                self._emit("error:8")
+                return
+            saved = (dict(self.m), self.absolute, self.motion)
+            try:
+                self._jog(up[3:])
+            except ValueError as e:
+                self.m, self.absolute, self.motion = saved
+                self._emit(f"error:{e}")
+                return
+            self.absolute, self.motion = saved[1], saved[2]
+            self._emit("ok")
+            return
+        if up == "$X":
+            self.alarm = None
+        elif up == "$H":
+            self.alarm = None
+            self.state = "Idle"
+            self.m = {a: self.cfg.mach(a, 0.0) for a in AXES}
+        elif up == "$I":
+            self._emit("[VER:1.1f.20250101:DENTAL]")
+            self._emit(f"[OPT:VNMSL,35,{self.rx_buffer},5,0]")
+        elif up == "$$":
+            for k in sorted(self.settings):
+                self._emit(f"${k}={self.settings[k]}")
+        elif up == "$#":
+            self._emit(f"[G54:{self._fmt(self.g54)}]")
+            self._emit(f"[G92:{self._fmt(self.g92)}]")
+            self._emit(f"[PRB:{self._fmt(self.last_prb)}:{1 if self.prb_ok else 0}]")
+        elif "=" in up and up[1:].split("=")[0].isdigit():
+            k, v = up[1:].split("=", 1)
+            self.settings[int(k)] = v.strip()
+        elif up not in ("$", "$G", "$N", "$SLP", "$RST=#", "$RST=$", "$RST=*"):
+            self._emit("error:3")
+            return
+        self._emit("ok")
+
+    def _jog(self, body: str) -> None:
+        words = parse_words(body)
+        gs = [v for L, v in words if L == "G"]
+        axes = {L: v for L, v in words if L in AXES}
+        if not any(L == "F" for L, _ in words):
+            raise ValueError("22")
+        rel = 91 in gs
+        g53 = 53 in gs
+        for a, v in axes.items():
+            if rel:
+                tgt = self.m[a] + v
+            elif g53:
+                tgt = v
+            else:
+                tgt = v + self.g54[a] + self.g92[a]
+            lo = self.cfg.mach(a, self.cfg.axes[a]["min"])
+            hi = self.cfg.mach(a, self.cfg.axes[a]["max"])
+            if not lo - 1e-6 <= tgt <= hi + 1e-6:
+                raise ValueError("15")  # jog hedefi strok disinda
+            self.m[a] = tgt
 
     def _gcode(self, line: str) -> None:
         words = parse_words(line.upper())
@@ -155,6 +235,25 @@ class FakeGrbl(Transport):
                 self.absolute = False
         if 53 in gs and self.motion not in (0, 1) and not any(g in (0, 1) for g in gs):
             raise ValueError("25")
+        if "F" in w:
+            self.feed = w["F"]
+        if "S" in w:
+            self.spindle_speed = w["S"]
+        if 3 in ms or 4 in ms:
+            self.spindle_on = True
+        if 5 in ms:
+            self.spindle_on = False
+        if 7 in ms or 8 in ms:
+            self.coolant.add(7 if 7 in ms else 8)
+        if 9 in ms:
+            self.coolant.clear()
+        if 10 in gs:
+            L = int(w.get("L", 0))
+            if int(w.get("P", 1)) != 1 or L not in (2, 20):
+                raise ValueError("3")
+            for a, v in axes.items():
+                self.g54[a] = v if L == 2 else self.m[a] - self.g92[a] - v
+            return
         if 61 in ms:
             self.tool = int(w.get("Q", 0))
         if 64 in ms:
@@ -187,10 +286,13 @@ class FakeGrbl(Transport):
         has_tool = self.tool != 0 if self.tool_in_spindle is None else self.tool_in_spindle
         if has_tool and end <= self.probe_touch_z <= start:
             self.m["Z"] = self.probe_touch_z
-            self._emit(f"[PRB:{self._fmt(self.m)}:1]")
+            self.prb_ok = True
         else:
             self.m["Z"] = end
-            self._emit(f"[PRB:{self._fmt(self.m)}:0]")
+            self.prb_ok = False
+        self.last_prb = dict(self.m)
+        self._emit(f"[PRB:{self._fmt(self.m)}:{1 if self.prb_ok else 0}]")
+        if not self.prb_ok:
             if kind == 38.2:
                 self.alarm = "5"
                 self._emit("ALARM:5")

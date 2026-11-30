@@ -20,13 +20,42 @@ class MachineConfig:
     vars: dict
     timing: dict
     simulation: dict = field(default_factory=dict)
+    path: Path | None = None
+
+    FIELDS = ("axes", "machine_offset", "spindle", "io", "positions", "vars", "timing", "simulation")
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> "MachineConfig":
-        data = json.loads(Path(path or DEFAULT_CONFIG).read_text(encoding="utf-8"))
+        p = Path(path or DEFAULT_CONFIG)
+        data = json.loads(p.read_text(encoding="utf-8"))
         data = {k: v for k, v in data.items() if not k.startswith("_")}
         data["vars"] = {int(k): float(v) for k, v in data["vars"].items()}
-        return cls(**data)
+        return cls(**data, path=p)
+
+    def save(self, path: str | Path | None = None) -> Path:
+        """Ayarlari JSON'a yazar; '_' ile baslayan aciklama anahtarlari korunur."""
+        p = Path(path or self.path or DEFAULT_CONFIG)
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        for name in self.FIELDS:
+            val = getattr(self, name)
+            if name == "vars":
+                val = {str(k): round(v, 4) for k, v in sorted(val.items())}
+            raw[name] = val
+        tmp = p.with_suffix(p.suffix + ".tmp")
+        tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(p)
+        self.path = p
+        return p
+
+    def set_var(self, n: int, value: float) -> None:
+        self.vars[int(n)] = float(value)
+
+    def eding(self, axis: str, grbl_value: float) -> float:
+        """grblHAL makine koordinatini Eding makine koordinatina cevirir."""
+        return grbl_value - self.machine_offset.get(axis, 0.0)
 
     # Eding '#4xxx' kalici degiskeni (tanimsizsa 0, Eding gibi)
     def var(self, n: int) -> float:

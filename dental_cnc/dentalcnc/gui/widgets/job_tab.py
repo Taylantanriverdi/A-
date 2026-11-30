@@ -1,0 +1,275 @@
+"""Is sekmesi: dosya acma, analiz raporu, 3D onizleme, baslat/duraklat/durdur."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import QSettings, QTimer, Signal
+from PySide6.QtWidgets import (QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QMessageBox, QProgressBar, QPushButton, QSplitter,
+                               QTextEdit, QVBoxLayout, QWidget)
+
+from ...config import AXES
+from ...simulator import SimReport
+from ..controller import MachineController
+from ..workers import AnalyzeWorker, Toolpath
+from .preview import ToolpathView
+
+
+def hms(s: float) -> str:
+    s = max(0, int(round(s)))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def report_html(name: str, r: SimReport, lines: int, secs: float) -> str:
+    ok = r.ok
+    color = "#2ecc71" if ok else "#ff4d4f"
+    tools = " → ".join([f"T{a}" for _, a, _ in r.tool_changes[:1]] +
+                       [f"T{b}" for _, _, b in r.tool_changes]) or "—"
+    rows = [
+        ("Sonuc", f"<b style='color:{color}'>{'UYGUN' if ok else 'SORUN VAR'}</b>"),
+        ("Dosya", f"{name} ({lines:,} satir, analiz {secs:.1f} sn)".replace(",", ".")),
+        ("Hareket", f"G0 {r.g0_moves:,} · G1 {r.g1_moves:,} · 5 eksen es zamanli "
+                    f"{r.five_axis_moves:,}".replace(",", ".")),
+        ("Takimlar", tools),
+        ("Tahmini sure", f"{hms(r.total_s)} <span style='color:#8a93a3'>(ivmesiz alt sinir)</span>"),
+        ("Spindle", ", ".join(str(s) for s in sorted(r.spindle_speeds)) + " rpm"),
+        ("Operator onayi", f"{len(r.pauses)} kez (manuel takim degisimi)"),
+        ("Makine araligi", "<br>".join(
+            f"{a}: {r.mrange[a][0]:.2f} … {r.mrange[a][1]:.2f}" for a in AXES if a in r.mrange)),
+    ]
+    html = "<table cellspacing=4>" + "".join(
+        f"<tr><td style='color:#8a93a3;padding-right:10px'>{k}</td><td>{v}</td></tr>" for k, v in rows)
+    html += "</table>"
+    for title, lst in (("LIMIT ASIMI", r.limit_violations), ("DESTEKLENMEYEN", r.unsupported),
+                       ("HATA", r.errors)):
+        for item in lst:
+            html += f"<div style='color:#ff4d4f'>{title}: {item}</div>"
+    return html
+
+
+class JobTab(QWidget):
+    job_state_changed = Signal(bool)
+
+    def __init__(self, ctl: MachineController, settings: QSettings, parent=None):
+        super().__init__(parent)
+        self.ctl = ctl
+        self.settings = settings
+        self.path: Optional[Path] = None
+        self.report: Optional[SimReport] = None
+        self.total_lines = 0
+        self.worker: Optional[AnalyzeWorker] = None
+        self.t_start = 0.0
+        self.paused = False
+
+        root = QHBoxLayout(self)
+        split = QSplitter()
+        root.addWidget(split)
+
+        left = QWidget()
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        views = QHBoxLayout()
+        self.preview = ToolpathView()
+        for name, label in (("iso", "3D"), ("ust", "Ust"), ("on", "On"), ("yan", "Yan")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, n=name: self.preview.set_view(n))
+            views.addWidget(b)
+        views.addStretch(1)
+        lv.addLayout(views)
+        lv.addWidget(self.preview, 1)
+        split.addWidget(left)
+
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        fbox = QGroupBox("Dosya")
+        fl = QVBoxLayout(fbox)
+        self.open_btn = QPushButton("hyperDENT dosyasi ac (.nc)")
+        self.open_btn.setProperty("role", "primary")
+        self.file_lbl = QLabel("Dosya secilmedi")
+        self.file_lbl.setWordWrap(True)
+        self.analyze_bar = QProgressBar()
+        self.analyze_bar.setVisible(False)
+        self.analyze_lbl = QLabel("")
+        self.analyze_lbl.setProperty("role", "muted")
+        fl.addWidget(self.open_btn)
+        fl.addWidget(self.file_lbl)
+        fl.addWidget(self.analyze_bar)
+        fl.addWidget(self.analyze_lbl)
+        rv.addWidget(fbox)
+
+        rbox = QGroupBox("Analiz raporu")
+        rl = QVBoxLayout(rbox)
+        self.report_view = QTextEdit()
+        self.report_view.setReadOnly(True)
+        self.report_view.setMinimumHeight(200)
+        rl.addWidget(self.report_view)
+        rv.addWidget(rbox, 1)
+
+        jbox = QGroupBox("Calistir")
+        jg = QGridLayout(jbox)
+        self.start_btn = QPushButton("BASLAT")
+        self.start_btn.setProperty("role", "ok")
+        self.pause_btn = QPushButton("DURAKLAT")
+        self.pause_btn.setProperty("role", "warn")
+        self.stop_btn = QPushButton("DURDUR")
+        self.stop_btn.setProperty("role", "danger")
+        for b in (self.start_btn, self.pause_btn, self.stop_btn):
+            b.setMinimumHeight(48)
+        self.progress = QProgressBar()
+        self.line_lbl = QLabel("Satir: —")
+        self.time_lbl = QLabel("Gecen: 0:00:00   Kalan: —")
+        jg.addWidget(self.start_btn, 0, 0)
+        jg.addWidget(self.pause_btn, 0, 1)
+        jg.addWidget(self.stop_btn, 0, 2)
+        jg.addWidget(self.progress, 1, 0, 1, 3)
+        jg.addWidget(self.line_lbl, 2, 0, 1, 3)
+        jg.addWidget(self.time_lbl, 3, 0, 1, 3)
+        rv.addWidget(jbox)
+        split.addWidget(right)
+        split.setSizes([700, 420])
+
+        self.open_btn.clicked.connect(self.choose_file)
+        self.start_btn.clicked.connect(self.start)
+        self.pause_btn.clicked.connect(self.toggle_pause)
+        self.stop_btn.clicked.connect(self.stop)
+        ctl.job_progress.connect(self._on_progress)
+        ctl.job_finished.connect(self._on_finished)
+        self.clock = QTimer(self)
+        self.clock.setInterval(1000)
+        self.clock.timeout.connect(self._tick)
+        self.running = False
+        self.update_buttons()
+
+    # ------------------------------------------------------------ dosya
+    def choose_file(self) -> None:
+        start = self.settings.value("job/dir", str(Path.home()))
+        fn, _ = QFileDialog.getOpenFileName(self, "hyperDENT dosyasi", start,
+                                            "NC dosyalari (*.nc *.cnc *.tap *.gcode *.ngc);;Tumu (*)")
+        if fn:
+            self.settings.setValue("job/dir", str(Path(fn).parent))
+            self.load_file(Path(fn))
+
+    def load_file(self, path: Path) -> None:
+        if self.running:
+            return
+        self.path = Path(path)
+        self.report = None
+        self.file_lbl.setText(str(self.path))
+        self.report_view.setHtml("<i>Analiz ediliyor...</i>")
+        self.preview.message = "Onizleme hazirlaniyor..."
+        self.preview.set_toolpath(None)
+        self.analyze_bar.setVisible(True)
+        self.analyze_bar.setValue(0)
+        self.worker = AnalyzeWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self)
+        self.worker.progress.connect(self._on_analyze_progress)
+        self.worker.preview_ready.connect(self._on_preview)
+        self.worker.finished_ok.connect(self._on_analyzed)
+        self.worker.failed.connect(self._on_analyze_failed)
+        self.worker.start()
+        self.update_buttons()
+
+    def _on_analyze_progress(self, pct: int, stage: str) -> None:
+        self.analyze_bar.setValue(pct)
+        self.analyze_lbl.setText(stage)
+
+    def _on_preview(self, tp: Toolpath) -> None:
+        self.preview.set_toolpath(tp)
+
+    def _on_analyzed(self, report: SimReport, lines: int, secs: float) -> None:
+        self.report = report
+        self.total_lines = lines
+        self.analyze_bar.setVisible(False)
+        self.analyze_lbl.setText("")
+        self.report_view.setHtml(report_html(self.path.name, report, lines, secs))
+        self.progress.setRange(0, max(lines, 1))
+        self.progress.setValue(0)
+        self.update_buttons()
+
+    def _on_analyze_failed(self, msg: str) -> None:
+        self.analyze_bar.setVisible(False)
+        self.report = None
+        self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
+        self.update_buttons()
+
+    # ---------------------------------------------------------- calistir
+    def can_start(self) -> bool:
+        return (self.report is not None and self.ctl.is_connected and not self.running
+                and not self.ctl.worker.busy)
+
+    def update_buttons(self) -> None:
+        self.start_btn.setEnabled(self.can_start())
+        self.pause_btn.setEnabled(self.running)
+        self.stop_btn.setEnabled(self.running)
+        self.open_btn.setEnabled(not self.running)
+
+    def start(self, confirm: bool = True) -> None:
+        if not self.can_start():
+            return
+        st = self.ctl.status.state
+        if confirm:
+            warn = ""
+            if not self.report.ok:
+                warn = "\n\nUYARI: Analiz raporunda sorun var! Yine de baslatilsin mi?"
+            if st != "Idle":
+                warn += f"\n\nMakine durumu: {st} (Idle degil)."
+            if QMessageBox.question(self, "Isi baslat",
+                                    f"{self.path.name} calistirilacak.\nMildeki takim: "
+                                    f"T{self.ctl.state.tool}{warn}") != QMessageBox.Yes:
+                return
+        self.running = True
+        self.paused = False
+        self.t_start = time.monotonic()
+        self.progress.setValue(0)
+        self.preview.set_progress(0)
+        self.clock.start()
+        self.ctl.start_job(self.path, self.total_lines)
+        self.job_state_changed.emit(True)
+        self.update_buttons()
+
+    def toggle_pause(self) -> None:
+        if not self.running:
+            return
+        if self.paused:
+            self.ctl.resume()
+            self.pause_btn.setText("DURAKLAT")
+        else:
+            self.ctl.feed_hold()
+            self.pause_btn.setText("DEVAM ET")
+        self.paused = not self.paused
+
+    def stop(self) -> None:
+        if self.running:
+            self.ctl.abort_job()
+
+    def _on_progress(self, line: int) -> None:
+        self.progress.setValue(line)
+        self.line_lbl.setText(f"Satir: {line:,} / {self.total_lines:,}".replace(",", "."))
+        self.preview.set_progress(line)
+
+    def _tick(self) -> None:
+        el = time.monotonic() - self.t_start
+        done = self.progress.value()
+        eta = "—"
+        if done > 0 and self.total_lines:
+            eta = hms(el * (self.total_lines - done) / done)
+        self.time_lbl.setText(f"Gecen: {hms(el)}   Kalan: {eta}")
+
+    def _on_finished(self, ok: bool, msg: str) -> None:
+        self.running = False
+        self.paused = False
+        self.pause_btn.setText("DURAKLAT")
+        self.clock.stop()
+        self._tick()
+        if ok:
+            self.progress.setValue(self.progress.maximum())
+        self.job_state_changed.emit(False)
+        self.update_buttons()
+        self.finished_message = (ok, msg)
+        if not getattr(self, "quiet", False):
+            if ok:
+                QMessageBox.information(self, "Is bitti", msg)
+            else:
+                QMessageBox.critical(self, "Is durdu", msg)

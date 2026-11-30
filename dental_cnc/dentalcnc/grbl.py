@@ -20,6 +20,7 @@ RT_STATUS = b"?"
 RT_HOLD = b"!"
 RT_RESUME = b"~"
 RT_RESET = b"\x18"
+RT_JOG_CANCEL = b"\x85"
 
 STATUS_RE = re.compile(r"^<([^|>]+)(.*)>$")
 PRB_RE = re.compile(r"^\[PRB:([-\d.,]+):(\d)\]$")
@@ -59,10 +60,13 @@ class Probe:
 
 class GrblClient:
     def __init__(self, transport: Transport, rx_buffer: int = 1024,
-                 on_line: Optional[Callable[[str], None]] = None):
+                 on_line: Optional[Callable[[str], None]] = None,
+                 on_status: Optional[Callable[[Status], None]] = None):
         self.t = transport
         self.rx_buffer = rx_buffer
         self.on_line = on_line
+        self.on_status = on_status
+        self._collect: Optional[list] = None  # $$ / $# / $I cevaplarini toplamak icin
         self.status = Status()
         self.last_probe: Optional[Probe] = None
         self.alarm: Optional[str] = None
@@ -98,8 +102,10 @@ class GrblClient:
                     self._handle(line)
 
     def _handle(self, line: str) -> None:
-        if self.on_line and not line.startswith("<"):
+        if self.on_line and not line.startswith("<") and line != "ok":
             self.on_line(line)
+        if self._collect is not None and line != "ok" and not line.startswith(("<", "error:")):
+            self._collect.append(line)
         if line == "ok" or line.startswith("error:"):
             with self._space:
                 n, tag = self._inflight.popleft() if self._inflight else (0, None)
@@ -145,6 +151,8 @@ class GrblClient:
             self.alarm = self.alarm or "ALARM"
         self.status = st
         self._status_evt.set()
+        if self.on_status:
+            self.on_status(st)
 
     # -------------------------------------------------------------- yazma
     def realtime(self, cmd: bytes) -> None:
@@ -216,6 +224,15 @@ class GrblClient:
         """Tek komut gonder ve cevabini bekle (hata varsa istisna)."""
         self.send(line)
         self.wait_acks(timeout)
+
+    def query_lines(self, line: str, timeout: float = 5.0) -> list[str]:
+        """Komut gonderir ve 'ok'a kadar gelen bilgi satirlarini dondurur ($$, $#, $I)."""
+        self._collect = []
+        try:
+            self.command(line, timeout)
+            return list(self._collect)
+        finally:
+            self._collect = None
 
     def wait_welcome(self, timeout: float = 3.0) -> bool:
         return self._welcome.wait(timeout)
