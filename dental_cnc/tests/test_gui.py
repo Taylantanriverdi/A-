@@ -261,3 +261,19 @@ def test_live_sim_follows_machine(app, win):
     win.ctl.grbl.command("M65 P0")
     win.ctl.grbl.command("M5")
     assert wait_until(app, lambda: st()["clamp"] == 0 and st()["rpm"] == 0, 5)
+
+
+def test_export_stl(app, win, tmp_path):
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    assert win.job.stl_btn.isEnabled()
+    out = tmp_path / "is.stl"
+    win.job.export_stl(out)
+    assert wait_until(app, lambda: win.job.last_stl is not None, 60)
+    r = win.job.last_stl
+    assert "error" not in r, r
+    data = out.read_bytes()
+    n = int.from_bytes(data[80:84], "little")
+    assert n == r["triangles"] > 100 and len(data) == 84 + 50 * n

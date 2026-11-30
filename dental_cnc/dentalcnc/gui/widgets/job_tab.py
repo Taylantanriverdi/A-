@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QGroupBox, Q
 from ...config import AXES
 from ...simulator import SimReport
 from ..controller import MachineController
-from ..workers import AnalyzeWorker, Sim3DWorker, Toolpath
+from ..workers import AnalyzeWorker, Sim3DWorker, StlExportWorker, Toolpath
 from .preview import ToolpathView
 
 
@@ -78,6 +78,14 @@ class JobTab(QWidget):
             b.clicked.connect(lambda _=False, n=name: self.preview.set_view(n))
             views.addWidget(b)
         views.addStretch(1)
+        self.stl_btn = QPushButton("STL olarak kaydet")
+        self.stl_btn.setToolTip("3B gorunumu (takim ucunun gectigi yol) STL dosyasina cevirir.")
+        self.stl_btn.setEnabled(False)
+        self.stl_btn.clicked.connect(self.export_stl)
+        self.stl_worker: Optional[StlExportWorker] = None
+        self.toolpath: Optional[Toolpath] = None
+        self.last_stl: Optional[dict] = None
+        views.addWidget(self.stl_btn)
         lv.addLayout(views)
         lv.addWidget(self.preview, 1)
         split.addWidget(left)
@@ -174,6 +182,8 @@ class JobTab(QWidget):
         self.report_view.setHtml("<i>Analiz ediliyor...</i>")
         self.preview.message = "Onizleme hazirlaniyor..."
         self.preview.set_toolpath(None)
+        self.toolpath = None
+        self.stl_btn.setEnabled(False)
         self.analyze_bar.setVisible(True)
         self.analyze_bar.setValue(0)
         self.worker = AnalyzeWorker(self.path, self.ctl.cfg, self.ctl.state.tool, self)
@@ -190,6 +200,8 @@ class JobTab(QWidget):
 
     def _on_preview(self, tp: Toolpath) -> None:
         self.preview.set_toolpath(tp)
+        self.toolpath = tp
+        self.stl_btn.setEnabled(tp is not None and not tp.empty and self.stl_worker is None)
 
     def _on_analyzed(self, report: SimReport, lines: int, secs: float) -> None:
         self.report = report
@@ -206,6 +218,48 @@ class JobTab(QWidget):
         self.report = None
         self.report_view.setHtml(f"<b style='color:#ff4d4f'>{msg}</b>")
         self.update_buttons()
+
+    # ------------------------------------------------------------- STL
+    def export_stl(self, out: Optional[Path] = None) -> None:
+        if self.toolpath is None or self.toolpath.empty or self.stl_worker is not None:
+            return
+        if out is None:
+            start = str(self.path.with_suffix(".stl")) if self.path else str(Path.home() / "takim_yolu.stl")
+            fn, _ = QFileDialog.getSaveFileName(self, "STL olarak kaydet", start, "STL (*.stl)")
+            if not fn:
+                return
+            out = Path(fn)
+        self.stl_btn.setEnabled(False)
+        self.stl_btn.setText("STL hazirlaniyor...")
+        w = StlExportWorker(self.toolpath, out, self)
+        w.progress.connect(lambda p, s: self.stl_btn.setText(f"STL %{p}"))
+        w.done.connect(self._on_stl_done)
+        w.failed.connect(self._on_stl_failed)
+        self.stl_worker = w
+        w.start()
+
+    def _stl_finished(self) -> None:
+        self.stl_worker = None
+        self.stl_btn.setText("STL olarak kaydet")
+        self.stl_btn.setEnabled(self.toolpath is not None and not self.toolpath.empty)
+
+    def _on_stl_done(self, r: dict) -> None:
+        self._stl_finished()
+        self.last_stl = r
+        if not getattr(self, "quiet", False):
+            sx, sy, sz = r["size"]
+            QMessageBox.information(
+                self, "STL kaydedildi",
+                f"{r['path']}\n\n{r['triangles']:,} ucgen, {r['bytes'] / 1e6:.1f} MB\n"
+                f"Boyut: {sx:.1f} x {sy:.1f} x {sz:.1f} mm\n\n"
+                "Not: Bu, 3B gorunumdeki takim ucu yolunun (zarfinin) modelidir; "
+                "frezelenmis parcanin birebir modeli degildir.".replace(",", "."))
+
+    def _on_stl_failed(self, msg: str) -> None:
+        self._stl_finished()
+        self.last_stl = {"error": msg}
+        if not getattr(self, "quiet", False):
+            QMessageBox.critical(self, "STL", msg)
 
     # ------------------------------------------------------ 3B simulasyon
     def sim_dir(self) -> Path:

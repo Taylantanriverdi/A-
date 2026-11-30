@@ -148,3 +148,29 @@ class Sim3DWorker(QThread):
             self.failed.emit(f"Ceviri hatasi: {e}")
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+class StlExportWorker(QThread):
+    """Onizlemedeki takim yolunu STL'e cevirir (takim ucu zarfi)."""
+
+    progress = Signal(int, str)
+    done = Signal(object)            # sonuc sozlugu
+    failed = Signal(str)
+
+    def __init__(self, tp: "Toolpath", out: Path, parent=None, **kw):
+        super().__init__(parent)
+        self.tp = tp
+        self.out = Path(out)
+        self.kw = kw
+
+    def run(self) -> None:
+        try:
+            from ..stl_export import toolpath_to_stl
+            r = toolpath_to_stl(self.tp.pts, self.tp.kind, self.out,
+                                progress=lambda p, s: self.progress.emit(p, s), **self.kw)
+            r["path"] = str(self.out)
+            self.done.emit(r)
+        except ImportError:
+            self.failed.emit("scikit-image paketi yok. GUNCELLE.bat ile guncelleyin.")
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")
