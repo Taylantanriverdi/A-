@@ -533,17 +533,19 @@ def test_no_part_visual_on_load_and_part_stl_on_demand(app, win, tmp_path):
     nc.write_text("\n".join(SAMPLE) + "\n")
     seen = []
     win.job.stock_progress.connect(seen.append)
-    act = win.production.activity
+    p = win.production
     win.job.load_file(nc)
-    assert act.active and act.title == "Analiz ediliyor"           # yüzde göstergesi
+    assert p.busy_job and p.busy_job[0] == "Analiz"                 # İŞ kartında yüzde göstergesi
+    p.refresh()
+    assert "Analiz %" in p.status.text()
     assert wait_until(app, lambda: win.job.report is not None, 30)
     app.processEvents()
-    assert not act.active and any(lab == "Analiz" for lab, _ in act.idle_lines)
+    assert p.busy_job is None
     assert win.job.stock is None and not win.job.stock_busy and not [x for x in seen if x is not None]  # otomatik parça hesabı yok
     out = tmp_path / "parca.stl"
     win.job.export_stl(out)                                         # PARÇA STL: önce parça hesaplanır
     assert wait_until(app, lambda: out.exists(), 30)
-    assert 100 in seen and seen[-1] is None and not act.active
+    assert 100 in seen and seen[-1] is None and p.busy_job is None
     data = out.read_bytes()
     assert int.from_bytes(data[80:84], "little") == win.job.last_stl["triangles"] > 1000
     assert win.ctl.live.stock is win.job.stock

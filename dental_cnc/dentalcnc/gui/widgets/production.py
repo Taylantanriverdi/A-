@@ -41,6 +41,16 @@ class ProductionPage(QWidget):
         ic = Card("İş", "▣")
         self.line_head = _lab("", 10.5, TEXT, True)
         ic.head.addWidget(self.line_head)
+        ic.head.addSpacing(12)
+        self.b_live = QPushButton("◉ CANLI 3B")
+        self.b_file3d = QPushButton("▦ DOSYA 3B")
+        for b, fn in ((self.b_live, lambda: self.job.live_btn.click()), (self.b_file3d, lambda: self.job.open_simulation())):
+            b.setFlat(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;"
+                            f"padding:2px 8px;}} QPushButton:disabled{{color:#4b5260;}}")
+            b.clicked.connect(fn)
+            ic.head.addWidget(b)
         r1 = QHBoxLayout()
         self.file = _lab("Makine hazır · bir iş seçin", 19, TEXT, True)
         self.pct = _lab("", 19, TEXT, True, mono=True)
@@ -84,24 +94,13 @@ class ProductionPage(QWidget):
         tc.v.addWidget(self.tool_info)
         g.addWidget(tc, 0, 2)
 
-        # ---------------- İŞLEM DURUMU kartı (görsel yok: analiz/hesap göstergesi + 3B sayfalar)
-        sc = Card("İşlem durumu", "◎")
-        for text, fn in (("CANLI 3B", lambda: self.job.live_btn.click()),
-                         ("DOSYA 3B", lambda: self.job.open_simulation())):
-            b = QPushButton(text)
-            b.setFlat(True)
-            b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;}}")
-            b.clicked.connect(fn)
-            sc.head.addWidget(b)
-        from .activity import ActivityView
-        self.activity = ActivityView()
-        sc.v.addWidget(self.activity, 1)
-        self.job.analyze_started.connect(lambda: self.activity.start("Analiz ediliyor", "dosya okunuyor"))
-        self.job.analyze_progress.connect(self.activity.set_progress)
-        self.job.analyze_finished.connect(lambda ok: self.activity.finish(self._summary()))
-        self.job.stock_progress.connect(self._on_stock_progress)
-        self.job.sim_progress.connect(lambda pct: self._on_busy("3B simülasyon hazırlanıyor", pct, "sayfa hazırlanıyor"))
-        g.addWidget(sc, 1, 0)
+        # arka plan işlemleri (analiz / parça / 3B) İŞ kartının çubuğunda ve durum satırında görünür
+        self.busy_job = None            # (başlık, yüzde, aşama, t0, son ilerleme zamanı)
+        self.job.analyze_started.connect(lambda: self._on_busy("Analiz", 0, "dosya okunuyor"))
+        self.job.analyze_progress.connect(lambda p, st: self._on_busy("Analiz", p, st))
+        self.job.analyze_finished.connect(lambda ok: self._on_busy("Analiz", None, ""))
+        self.job.stock_progress.connect(lambda p: self._on_busy("Parça hesaplanıyor", p, ""))
+        self.job.sim_progress.connect(lambda p: self._on_busy("3B sayfa hazırlanıyor", p, ""))
 
         # ---------------- KONUM kartı
         kc = Card("Konum", "⌖")
@@ -112,19 +111,23 @@ class ProductionPage(QWidget):
             cell = QWidget()
             cell.setStyleSheet("background:#1F242D; border-radius:8px;")
             cl = QGridLayout(cell)
-            cl.setContentsMargins(10, 6, 10, 6)
-            name = _lab(a, 15, GOLD, True)
-            big = _lab("—", 18, TEXT, True, True)
-            small = _lab("", 9, MUTED, False, True)
+            cl.setContentsMargins(8, 6, 8, 6)
+            name = _lab(a, 16, GOLD, True)
+            big = _lab("—", 20, TEXT, True, True)
+            small = _lab("", 9.5, MUTED, False, True)
             big.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            big.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # yazi buyuyunce pencere buyumesin
+            big.setMinimumWidth(60)
             small.setAlignment(Qt.AlignRight)
-            cl.addWidget(name, 0, 0)
-            cl.addWidget(big, 0, 1)
-            cl.addWidget(small, 1, 0, 1, 2)
-            kg.addWidget(cell, i // 3, i % 3)
+            cl.setRowStretch(0, 1)
+            cl.setRowStretch(3, 1)
+            cl.addWidget(name, 1, 0)
+            cl.addWidget(big, 1, 1)
+            cl.addWidget(small, 2, 0, 1, 2)
+            kg.addWidget(cell, 0, i)
             self.ax[a] = (big, small)
+            self._cells = getattr(self, "_cells", []) + [cell]
         kc.v.addLayout(kg)
-        kc.v.addStretch(1)
         ov = QHBoxLayout()
         ov.addWidget(_lab("⌁ İlerleme oranı", 9.5, MUTED, True))
         self.ov_minus = QPushButton("−")
@@ -133,7 +136,7 @@ class ProductionPage(QWidget):
         self.ov_lbl.setMinimumWidth(76)
         self.ov_plus = QPushButton("+")
         for b in (self.ov_minus, self.ov_plus):
-            b.setFixedSize(50, 40)
+            b.setFixedSize(46, 36)
             b.setStyleSheet("font-size:18pt; font-weight:800;")
         self.ov_minus.clicked.connect(lambda: self.override(-10))
         self.ov_lbl.setCursor(Qt.PointingHandCursor)
@@ -144,7 +147,6 @@ class ProductionPage(QWidget):
         ov.addWidget(self.ov_minus)
         ov.addWidget(self.ov_lbl)
         ov.addWidget(self.ov_plus)
-        ov.addStretch(1)
         self.coord_is = QPushButton("İŞ")
         self.coord_mak = QPushButton("MAKİNE")
         for b in (self.coord_is, self.coord_mak):
@@ -153,10 +155,11 @@ class ProductionPage(QWidget):
             b.setMinimumWidth(70)
         self.coord_is.clicked.connect(lambda: self._coord(False))
         self.coord_mak.clicked.connect(lambda: self._coord(True))
+        kc.head.addLayout(ov)
+        kc.head.addSpacing(16)
         kc.head.addWidget(self.coord_is)
         kc.head.addWidget(self.coord_mak)
-        kc.v.addLayout(ov)
-        g.addWidget(kc, 1, 1, 1, 2)
+        g.addWidget(kc, 1, 0, 1, 3)
         self._coord(self.show_machine)
 
         # ---------------- büyük işlem düğmeleri
@@ -219,34 +222,57 @@ class ProductionPage(QWidget):
         self.timer.start(250)
         self.refresh()
 
-    # ------------------------------------------------------------ eylemler
-    def _on_stock_progress(self, pct) -> None:
-        stage = "" if pct is None else ("takım yolu okunuyor" if pct < 40 else "kazıma hesaplanıyor"
-                                        if pct < 95 else "tamamlanıyor")
-        self._on_busy("Parça hesaplanıyor", pct, stage)
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        """Konum rakamlari hucre boyutuna gore buyur/kuculur (kucuk ekranda sigar, buyukte okunur)."""
+        super().resizeEvent(ev)
+        QTimer.singleShot(0, self._fit_axes)
 
-    def _on_busy(self, title: str, pct, stage: str) -> None:
-        if pct is None:
-            if self.activity.active and self.activity.title == title:
-                self.activity.finish(self._summary())
+    def _fit_axes(self) -> None:
+        cells = getattr(self, "_cells", [])
+        if not cells:
             return
-        if not self.activity.active or self.activity.title != title:
-            self.activity.start(title, stage)
-        self.activity.set_progress(pct, stage)
+        c = cells[0]
+        # 8 karakter (-206.098) + eksen harfi hucre genisligine sigsin; yukseklik de sinirlasin
+        px = max(14, min(int((c.width() - 40) / 8.6 / 0.62), int(c.height() * 0.42)))
+        pt = round(px * 0.75)
+        if pt != getattr(self, "_ax_pt", None):
+            self._ax_pt = pt
+            for big, _small in self.ax.values():
+                big.setStyleSheet(f"font-size:{pt}pt; color:{TEXT}; font-weight:800;"
+                                  "font-family:Consolas,'DejaVu Sans Mono',monospace;")
 
-    def _summary(self) -> list:
-        job = self.job
-        r = job.report
-        if r is None:
-            return [("", "Analiz yapılamadı: ANALİZ RAPORU'na bakın" if job.path else "İş seçin")]
-        n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
-        tools = " · ".join(f"T{b}" for b in sorted({b for _, _, b in r.tool_changes if b})) or "—"
-        secs = getattr(job, "_analyze_secs", 0.0)
-        return [("Analiz", "UYGUN" if r.ok else f"{n} sorun (ANALİZ RAPORU)"),
-                ("Satır", f"{job.total_lines:,}".replace(",", ".")),
-                ("Takımlar", tools),
-                ("Tahmini süre", hms(r.total_s)),
-                ("Analiz süresi", f"{secs:.1f} sn")]
+    # ------------------------------------------------------------ eylemler
+    def _on_busy(self, title: str, pct, stage: str) -> None:
+        """Arka plan işlemi ilerlemesi; pct None = bitti."""
+        now = time.monotonic()
+        b = self.busy_job
+        if pct is None:
+            if b and b[0] == title:
+                self.busy_job = None
+            return
+        if b is None or b[0] != title:
+            b = (title, 0, "", now, now)
+        moved = pct != b[1] or (stage and stage != b[2])
+        self.busy_job = (title, int(pct), stage or b[2], b[3], now if moved else b[4])
+
+    SPIN = "◐◓◑◒"
+
+    def _busy_text(self) -> str:
+        """'Analiz %59 · satır … · 0:06 ◐' - dönen işaret arayüzün donmadığını gösterir."""
+        title, pct, stage, t0, t_last = self.busy_job
+        now = time.monotonic()
+        el = int(now - t0)
+        spin = self.SPIN[int(now * 4) % 4]
+        parts = [f"<b style='color:{GOLD}'>{spin} {title} %{pct}</b>"]
+        if stage:
+            parts.append(stage)
+        parts.append(f"{el // 60}:{el % 60:02d}")
+        if pct >= 3 and el > 2:
+            left = int(el * (100 - pct) / pct)
+            parts.append(f"kalan ~{left // 60}:{left % 60:02d}")
+        if now - t_last > 15:
+            parts.append(f"<span style='color:{WARN}'>{int(now - t_last)} sn ilerleme yok, bekleyin</span>")
+        return "  ·  ".join(parts)
 
     def _coord(self, machine: bool) -> None:
         self.show_machine = machine
@@ -442,12 +468,20 @@ class ProductionPage(QWidget):
             self.file.setText("Makine hazır · bir iş seçin")
         done, total = job._time_fraction() if job.report else (0.0, 1.0)
         frac = min(1.0, done / total) if total else 0.0
-        if running or job.cur_line:
+        busy_bg = self.busy_job is not None and not running
+        if busy_bg:
+            self.bar.setValue(self.busy_job[1] * 10)
+            self.pct.setText(f"%{self.busy_job[1]}")
+        elif running or job.cur_line:
             self.bar.setValue(int(frac * 1000))
             self.pct.setText(f"%{frac * 100:.0f}")
         else:
             self.bar.setValue(0)
             self.pct.setText("")
+        if getattr(self, "_bar_busy", None) != busy_bg:
+            self._bar_busy = busy_bg
+            self.bar.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:6px;}}"
+                                   f"QProgressBar::chunk{{background:{GOLD if busy_bg else RUN}; border-radius:6px;}}")
         r = job.report
         if running:
             el = time.monotonic() - job.t_start
@@ -477,10 +511,13 @@ class ProductionPage(QWidget):
                 n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
                 msg += f"  ·  <span style='color:{ERR}'>Analizde {n} sorun (ANALİZ RAPORU)</span>"
             self.status.setText(msg)
-        elif job.path:
+        elif job.path and not busy_bg:
             self.status.setText("Analiz ediliyor…")
         else:
             self.status.setText("")
+        if busy_bg:
+            self.status.setText(self._busy_text())
+        self.b_file3d.setEnabled(job.report is not None and job.sim_worker is None and not job.stock_busy)
         # Takım kartı
         t = ctl.state.tool
         self.tool_big.setText(f"T{t}" if t else "—")
