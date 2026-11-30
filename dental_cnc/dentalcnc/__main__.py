@@ -4,6 +4,7 @@
   python -m dentalcnc check IS.nc [IS2.nc ...]
   python -m dentalcnc settings
   python -m dentalcnc run IS.nc (--port COM3 | --host 192.168.1.50 | --fake)
+  python -m dentalcnc gui [--demo] [IS.nc]
 """
 from __future__ import annotations
 
@@ -135,6 +136,10 @@ def cmd_run(args, cfg):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "gui":
+        from .gui.app import main as gui_main
+        return gui_main(argv[1:])
     ap = argparse.ArgumentParser(prog="dentalcnc")
     ap.add_argument("--config", help="machine.json yolu")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -144,6 +149,7 @@ def main(argv=None):
     c = sub.add_parser("check", help="cevir + simule et + rapor ver")
     c.add_argument("inputs", nargs="+")
     sub.add_parser("settings", help="grblHAL $ ayar taslagini yazdir")
+    sub.add_parser("gui", help="DentalMill arayuzunu ac")
     r = sub.add_parser("run", help="isi grblHAL'e gonder")
     r.add_argument("input")
     r.add_argument("--port", help="seri port (orn. COM3, /dev/ttyACM0)")

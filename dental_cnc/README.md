@@ -1,4 +1,15 @@
-# Dental 5 Eksen CNC: Eding CPU5B → Nucleo-H743ZI2 + grblHAL
+# DentalMill — Dental 5 Eksen CNC (Nucleo-H743ZI2 + grblHAL)
+
+![DentalMill](docs/screenshot.png)
+
+## Hızlı başlangıç (Windows)
+1. `KURULUM.bat` dosyasına çift tıklayın. Python, gereken paketler ve masaüstü kısayolu otomatik kurulur. Dosyalar `Masaüstü\nucleo` klasörüne kopyalanır.
+2. Masaüstündeki **DentalMill** kısayolunu açın. Kart yokken "Sahte kart (demo)" ile her şeyi deneyebilirsiniz.
+3. Firmware: `firmware\build_firmware.bat` dosyasına çift tıklayın. grblHAL indirilir, derlenir ve Nucleo'ya yüklenir. Ayrıntılar `firmware/README.md` ve `firmware/PIN_HARITASI.md` dosyalarında.
+
+---
+
+## Proje: Eding CPU5B → Nucleo-H743ZI2 + grblHAL
 
 Bu projenin amacı, Eding CNC CPU5B kartıyla çalışan 5 eksenli dental freze makinesini (eksenler XYZAB) **Nucleo-H743ZI2 + grblHAL** ile çalıştırmak ve bunun için yeni bir PC yazılımı (Python + Qt) yazmaktır.
 
@@ -64,7 +75,14 @@ python3 -m pytest -q
 - Boy kontrolü (`M100`) ve boş mil kontrolü düz G-code'da karar veremez. `run` komutu (`sender.py`) bu kontrolleri yürütür. `translate` çıktısını başka bir programla gönderirseniz bu kontroller yapılmaz.
 - `M66` (hava bekleme) zaman aşımında grblHAL'in vereceği cevap ve `G4 P0`'ın planlayıcıyı boşaltması gerçek kartta doğrulanacak.
 
+## Arayüz (`dentalcnc/gui`)
+Bağlantı (USB / Ethernet / demo), konum göstergesi, home/kilit/reset/hold/STOP, jog, spindle/pens/hava, iş yükleme + analiz + 3D önizleme + çalıştırma, takım değiştirme/ölçme/M100, yuva-sensör-G54 kalibrasyonu, grblHAL ayarları, konsol/MDI.
+
+```bash
+python3 -m dentalcnc gui --demo
+```
+
 ## Sonraki adımlar
-1. Qt arayüzü: bağlantı, home, jog, iş yükleme, 3D önizleme, takım ve yuva kalibrasyonu
+1. Firmware'i kullanıcının bilgisayarında derlemek (`build_log.txt` geri bildirimi)
 2. Nucleo-H743ZI2 pin haritası ve grblHAL derlemesi
 3. Arayüz kartı (3.3V ↔ 5/24V), bağlantılar, devreye alma

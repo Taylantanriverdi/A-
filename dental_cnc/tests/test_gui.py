@@ -1,0 +1,212 @@
+"""DentalMill arayuzu icin ekransiz (offscreen) duman testleri."""
+import os
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+
+from PySide6.QtCore import QSettings  # noqa: E402
+
+from dentalcnc.config import DEFAULT_CONFIG, MachineConfig  # noqa: E402
+from test_translator import SAMPLE  # noqa: E402
+
+A1 = Path("/tmp/claude-0/-home-user-A-/3c7e98c9-798c-5762-ac3a-05429c0922b6/scratchpad/up1/tttt/"
+          "A1 14 ST20250507_2038.nc")
+
+
+@pytest.fixture(scope="session")
+def app():
+    from dentalcnc.gui.theme import QSS
+    a = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    a.setStyleSheet(QSS)
+    return a
+
+
+def wait_until(app, cond, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        app.processEvents()
+        if cond():
+            return True
+        time.sleep(0.01)
+    app.processEvents()
+    return cond()
+
+
+@pytest.fixture
+def win(app, tmp_path):
+    from dentalcnc.gui.main_window import MainWindow
+    cfg_path = tmp_path / "machine.json"
+    shutil.copy(DEFAULT_CONFIG, cfg_path)
+    w = MainWindow(MachineConfig.load(cfg_path), state_path=tmp_path / "state.json",
+                   settings=QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat))
+    w.quiet = True
+    w.job.quiet = True
+    yes = lambda *a: True  # noqa: E731
+    for widget in (w.machine, w.spindle, w.tools, w.calib, w.settings_tab):
+        widget.confirm = yes
+    w.ctl.pause_handler = lambda text, code: True
+    w.show()
+    yield w
+    w.close()
+    app.processEvents()
+
+
+def connect(app, w):
+    w.ctl.connect_board("fake")
+    assert wait_until(app, lambda: w.ctl.is_connected and w.dro.last_state == "Idle")
+    return w.ctl.transport
+
+
+def idle(app, w, timeout=15):
+    return wait_until(app, lambda: not w.ctl.worker.busy and w.ctl.worker.queued == 0, timeout)
+
+
+def test_window_constructs(win):
+    assert win.windowTitle() == "DentalMill - Dental 5 Eksen CNC"
+    assert win.tabs.count() == 5
+    assert not win.jog.buttons[("X", 1)].isEnabled()  # bagli degilken jog kapali
+
+
+def test_connect_and_jog_updates_dro(app, win):
+    fake = connect(app, win)
+    assert win.jog.buttons[("X", 1)].isEnabled()
+    x0 = fake.m["X"]
+    win.ctl.jog("X", -5.0, 1000)
+    assert wait_until(app, lambda: abs(fake.m["X"] - (x0 - 5)) < 1e-6)
+    assert wait_until(app, lambda: win.dro.mach["X"].text().strip() == f"{x0 - 5:.3f}")
+
+
+def test_jog_outside_travel_is_rejected(app, win):
+    connect(app, win)
+    win.ctl.jog("Z", 50.0, 1000)  # Z max +2.9
+    assert wait_until(app, lambda: hasattr(win, "last_error"))
+    assert "error:15" in win.last_error[1]
+
+
+def test_full_job_through_gui(app, win, tmp_path):
+    fake = connect(app, win)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    pauses = []
+    win.ctl.pause_handler = lambda text, code: pauses.append(code) or True
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    assert win.job.report.ok
+    assert "UYGUN" in win.job.report_view.toPlainText()
+    assert win.job.start_btn.isEnabled()
+    win.job.start(confirm=False)
+    assert not win.jog.buttons[("X", 1)].isEnabled()   # is sirasinda jog kapali
+    assert not win.console.mdi.isEnabled()
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 30)
+    ok, msg = win.job.finished_message
+    assert ok, msg
+    assert pauses == [1001, 2001, 4001, 1000, 2000]
+    assert win.ctl.state.tool == 0
+    assert win.job.progress.value() == win.job.progress.maximum()
+    assert not fake.overflow
+    assert idle(app, win)
+    assert win.jog.buttons[("X", 1)].isEnabled()
+
+
+def test_job_cancel_at_pause(app, win, tmp_path):
+    connect(app, win)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.ctl.pause_handler = lambda text, code: False
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    win.job.start(confirm=False)
+    assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 30)
+    ok, msg = win.job.finished_message
+    assert not ok and "durduruldu" in msg
+
+
+def test_tool_change_and_t0_from_tools_tab(app, win):
+    fake = connect(app, win)
+    win.tools.tool_spin.setValue(3)
+    win.tools.change_btn.click()
+    assert wait_until(app, lambda: win.ctl.state.tool == 3, 15)
+    assert idle(app, win)
+    assert "3" in win.ctl.state.ref_touch
+    assert win.tools.cur_lbl.text() == "T3"
+    win.tools.check_btn.click()  # M100: ayni boy, hata yok
+    assert idle(app, win)
+    assert not hasattr(win, "last_error")
+    win.tools.t0_btn.click()
+    assert wait_until(app, lambda: win.ctl.state.tool == 0, 10)
+    assert fake.cfg.io["out_clamp_open"] in fake.outputs
+
+
+def test_mode_toggle_saves_var(app, win):
+    win.tools.auto.setChecked(True)
+    assert MachineConfig.load(win.cfg.path).var(4030) == 0.0
+    assert win.tools.tool_spin.maximum() == 6
+    win.tools.manual.setChecked(True)
+    assert MachineConfig.load(win.cfg.path).var(4030) == 1.0
+
+
+def test_calibration_writes_temp_config_only(app, win):
+    real_before = Path(DEFAULT_CONFIG).read_bytes()
+    fake = connect(app, win)
+    win.ctl.commands(["G53 G0 X-120 Y-70 Z-30 A23 B5"], "test hareketi")
+    assert idle(app, win)
+    assert wait_until(app, lambda: abs(win.ctl.status.mpos.get("Y", 0) + 70) < 1e-6)
+    win.calib.save_slot(2)
+    win.calib.save_sensor()
+    cfg = MachineConfig.load(win.cfg.path)
+    assert cfg.var(4010) == pytest.approx(-120)
+    assert cfg.var(4012) == pytest.approx(-70)
+    assert cfg.var(4017) == pytest.approx(23)
+    assert cfg.var(4018) == pytest.approx(5)
+    assert cfg.var(4020) == pytest.approx(-120) and cfg.var(4021) == pytest.approx(-70)
+    assert "_aciklama" in Path(win.cfg.path).read_text()  # aciklamalar korundu
+    assert Path(DEFAULT_CONFIG).read_bytes() == real_before
+    # G54 sifirlama: karttan okunup config'e yazilir
+    win.calib.zero_axis("X")
+    assert wait_until(app, lambda: MachineConfig.load(win.cfg.path).positions["g54"]["X"]
+                      == pytest.approx(-120), 10)
+    assert fake.g54["X"] == pytest.approx(-120)
+
+
+def test_settings_upload_and_read(app, win):
+    fake = connect(app, win)
+    win.settings_tab.table.item(0, 0).setText("800")  # X adim/mm
+    win.settings_tab.upload()
+    assert idle(app, win)
+    assert fake.settings[100] == "800.0000"
+    assert MachineConfig.load(win.cfg.path).axes["X"]["steps_per_unit"] == 800
+    win.settings_tab.read_btn.click()
+    assert wait_until(app, lambda: "$100=800.0000" in win.settings_tab.out.toPlainText())
+
+
+def test_mdi_and_console(app, win):
+    fake = connect(app, win)
+    win.console.mdi.setText("M3 S15000")
+    win.console.send()
+    assert idle(app, win)
+    assert fake.spindle_on and fake.spindle_speed == 15000
+    assert wait_until(app, lambda: win.dro.speed.text().startswith("S 15000"))
+    assert "M3 S15000" in win.console.view.toPlainText()
+
+
+def test_pause_dialog_text():
+    from dentalcnc.gui.widgets.dialogs import describe
+    assert describe(1002)[2] == 2 and "TUTUN" in describe(1002)[0]
+    assert "TAKIN" in describe(2003)[0]
+    assert "OLCULDU" in describe(4001)[0]
+
+
+@pytest.mark.skipif(not A1.exists(), reason="gercek hyperDENT dosyasi yok")
+def test_real_file_preview_loads_fast(app, win):
+    t0 = time.time()
+    win.job.load_file(A1)
+    assert wait_until(app, lambda: win.job.report is not None, 30)
+    assert win.job.preview.tp is not None and not win.job.preview.tp.empty
+    assert win.job.report.ok
+    assert time.time() - t0 < 10
+    win.job.preview.repaint()
