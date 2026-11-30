@@ -1,0 +1,105 @@
+; ===========================================================================
+; Dental 5X - grblHAL ilk ayarlar (Eding cnc.ini V4.03.54 / CPU5B-6D'den)
+; Gonderim: DentalMill > Ayarlar > "grblHAL ayarlarini yukle" ya da bir
+; terminalden satir satir. ';' sonrasi yorumdur (gondermeden once silinir).
+; Eksen sirasi: 0=X 1=Y 2=Z 3=A 4=B   (maskeler: X=1 Y=2 Z=4 A=8 B=16)
+; ===========================================================================
+
+; --- Adim sinyali (GMT IGSS: 200 kHz'e kadar, opto girisli) ---
+$0=2.5        ; adim darbe genisligi (us)
+$29=0.0       ; adim darbe gecikmesi (us)
+$1=255        ; motorlari bosta da enerjili tut (kapali cevrim, konum kaybolmasin)
+$2=0          ; STEP cikis tersleme maskesi
+$3=0          ; DIR tersleme maskesi (yon ters ise ilgili biti ac)
+$4=1          ; ENABLE tersle (Eding invertAmpEnableOut=1)
+$37=0         ; tum motorlar birlikte enerjisiz birakilir
+
+; --- Girisler ---
+$5=0          ; limit/home tersleme maskesi. NPN-NO proximity + PC817 opto: algilayinca pin LOW
+              ; = grblHAL'in normal (aktif-LOW) mantigi -> 0. Sensorler NC ise $5=31.
+              ; Dogrulama: eksene metal yaklastirinca ? raporunda Pn:X/Y/Z/A/B harfi cikmali.
+$6=0          ; prob tersle (sensore dokunmadan 'P' gorunuyorsa 1 yapin)
+$14=0         ; kontrol girisleri (reset/hold/start) tersleme maskesi
+$17=0         ; kontrol girisleri dahili pull-up (opto cikisi icin acik kalsin)
+$18=0         ; limit girisleri dahili pull-up
+$19=0         ; prob dahili pull-up
+$26=5         ; homing switch debounce (ms)
+
+; --- Spindle (RHZ-0.75 VFD, PWM -> 0-10V modulu) ---
+$30=42000     ; maks. devir (Eding spindleNmax)
+$31=100       ; min. devir  (Eding spindleNmin)
+$32=0         ; laser modu kapali
+$33=5000      ; PWM frekansi (Hz) (Eding pwmFrequency)
+$34=0.0       ; PWM kapali degeri (%)
+$35=0.0       ; PWM min (%)
+$36=100.0     ; PWM maks (%)
+$16=0         ; spindle sinyal tersleme maskesi (bit2=PWM). Eding invertPwm1Out=1 idi;
+              ; bu CPU5B'nin PWM cikis devresine ozgu. 0-10V modulunuz ters calisiyorsa $16=4.
+
+; --- Sogutma (M7 = kesim havasi) ---
+$15=0         ; sogutma cikis tersleme maskesi
+
+; --- Hareket ---
+$11=0.010     ; kose sapmasi (junction deviation, mm) - Eding G64 P0.1 karsiligi
+$12=0.002     ; yay toleransi (mm)
+$13=0         ; mm rapor
+
+$100=1000.0000  ; X adim/mm
+$101=1000.0000  ; Y adim/mm
+$102=1000.0000  ; Z adim/mm
+$103=1388.8889  ; A adim/derece
+$104=277.7778   ; B adim/derece
+
+$110=3600.0   ; X maks. hiz (mm/dk)  = 60 mm/s
+$111=3600.0   ; Y
+$112=3600.0   ; Z
+$113=3600.0   ; A (derece/dk)
+$114=3600.0   ; B
+
+$120=800.0    ; X ivme (mm/s^2)
+$121=800.0    ; Y
+$122=800.0    ; Z
+$123=800.0    ; A
+$124=800.0    ; B
+
+$130=130.000  ; X strok  (Eding -129 .. +1)
+$131=105.800  ; Y strok  (Eding -104.8 .. +1)
+$132=73.000   ; Z strok  (Eding -70.1 .. +2.9)
+$133=51.900   ; A strok  (Eding -6.1 .. +45.8)
+$134=7200.000 ; B strok  (sonsuz donus; Eding +-3600)
+
+; --- Homing (Z, X, Y, A, B sirasi - Eding home_all ile ayni) ---
+$22=1         ; homing acik (bit0). Tek eksen $HX komutlari icin bit1 de acilabilir: $22=3
+$23=24        ; homing yon maskesi: A(8)+B(16) negatif yonde, XYZ pozitif
+$24=90.0      ; homing yavas (bulma) hizi mm/dk  (Eding homeVelocitySlow 1.5 mm/s)
+$25=900.0     ; homing hizli (arama) hizi mm/dk  (Eding homeVelocity 15 mm/s)
+$27=1.000     ; switch'ten geri cekilme (pull-off) mm
+$43=1         ; konum bulma tekrari
+$44=4         ; homing 1. adim: Z
+$45=1         ; homing 2. adim: X
+$46=2         ; homing 3. adim: Y
+$47=8         ; homing 4. adim: A
+$48=16        ; homing 5. adim: B
+$49=0
+
+; --- Limitler ---
+$20=1         ; yazilim limitleri acik (homing sonrasi)
+$21=0         ; donanim limitleri kapali (proximity'ler sadece home icin)
+$40=1         ; jog yazilim limitlerine uysun
+
+; --- Ag (Ethernet) ---
+$300=DentalMill      ; hostname
+$301=0               ; 0 = sabit IP, 1 = DHCP
+$302=192.168.1.50    ; IP
+$303=192.168.1.1     ; ag gecidi
+$304=255.255.255.0   ; ag maskesi
+$305=23              ; telnet portu (DentalMill bu porta baglanir)
+$307=81              ; websocket portu
+
+; NOTLAR
+; - A ekseni: Eding'de home noktasi 0 ve izin verilen aralik -6.1..+45.8 idi.
+;   grblHAL'de negatif yonde home eden eksenin makine sifiri farkli olabilir.
+;   Devreye almada A'yi home edip ? ile MPos okuyun ve machine.json icindeki
+;   machine_offset.A degerini buna gore girin (DentalMill > Kalibrasyon).
+; - $10 (durum raporu) varsayilan kalsin; DentalMill MPos + WCO kullanir.
+; - Ayarlar degistirildikten sonra $$ ile kontrol edip karti resetleyin.
