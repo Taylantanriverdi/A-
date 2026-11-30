@@ -112,7 +112,7 @@ def resume_ops(cfg: MachineConfig, lines: list[str], start_line: int,
     src = start_line
 
     yield Comment(src=src, text=f"KALDIĞI YERDEN DEVAM: satır {start_line}, gereken takım T{need}")
-    yield Message(src=src, text=f"Satır {start_line}'den devam: T{need}")
+    yield Message(src=src, text=f"Kaldığı yerden devam · satır {start_line} · T{need}")
     # 2) takim: degistir veya ayni takimin boyunu yeniden olc
     rt = Translator(cfg, start_tool=current_tool)
     rt._src = src

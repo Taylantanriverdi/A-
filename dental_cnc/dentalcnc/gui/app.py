@@ -47,7 +47,6 @@ def main(argv=None) -> int:
     app = QApplication.instance() or QApplication([sys.argv[0], *qt_args])
     app.setApplicationName("DentalMill")
     app.setOrganizationName("DentalMill")    # ayar anahtari: degistirilirse kayitli ayarlar kaybolur
-    app.setApplicationDisplayName("TMOT")
     app.setStyle("Fusion")
     app.setStyleSheet(QSS)
     app.setWindowIcon(make_icon())

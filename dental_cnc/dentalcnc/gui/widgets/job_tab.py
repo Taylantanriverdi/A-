@@ -459,7 +459,7 @@ class JobTab(QWidget):
         self.last_preflight = items
         if confirm:
             title = (f"{self.path.name}" if start_line <= 1 else
-                     f"{self.path.name} — satır {start_line:,}'den devam".replace(",", "."))
+                     f"{self.path.name} — kaldığı yerden devam, satır {start_line:,}".replace(",", "."))
             if PreflightDialog(title, items, self).exec() != PreflightDialog.Accepted:
                 return
         elif any(level == BLOCK for level, _ in items):
@@ -510,7 +510,7 @@ class JobTab(QWidget):
                 return
         info = resume_summary(self.ctl.cfg, lines, line)
         if QMessageBox.question(self, "Kaldığı yerden devam",
-                                f"Satır {line}'den devam edilecek.\n{info}") != QMessageBox.Yes:
+                                f"Devam satırı: {line}\n{info}") != QMessageBox.Yes:
             return
         self.start(confirm=True, start_line=line)
 
