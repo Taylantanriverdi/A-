@@ -213,7 +213,7 @@ class MachineController(QObject):
                 self.poll.start()
             else:
                 self.live.set_connected("")
-        self.connected_changed.emit(False, "")
+                self.connected_changed.emit(False, "")
         if not ok:
             self.task_failed.emit(name, err)
             self.log.emit("error", f"{name}: {err}")

@@ -294,3 +294,15 @@ def test_ctrl_arrows_in_text_field_do_not_jog(app, win):
     app.processEvents()
     win._key_jog("X", -1, "Ctrl+Left")      # X=0.9: +yon yazilim limitine takilir
     assert wait_until(app, lambda: fake.m["X"] != before["X"], 5)
+
+
+def test_commands_do_not_drop_connection(app, win):
+    """Regresyon: her gorev bitisinde 'baglanti koptu' sinyali gidiyordu."""
+    connect(app, win)
+    drops = []
+    win.ctl.connected_changed.connect(lambda ok, d: drops.append(ok))
+    win.ctl.command("G4 P0")
+    win.ctl.command("M5")
+    assert idle(app, win)
+    app.processEvents()
+    assert drops == [] and win.conn.connected and win.dro.last_state != "Baglanti yok"
