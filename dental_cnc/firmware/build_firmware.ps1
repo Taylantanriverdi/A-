@@ -31,7 +31,7 @@ $BuildDir= Join-Path $Here "_build"
 $Repo    = Join-Path $BuildDir "STM32H7xx"
 $OutDir  = Join-Path $Here "out"
 $EnvName = "nucleo_h743zi2_dental"
-$RepoUrl = "https://github.com/grblHAL/STM32H7xx.git"
+$RepoUrl = "https://github.com/dresco/STM32H7xx"
 
 try { Stop-Transcript | Out-Null } catch {}
 Start-Transcript -Path $Log -Force | Out-Null
@@ -143,14 +143,22 @@ function Fetch-Repo($owner, $name, $ref, $dest, $depth) {
 }
 
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
-try {
-  $ref = $Branch
-  if (-not $ref) { $ref = (Http-Get "https://api.github.com/repos/grblHAL/STM32H7xx").default_branch }
-  $commit = (Http-Get "https://api.github.com/repos/grblHAL/STM32H7xx/commits/$ref").sha
-} catch { Fail "GitHub'a ulasilamadi (internet baglantisini kontrol edin): $_" }
+# grblHAL'in STM32H7 surucusu dresco/STM32H7xx deposundadir (grblHAL/STM32H7xx yok).
+$SrcOwner = $null; $commit = $null; $lastErr = ""
+foreach ($cand in @("dresco", "grblHAL")) {
+  try {
+    $ref = $Branch
+    if (-not $ref) { $ref = (Http-Get "https://api.github.com/repos/$cand/STM32H7xx").default_branch }
+    $commit = (Http-Get "https://api.github.com/repos/$cand/STM32H7xx/commits/$ref").sha
+    $SrcOwner = $cand
+    break
+  } catch { $lastErr = "$cand/STM32H7xx: $_" }
+}
+if (-not $SrcOwner) { Fail "grblHAL STM32H7xx kaynagi bulunamadi ($lastErr)" }
+Write-Host "Kaynak: github.com/$SrcOwner/STM32H7xx"
 $marker = Join-Path $Repo ".dentalmill_commit"
 if ($Clean -or -not (Test-Path $marker) -or (Get-Content -Raw $marker).Trim() -ne $commit) {
-  try { Fetch-Repo "grblHAL" "STM32H7xx" $commit $Repo 0 }
+  try { Fetch-Repo $SrcOwner "STM32H7xx" $commit $Repo 0 }
   catch { Fail "kaynak kod indirilemedi: $_" }
   Set-Content -Encoding ASCII $marker $commit
 } else {

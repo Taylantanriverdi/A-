@@ -2,7 +2,7 @@
   nucleo_h743zi2_dental_map.h - grblHAL board map
   NUCLEO-H743ZI2 (Nucleo-144) + 5 eksen dental freze (X Y Z A B)
 
-  Bu dosya grblHAL STM32H7xx surucusu (github.com/grblHAL/STM32H7xx) icin
+  Bu dosya grblHAL STM32H7xx surucusu (github.com/dresco/STM32H7xx) icin
   yazilmistir. build_firmware.bat bu dosyayi Inc/boards/my_machine_map.h
   olarak kopyalar ve BOARD_MY_MACHINE ile secer.
 
