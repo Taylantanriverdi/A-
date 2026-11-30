@@ -22,6 +22,7 @@ from .widgets.control import JogPanel, MachinePanel, SpindlePanel
 from .widgets.dialogs import PauseDialog
 from .widgets.dro import DroPanel
 from .widgets.job_tab import JobTab
+from .widgets.maintenance_tab import MaintenanceTab
 from .widgets.settings_tab import SettingsTab
 from .widgets.tools_tab import ToolsTab
 
@@ -84,6 +85,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.tools, "Takımlar")
         self.tabs.addTab(self.calib, "Kalibrasyon")
         self.tabs.addTab(self.settings_tab, "Ayarlar")
+        self.maint = MaintenanceTab(self.ctl)
+        self.tabs.addTab(self.maint, "Bakım")
         self.tabs.addTab(self.console, "Konsol")
         body.addWidget(self.tabs, 1)
 
@@ -157,6 +160,7 @@ class MainWindow(QMainWindow):
         self.calib.set_enabled_for(connected, job)
         self.settings_tab.set_enabled_for(connected, job)
         self.console.set_enabled_for(connected, job)
+        self.maint.set_enabled_for(connected, job)
         self.job.update_buttons()
 
     def _disconnect(self) -> None:

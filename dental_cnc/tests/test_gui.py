@@ -51,7 +51,7 @@ def win(app, tmp_path):
     w.quiet = True
     w.job.quiet = True
     yes = lambda *a: True  # noqa: E731
-    for widget in (w.machine, w.spindle, w.tools, w.calib, w.settings_tab):
+    for widget in (w.machine, w.spindle, w.tools, w.calib, w.settings_tab, w.maint):
         widget.confirm = yes
     w.ctl.pause_handler = lambda text, code: True
     w.show()
@@ -72,7 +72,7 @@ def idle(app, w, timeout=15):
 
 def test_window_constructs(win):
     assert win.windowTitle() == "DentalMill - Dental 5 Eksen CNC"
-    assert win.tabs.count() == 5
+    assert win.tabs.count() == 6  # İş, Takımlar, Kalibrasyon, Ayarlar, Bakım, Konsol
     assert not win.jog.buttons[("X", 1)].isEnabled()  # bagli degilken jog kapali
 
 
@@ -327,3 +327,28 @@ def test_preflight_blocks_missing_tool_and_logs_history(app, win, tmp_path):
     assert win.job.finished_message[0], win.job.finished_message
     hist = win.ctl.history_path().read_text(encoding="utf-8-sig")
     assert "is.nc" in hist and "TAMAM" in hist and "T1" in hist
+    win.maint.load_history()
+    assert win.maint.hist.rowCount() >= 1 and win.maint.hist.item(0, 5).text() == "TAMAM"
+
+
+def test_backup_restore_and_offset(app, win, tmp_path):
+    import zipfile
+    win.maint.quiet = True
+    win.settings_tab.off_spins["X"].setValue(1.25)
+    assert win.settings_tab.save()
+    assert MachineConfig.load(win.cfg.path).machine_offset["X"] == 1.25
+    z = win.maint.backup(tmp_path / "yedek.zip")
+    assert "machine.json" in zipfile.ZipFile(z).namelist()
+    win.ctl.cfg.machine_offset["X"] = 9.0
+    win.ctl.cfg.save()
+    assert win.maint.restore(z)
+    assert MachineConfig.load(win.cfg.path).machine_offset["X"] == 1.25
+    assert (win.cfg.path.parent / "machine.json.onceki").exists()
+
+
+def test_spindle_warmup_runs(app, win):
+    from dentalcnc.gui.widgets.maintenance_tab import warmup_ops
+    fake = connect(app, win)
+    win.ctl.run_ops("isitma", lambda: warmup_ops(win.ctl, "short"))
+    assert idle(app, win, 20)
+    assert "S30000 M3" in fake.log and fake.log[-1] == "M5"

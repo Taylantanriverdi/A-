@@ -38,6 +38,8 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit, QTabl
     background: #11141a; border: 1px solid #353c48; border-radius: 6px; padding: 4px 6px; selection-background-color: {ACCENT}; }}
 QTableWidget {{ gridline-color: #2c323c; }}
 QHeaderView::section {{ background: {PANEL2}; color: {MUTED}; border: none; padding: 5px; }}
+QHeaderView {{ background: {PANEL2}; }}
+QTableView {{ background: #11141a; }}
 QComboBox QAbstractItemView {{ background: #11141a; }}
 QProgressBar {{ background: #11141a; border: 1px solid #353c48; border-radius: 6px; text-align: center; height: 20px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}

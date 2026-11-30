@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtWidgets import (QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QDoubleSpinBox, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
                                QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -45,6 +45,24 @@ class SettingsTab(QWidget):
         self.table.setMinimumHeight(190)
         al.addWidget(self.table)
         v.addWidget(abox)
+
+        obox = QGroupBox("Koordinat ofseti: grblHAL makine = Eding makine + ofset (devreye almada ölçülür)")
+        ol = QGridLayout(obox)
+        self.off_spins = {}
+        for i, a in enumerate(AXES):
+            sp = QDoubleSpinBox()
+            sp.setRange(-5000, 5000)
+            sp.setDecimals(3)
+            sp.setPrefix(f"{a}  ")
+            ol.addWidget(sp, 0, i)
+            self.off_spins[a] = sp
+        hint = QLabel("Eding'de konumu bilinen bir noktaya (ör. takım sensörü) gidin; aynı noktada "
+                      "DentalMill'in gösterdiği makine konumundan Eding değerini çıkarıp buraya girin. "
+                      "Kalibrasyondaki tüm Eding koordinatları bu ofsetle karta çevrilir.")
+        hint.setWordWrap(True)
+        hint.setProperty("role", "muted")
+        ol.addWidget(hint, 1, 0, 1, len(AXES))
+        v.addWidget(obox)
 
         iobox = QGroupBox("I/O eşleme (grblHAL aux port numaraları)")
         ig = QGridLayout(iobox)
@@ -88,6 +106,8 @@ class SettingsTab(QWidget):
                     str(val) if isinstance(val, str) else f"{val:g}"))
         for key, sp in self.io_spins.items():
             sp.setValue(int(cfg.io.get(key, 0)))
+        for a, sp in self.off_spins.items():
+            sp.setValue(float(cfg.machine_offset.get(a, 0.0)))
 
     def save(self) -> bool:
         cfg = self.ctl.cfg
@@ -106,6 +126,8 @@ class SettingsTab(QWidget):
             return False
         for key, sp in self.io_spins.items():
             cfg.io[key] = sp.value()
+        for a, sp in self.off_spins.items():
+            cfg.machine_offset[a] = round(sp.value(), 4)
         cfg.save()
         self.ctl.log.emit("info", "Ayarlar machine.json dosyasına kaydedildi")
         return True

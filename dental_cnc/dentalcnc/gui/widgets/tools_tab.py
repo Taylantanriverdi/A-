@@ -78,13 +78,19 @@ class ToolsTab(QWidget):
         self.mag.setHorizontalHeaderLabels(["Magazinde", "Frez (ad / çap)", "Ömür (dk)",
                                             "Kullanılan (dk)", "Kalan", ""])
         self.mag.setVerticalHeaderLabels([f"T{n}" for n in range(1, 7)])
-        self.mag.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        hh = self.mag.horizontalHeader()
+        for c in (0, 2, 3, 4, 5):
+            hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.Stretch)
+        self.mag.verticalHeader().setDefaultSectionSize(36)
+        self.mag.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.mag.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.mag.setSelectionMode(QAbstractItemView.NoSelection)
-        self.mag.setMinimumHeight(250)
+        self.mag.setMinimumHeight(6 * 36 + 36)
         self.mag_widgets = {}
         for r in range(6):
             n = r + 1
-            present = QCheckBox()
+            present = QCheckBox("var")
             name = QLineEdit()
             name.setPlaceholderText("ör. Ø2.5 küresel")
             life = QDoubleSpinBox()
@@ -96,6 +102,7 @@ class ToolsTab(QWidget):
             for w in (used, left):
                 w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             reset = QPushButton("Yeni frez")
+            reset.setStyleSheet("padding: 2px 10px; min-height: 20px;")
             reset.setToolTip("Kullanılan süreyi sıfırlar (frezi yenisiyle değiştirdiyseniz)")
             for c, w in enumerate((present, name, life, used, left, reset)):
                 self.mag.setCellWidget(r, c, w)
