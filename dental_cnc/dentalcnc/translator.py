@@ -13,6 +13,8 @@ from .config import MachineConfig
 from .ops import (AssertTool, Comment, Gcode, LengthCheck, Message, Op, Output,
                   Pause, Probe, SetTool, SetToolLength, WaitInput)
 
+COMMENT_RE = re.compile(r"\(([^()]*)\)")
+VAR_SET_RE = re.compile(r"^#\s*(\d+)\s*=\s*([-+]?\d*\.?\d+)$")
 WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))")
 # hyperDENT dosyalarinda grblHAL'e oldugu gibi gecebilen komutlar
 PASS_G = {0, 1, 2, 3, 4, 17, 18, 19, 20, 21, 40, 49, 54, 55, 56, 57, 58, 59, 80, 90, 91, 94}
@@ -58,6 +60,7 @@ class Translator:
         self.tool = start_tool      # mildeki takim (Eding #5008)
         self.pending_tool = None    # son T kelimesi
         self.distance_mode = 90
+        self.prog_vars: dict = {}   # programin '#n = deger' atamalari
         # Programin kendi modal durumu (makrolardan sonra geri yuklenir)
         self.prog_motion: int | None = None   # 0/1/2/3
         self.prog_feed: float | None = None
@@ -110,6 +113,23 @@ class Translator:
         if code.startswith("("):
             yield Comment(src=self._src, text=code.strip("()"))
             return
+        # satir ici aciklamalar: 'M100 (GOSUB user_1)', 'N544 (RETRACT TO SAFE HEIGHT)'
+        if "(" in code:
+            note = " ".join(m.strip() for m in COMMENT_RE.findall(code))
+            code = COMMENT_RE.sub(" ", code).strip()
+            if "(" in code or ")" in code:
+                raise TranslationError(f"kapanmamış açıklama parantezi: {line!r}", self._src)
+            if note:
+                yield Comment(src=self._src, text=note)
+            if not code:
+                return
+        # Eding degisken atamasi '#4100 = 0' (sabit deger): hareket yok. Makine ayarina YAZILMAZ
+        # (analiz machine.json'u degistirmesin); yalniz bu cevirinin yerel degiskeni
+        m = VAR_SET_RE.match(code)
+        if m:
+            self.prog_vars[int(m.group(1))] = float(m.group(2))
+            yield Comment(src=self._src, text=f"#{m.group(1)} = {m.group(2)}")
+            return
 
         if code.startswith("GOSUB"):
             name = code[5:].strip().lower()
@@ -125,6 +145,8 @@ class Translator:
         rest = WORD_RE.sub("", code).strip()
         if rest:
             raise TranslationError(f"anlasilmayan ifade: {line!r}", self._src)
+        if words and all(L == "N" for L, _ in words):      # yalniz satir numarasi: islem yok
+            return
 
         g_codes = [v for L, v in words if L == "G"]
         m_codes = [int(v) for L, v in words if L == "M"]

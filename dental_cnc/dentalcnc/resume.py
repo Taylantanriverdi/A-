@@ -44,6 +44,49 @@ def track_position(lines: list[str], upto: int) -> tuple[dict, int]:
     return pos, dist
 
 
+def program_position(cfg: MachineConfig, tr: Translator, lines: list[str], start_line: int) -> dict:
+    """1..start_line-1 satirlarini cevirip simule eder; takim ucunun is koordinatindaki son konumu.
+    Basit kelime takibinden farki: makro hareketlerini (orn. GOSUB AZXY_SAFE'in G53 X/Y/A/B'si)
+    de hesaba katar; devam eden ilk program satiri dogru noktadan baslar."""
+    from .simulator import Simulator
+
+    def ops():
+        for n, raw in enumerate(lines[: start_line - 1], 1):
+            tr._src = n
+            yield from tr.translate_line(raw)
+    sim = Simulator(cfg)
+    sim.run(ops())
+    out = {}
+    for a in AXES:
+        g92 = sim.g92.get(a, 0.0) if a != "Z" else 0.0   # Z: boy olcumu devamda yeniden yapilir
+        out[a] = sim.m[a] - sim.g54[a] - g92
+    # Z: is koordinatinda; takim boyu (G92 Z) devamda yeniden olculur, programin son Z'si kullanilir
+    zpos, _ = track_position(lines, start_line)
+    if "Z" in zpos and not _macro_after_last_z(lines, start_line):
+        out["Z"] = zpos["Z"]
+    elif "Z" in zpos:
+        out.pop("Z")          # son Z bir makrodan geldi (guvenli yukseklik): inme gereksiz
+    return out
+
+
+def _macro_after_last_z(lines: list[str], upto: int) -> bool:
+    """Son program Z kelimesinden sonra Z'yi degistiren makro/G53/G28/G30 var mi?"""
+    for raw in reversed(lines[: max(0, upto - 1)]):
+        c = _code(raw)
+        if not c or c.startswith(("(", "%")):
+            continue
+        if c.startswith("GOSUB"):
+            return True
+        words = parse_words(c)
+        gs = [v for L, v in words if L == "G"]
+        ms = [int(v) for L, v in words if L == "M"]
+        if 53 in gs or 30 in gs or 28 in gs or 6 in ms or 100 in ms:
+            return True
+        if any(L == "Z" for L, _ in words):
+            return False
+    return False
+
+
 def resume_points(lines: list[str]) -> list[tuple[int, int]]:
     """Onerilen devam noktalari: her takim degisiminden (T.. M6) sonraki satir -> (satir, takim)."""
     out = []
@@ -60,14 +103,12 @@ def resume_ops(cfg: MachineConfig, lines: list[str], start_line: int,
                current_tool: int) -> Iterator[Op]:
     if start_line < 2 or start_line > len(lines):
         raise ValueError(f"devam satırı 2..{len(lines)} arasında olmalı")
-    # 1) on tarama: gonderilmeden cevir (takim/modal durum icin)
+    # 1) on tarama: gonderilmeden cevir (takim/modal durum icin) ve simule et: makrolarin (GOSUB,
+    #    G53, G28/G30) hareketleri dahil programin bu satira gelmeden onceki GERCEK konumu bulunur
     tr = Translator(cfg, start_tool=0)
-    for n, raw in enumerate(lines[: start_line - 1], 1):
-        tr._src = n
-        for _ in tr.translate_line(raw):
-            pass
+    pos = program_position(cfg, tr, lines, start_line)
     need = tr.tool
-    pos, dist = track_position(lines, start_line)
+    _, dist = track_position(lines, start_line)
     src = start_line
 
     yield Comment(src=src, text=f"KALDIĞI YERDEN DEVAM: satır {start_line}, gereken takım T{need}")

@@ -149,6 +149,22 @@ class JobRunner:
         self.abort_reason = reason
         self._abort.set()
 
+    def _wait_motion_done(self) -> None:
+        """Kart 'ok' dedigi satirlari planlayicida yurutmeye devam eder: is, makine gercekten
+        durana (Idle) kadar 'tamamlandi' sayilmaz. Duraklatilmissa (Hold) beklenir; zaman siniri yok."""
+        while not self._abort.is_set():
+            try:
+                st = self.g.query_status(2.0)
+            except GrblError:
+                if self.g.alarm:
+                    raise
+                continue
+            if st.state == "Idle":
+                return
+            if self.g.alarm or st.state.startswith("Alarm"):
+                raise GrblError(self.g.alarm or st.state)
+            time.sleep(0.05)
+
     def _why(self) -> str:
         return getattr(self, "abort_reason", "iş operatör tarafından durduruldu")
 
@@ -201,6 +217,7 @@ class JobRunner:
             for op in ops:
                 self._exec(op)
             self._sync()
+            self._wait_motion_done()
             if self._abort.is_set():
                 # DURDUR son satirlar gonderildikten sonra basildiysa reset kuyrugu siler;
                 # is 'tamamlandi' sayilmamali

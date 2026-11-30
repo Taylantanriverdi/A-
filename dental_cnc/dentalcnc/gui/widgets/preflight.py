@@ -31,7 +31,8 @@ def preflight_items(ctl, report, start_line: int = 1) -> list[tuple[str, str]]:
     if ctl.homed:
         items.append((OK, "HOME yapıldı"))
     else:
-        items.append((WARN, "Bu bağlantıda HOME yapılmadı: konum güvenilir olmayabilir"))
+        # PrimerMill 2 gibi: HOME olmadan konum bilinmez; is (ozellikle kaldigi yerden devam) baslatilmaz
+        items.append((BLOCK, "HOME yapılmadı: konum bilinmiyor. Üretim › HOME yapın"))
 
     if report is None:
         items.append((BLOCK, "Dosya analiz edilmedi"))

@@ -6,7 +6,7 @@
     "Y": {"steps_per_unit": 1000.0,    "min": -104.8,  "max": 1.0,    "max_rate": 3600.0, "accel": 800.0, "home_dir": "+"},
     "Z": {"steps_per_unit": 1000.0,    "min": -70.1,   "max": 2.9,    "max_rate": 3600.0, "accel": 800.0, "home_dir": "+"},
     "A": {"steps_per_unit": 1388.8889, "min": -6.1,    "max": 45.8,   "max_rate": 3600.0, "accel": 800.0, "home_dir": "-"},
-    "B": {"steps_per_unit": 277.7778,  "min": -3600.0, "max": 3600.0, "max_rate": 3600.0, "accel": 800.0, "home_dir": "-"}
+    "B": {"steps_per_unit": 277.7378,  "min": -3600.0, "max": 3600.0, "max_rate": 3600.0, "accel": 800.0, "home_dir": "-"}
   },
 
   "_machine_offset": "grblHAL makine koordinati = Eding makine koordinati + offset. Devreye alma sirasinda olculecek; simdilik 0.",

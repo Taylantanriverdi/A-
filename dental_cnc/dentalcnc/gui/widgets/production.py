@@ -604,7 +604,10 @@ class ProductionPage(QWidget):
                 f"QPushButton{{background:{ERR}; color:white; font-weight:800;}}" if akey == "estop" else
                 f"QPushButton{{border:2px solid {ERR}; color:{ERR}; font-weight:800;}}" if akey == "alarm" else
                 "font-weight:700;")
-        self.s_alarm.set_state(estop or con, nocon)
+        if ctl.hw_estop and not estop:
+            self.s_alarm.set_state(False, "acil stop BUTONU basılı: önce butonu çevirip açın")
+        else:
+            self.s_alarm.set_state(estop or con, nocon)
         self.s_resume.set_state(job.can_start() and not alarm, "ALARM: önce RESET" if alarm else why_job if running else "yarım iş yok / kart bağlı değil")
         self.s_report.set_state(job.report is not None, "önce iş seçin")
         self.s_stl.set_state(job.report is not None and not job.stock_busy and not running,

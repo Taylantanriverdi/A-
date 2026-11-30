@@ -172,6 +172,9 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, lambda: self.job.load_file(Path(d["file"])))
         else:
             self.bottom.show_message("info", "DentalMill hazır")
+        for note in getattr(self.ctl.cfg, "migrations", []):
+            self.bottom.show_message("warn", note)
+            QTimer.singleShot(1500, lambda n=note: self.ctl.log.emit("warn", n))
         # Esc = ACIL STOP her pencerede. Uygulama geneli Python olay filtresi KULLANILMAZ: her olayda
         # (cizim, zamanlayici) Python'a girmek, arka planda analiz/gonderim calisirken arayuzu
         # saniyelerce kilitliyordu. Qt kisayolu C++ tarafinda eslesir.
@@ -337,6 +340,8 @@ class MainWindow(QMainWindow):
         st = ctl.status.state
         if ctl.estop:
             key, det = "estop", ""
+        elif ctl.hw_estop:
+            key, det = "estop", "BUTON"
         elif not ctl.is_connected:
             key, det = "off", ""
         elif st.startswith("Alarm"):

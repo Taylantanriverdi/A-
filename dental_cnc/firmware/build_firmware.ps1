@@ -14,7 +14,8 @@
   Parametreler:
     -NoFlash   : sadece derle, karta kopyalama
     -Clean     : _build klasorunu silip bastan klonla
-    -Branch x  : grblHAL deposunun dali/etiketi (varsayilan: varsayilan dal)
+    -Branch x  : grblHAL deposunun commit/dal/etiketi (varsayilan: dogrulanmis a6077e2)
+    -Latest    : en son kaynakla derle (makinede yeniden dogrulama gerekir)
 
   Ortam ve kart haritasi bulutta ayni kaynak kodla derlenerek dogrulandi.
   Hata olursa build_log.txt'yi gonderin.
@@ -22,7 +23,8 @@
 param(
   [switch]$NoFlash,
   [switch]$Clean,
-  [string]$Branch = ""
+  [string]$Branch = "a6077e2",   # dogrulanmis kaynak (prebuilt bin bununla derlendi)
+  [switch]$Latest                # en son kaynakla derle (dogrulanmamis)
 )
 
 $ErrorActionPreference = "Stop"
@@ -149,6 +151,7 @@ $SrcOwner = $null; $commit = $null; $lastErr = ""
 foreach ($cand in @("dresco", "grblHAL")) {
   try {
     $ref = $Branch
+    if ($Latest) { $ref = "" }
     if (-not $ref) { $ref = (Http-Get "https://api.github.com/repos/$cand/STM32H7xx").default_branch }
     $commit = (Http-Get "https://api.github.com/repos/$cand/STM32H7xx/commits/$ref").sha
     $SrcOwner = $cand

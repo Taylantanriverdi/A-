@@ -63,9 +63,10 @@ def win(app, tmp_path):
     app.processEvents()
 
 
-def connect(app, w):
+def connect(app, w, homed=True):
     w.ctl.connect_board("fake")
     assert wait_until(app, lambda: w.ctl.is_connected and w.dro.last_state == "Idle")
+    w.ctl.homed = homed          # testlerde makine HOME yapilmis sayilir (HOME yoksa is baslamaz)
     return w.ctl.transport
 
 
@@ -612,9 +613,11 @@ def test_primer_buttons_reset_stop_park_tool(app, win):
     p.reset()
     assert wait_until(app, lambda: win.ctl.status.state == "Idle", 5)
     # PARK ayrı düğme
+    n0 = len(fake.log)
     p.park()
     assert idle(app, win)
-    assert abs(fake.m["X"] - win.ctl.cfg.positions["g30"]["X"]) < 1e-6
+    assert abs(fake.m["X"] - win.ctl.cfg.positions["g30"]["X"]) < 1e-6, (fake.log[n0:], win.ctl.status.state,
+                                                                           win.ctl.worker.gate.is_set(), fake.alarm)
     # TAKIM: T1 al
     p.change_tool(1)
     assert idle(app, win, 30)
@@ -691,3 +694,28 @@ def test_second_file_during_analysis_wins(app, win, tmp_path):
     while _t.time() - t < 6:                 # buyuk dosyanin analizi de bitsin
         app.processEvents()
     assert win.job.path == small and win.job.total_lines < 1000
+
+
+def test_job_blocked_without_home(app, win, tmp_path):
+    from dentalcnc.gui.widgets.preflight import BLOCK, preflight_items
+    connect(app, win, homed=False)
+    nc = tmp_path / "is.nc"
+    nc.write_text("\n".join(SAMPLE) + "\n")
+    win.job.load_file(nc)
+    assert wait_until(app, lambda: win.job.report is not None, 20)
+    items = preflight_items(win.ctl, win.job.report, 1)
+    assert any(l == BLOCK and "HOME" in t for l, t in items)
+    win.job.start(confirm=False)
+    assert not win.job.running
+
+
+def test_hardware_estop_button_shown(app, win):
+    fake = connect(app, win)
+    fake.alarm = "10"
+    fake._emit("ALARM:10")
+    assert wait_until(app, lambda: win.ctl.hw_estop, 3)
+    win._update_pill()
+    win.production.refresh()
+    assert win.top.state_key == "estop"
+    assert not win.production.s_alarm.isEnabled() and "BUTONU" in win.production.s_alarm.reason
+    fake.alarm = None

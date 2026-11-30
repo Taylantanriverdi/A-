@@ -21,6 +21,7 @@ class MachineConfig:
     timing: dict
     simulation: dict = field(default_factory=dict)
     path: Path | None = None
+    migrations: list = field(default_factory=list, repr=False, compare=False)
 
     FIELDS = ("axes", "machine_offset", "spindle", "io", "positions", "vars", "timing", "simulation")
 
@@ -30,7 +31,19 @@ class MachineConfig:
         data = json.loads(p.read_text(encoding="utf-8"))
         data = {k: v for k, v in data.items() if not k.startswith("_")}
         data["vars"] = {int(k): float(v) for k, v in data["vars"].items()}
-        return cls(**data, path=p)
+        cfg = cls(**data, path=p)
+        cfg.migrations = cfg._migrate()
+        return cfg
+
+    def _migrate(self) -> list:
+        """Bilinen yazim hatalarini duzeltir (dosyaya yazmaz; Ayarlar'da kaydedilince kalicilasir)."""
+        notes = []
+        b = self.axes.get("B", {})
+        if abs(float(b.get("steps_per_unit", 0)) - 277.7778) < 1e-6:
+            b["steps_per_unit"] = 277.7378            # Eding cnc.ini: resolution = 277.737800
+            notes.append("B ekseni adım/derece 277.7778 → 277.7378 (Eding cnc.ini değeri) düzeltildi; "
+                         "Ayarlar › grblHAL ayarlarını karta yükle ile karta gönderin")
+        return notes
 
     def save(self, path: str | Path | None = None) -> Path:
         """Ayarlari JSON'a yazar; '_' ile baslayan aciklama anahtarlari korunur."""

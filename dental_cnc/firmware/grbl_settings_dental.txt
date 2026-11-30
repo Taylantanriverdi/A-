@@ -15,7 +15,8 @@ $4=1          ; ENABLE tersle (Eding invertAmpEnableOut=1)
 $37=0         ; tum motorlar birlikte enerjisiz birakilir
 
 ; --- Durum raporu ---
-$10=511       ; MPos + tampon (Bf) + satir no + hiz + pinler + WCO + override/aksesuar (A:) + prob
+$10=1535      ; MPos + tampon (Bf) + satir no + hiz + pinler + WCO + override/aksesuar (A:) + prob
+              ; + alarm alt kodu (Alarm:10 = donanim acil stop butonu)
               ; DentalMill 'kaldigi yerden' satirini Bf ile hesaplar: kapatmayin
 
 ; --- Girisler ---
@@ -52,7 +53,7 @@ $100=1000.0000  ; X adim/mm
 $101=1000.0000  ; Y adim/mm
 $102=1000.0000  ; Z adim/mm
 $103=1388.8889  ; A adim/derece
-$104=277.7778   ; B adim/derece
+$104=277.7378   ; B adim/derece (Eding cnc.ini resolution = 277.737800)
 
 $110=3600.0   ; X maks. hiz (mm/dk)  = 60 mm/s
 $111=3600.0   ; Y

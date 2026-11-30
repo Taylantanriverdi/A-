@@ -249,3 +249,30 @@ def test_held_runner_sends_nothing(tmp_path):
     th.join(5)
     assert [x for x in f.log if "X-5" in x]
     g.close()
+
+
+def test_job_complete_only_after_motion_finished(tmp_path):
+    """Kart son satiri 'ok'ladiginda hareket suruyor olabilir: is ancak makine Idle olunca biter."""
+    c = MachineConfig.load(TEST_CONFIG)
+    f = FakeGrbl(c, time_scale=20.0)
+    g = GrblClient(f)
+    assert g.wait_welcome(2)
+    r = JobRunner(g, c, MachineState.load(tmp_path / "s.json"))
+    r.run(Translator(c).translate(["G90 G54 G1 F600", "X-30", "X-5"]))
+    assert f._anim is None and f.state == "Idle"
+    g.close()
+
+
+def test_resume_position_includes_macro_moves(cfg):
+    """Son X/Y yazildiktan sonra bir makro (AZXY_SAFE) XY'yi degistirdiyse devam o noktadan baslar."""
+    from dentalcnc.ops import Gcode
+    from dentalcnc.resume import resume_ops
+    lines = ["GOSUB CHECK_EMPTY_TOOL", "T1 M6", "S22000 M3", "G00 G90 B0 A0", "G00 X-2.347 Y24.624",
+             "G01 Z7.42 F2000", "G00 Z11.4", "GOSUB AZXY_SAFE", "G00 Z11.4", "G01 Z7 F2000", "M30"]
+    i = lines.index("G00 Z11.4", 7) + 1           # makrodan sonraki satirdan devam
+    ops = list(resume_ops(cfg, lines, i, current_tool=1))
+    g = [o.text for o in ops if isinstance(o, Gcode)]
+    xy = next(t for t in g if t.startswith("G90 G0 X"))
+
+    assert "X-2.347" not in xy and abs(float(xy.split("X")[1].split()[0]) - (cfg.mach("X", cfg.var(4020)) - (cfg.positions["g54"]["X"] + cfg.machine_offset["X"]))) < 0.01
+    assert not any(t.startswith("G1 Z7.42") for t in g)    # son Z makrodan geldi: eski Z'ye inilmez

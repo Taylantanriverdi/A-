@@ -371,6 +371,16 @@ class MachineController(QObject):
 
     MOVING = ("Run", "Jog", "Home")
 
+    @property
+    def hw_estop(self) -> bool:
+        """Donanim acil stop butonu basili (grblHAL ALARM:10 / Alarm:10 / pin 'E')."""
+        if not self.is_connected:
+            return False
+        st = self.status
+        g = self.grbl
+        return (st.state == "Alarm:10" or "E" in (st.pins or "")
+                or bool(g and g.alarm and g.alarm.strip() == "ALARM:10"))
+
     def is_moving(self) -> bool:
         return self.status.state.startswith(self.MOVING)
 
@@ -442,7 +452,7 @@ class MachineController(QObject):
         if g is None:
             return
         homing = self.status.state.startswith("Home")
-        threading.Thread(target=self._stop_sequence, args=(g,), daemon=True).start()
+        self._gated(self._stop_sequence, g)
         if homing:
             self.homed = False
         self.log.emit("warn", "DURDUR: işlem durduruluyor")
@@ -725,8 +735,21 @@ class MachineController(QObject):
             self._pause_evt.set()
             g = self.grbl
             if g is not None:
-                threading.Thread(target=self._stop_sequence, args=(g,), daemon=True).start()
+                self._gated(self._stop_sequence, g)
             self.log.emit("warn", "DURDUR: iş durduruluyor (yavaşlayarak durma, sonra reset)")
+
+    def _gated(self, fn, *args) -> None:
+        """Durdurma/reset dizisini ayri is parcaciginda calistirir; bitene kadar kuyruktaki yeni
+        isler (PARK, HOME ...) baslamaz, yoksa dizinin sonundaki reset onlari keserdi."""
+        self.worker.gate.clear()
+
+        def run():
+            try:
+                fn(*args)
+                time.sleep(0.15)          # resetten sonra karsilama / durum raporu otursun
+            finally:
+                self.worker.gate.set()
+        threading.Thread(target=run, daemon=True).start()
 
     def _stop_sequence(self, g: GrblClient, timeout: float = 3.0, log: bool = True) -> None:
         try:
