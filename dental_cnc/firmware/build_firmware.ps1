@@ -4,8 +4,8 @@
   Adimlar:
     1. Python yoksa winget ile kurar
     2. PlatformIO'yu pip ile kurar/gunceller
-    3. Git yoksa winget ile, o da olmazsa tasinabilir MinGit indirir
-    4. grblHAL STM32H7xx deposunu alt modulleriyle _build\STM32H7xx klasorune klonlar
+    3. (git gerekmez)
+    4. grblHAL STM32H7xx kaynagini alt modulleriyle zip olarak _build\STM32H7xx klasorune indirir
     5. Kart haritasi ve my_machine.h dosyasini kopyalar, BOARD_MY_MACHINE'i kaydeder
     6. platformio.ini'ye [env:nucleo_h743zi2_dental] ekler
     7. pio run ile derler
@@ -100,48 +100,63 @@ if ($LASTEXITCODE -ne 0) { Fail "pip install platformio basarisiz" }
 Py -m platformio --version | Out-Host
 if ($LASTEXITCODE -ne 0) { Fail "PlatformIO calismiyor" }
 
-# ------------------------------------------------------------------ Git
-Step "Git kontrol ediliyor"
-$git = (Get-Command git -ErrorAction SilentlyContinue).Source
-if (-not $git) {
-  Winget-Install "Git.Git" | Out-Null
-  $git = (Get-Command git -ErrorAction SilentlyContinue).Source
-  if (-not $git -and (Test-Path "$env:ProgramFiles\Git\cmd\git.exe")) { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
-}
-if (-not $git) {
-  Write-Host "winget ile Git kurulamadi, tasinabilir MinGit indiriliyor..."
-  New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $rel = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/git-for-windows/git/releases/latest" -Headers @{ "User-Agent" = "dental5x-build" }
-  $asset = $rel.assets | Where-Object { $_.name -match "^MinGit-[\d\.]+-64-bit\.zip$" } | Select-Object -First 1
-  if (-not $asset) { Fail "MinGit indirme baglantisi bulunamadi. https://git-scm.com adresinden Git kurun." }
-  $zip = Join-Path $BuildDir "mingit.zip"
-  Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $zip
-  $mg = Join-Path $BuildDir "mingit"
-  Expand-Archive -Force $zip $mg
-  $git = Join-Path $mg "cmd\git.exe"
-}
-& $git --version | Out-Host
-if ($LASTEXITCODE -ne 0) { Fail "Git calismiyor" }
-
 # ------------------------------------------------------------------ Kaynak kod
-Step "grblHAL STM32H7xx kaynak kodu aliniyor"
-if ($Clean -and (Test-Path $Repo)) { Remove-Item -Recurse -Force $Repo }
-New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
-if (-not (Test-Path (Join-Path $Repo ".git"))) {
-  $cloneArgs = @("clone", "--recurse-submodules", "--depth", "1", "--shallow-submodules")
-  if ($Branch) { $cloneArgs += @("--branch", $Branch) }
-  $cloneArgs += @($RepoUrl, $Repo)
-  & $git @cloneArgs | Out-Host
-  if ($LASTEXITCODE -ne 0) { Fail "git clone basarisiz (internet baglantisini kontrol edin)" }
-} else {
-  # Yerel degisiklikler (bizim kopyaladigimiz dosyalar) geri alinip guncellenir
-  & $git -C $Repo checkout -- . 2>$null | Out-Host
-  & $git -C $Repo pull --ff-only | Out-Host
-  & $git -C $Repo submodule update --init --recursive --depth 1 | Out-Host
+# git yerine GitHub zip arsivleri kullanilir: oturum acma / tarayici penceresi
+# istemez. Alt moduller .gitmodules + GitHub API (sabitlenmis commit) ile alinir.
+Step "grblHAL STM32H7xx kaynak kodu indiriliyor (zip)"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ProgressPreference = "SilentlyContinue"
+$Hdr = @{ "User-Agent" = "dentalmill-build" }
+function Http-Get($url) { return Invoke-RestMethod -UseBasicParsing -Headers $Hdr $url }
+
+function Fetch-Repo($owner, $name, $ref, $dest, $depth) {
+  Write-Host "  $owner/$name @ $($ref.Substring(0, [Math]::Min(10, $ref.Length)))"
+  $zip = Join-Path $BuildDir ("dl_" + $name + ".zip")
+  Invoke-WebRequest -UseBasicParsing -Headers $Hdr "https://codeload.github.com/$owner/$name/zip/$ref" -OutFile $zip
+  $tmp = Join-Path $BuildDir ("x_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+  Expand-Archive -Force $zip $tmp
+  $root = Get-ChildItem $tmp -Directory | Select-Object -First 1
+  if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+  New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+  Move-Item $root.FullName $dest
+  Remove-Item -Recurse -Force $tmp, $zip
+  $gm = Join-Path $dest ".gitmodules"
+  if (-not (Test-Path $gm) -or $depth -gt 3) { return }
+  $mods = @(); $cur = $null
+  foreach ($l in Get-Content $gm) {
+    if ($l -match '^\s*\[submodule') { if ($cur) { $mods += $cur }; $cur = @{} }
+    elseif ($cur -and $l -match '^\s*(path|url)\s*=\s*(.+?)\s*$') { $cur[$Matches[1]] = $Matches[2] }
+  }
+  if ($cur) { $mods += $cur }
+  if ($mods.Count -eq 0) { return }
+  $tree = Http-Get "https://api.github.com/repos/$owner/$name/git/trees/$ref`?recursive=1"
+  foreach ($m in $mods) {
+    $e = $tree.tree | Where-Object { $_.type -eq "commit" -and $_.path -eq $m["path"] } | Select-Object -First 1
+    if (-not $e) { Write-Host "  uyari: $($m["path"]) alt modulu icin commit bulunamadi, atlandi"; continue }
+    $u = $m["url"] -replace '\.git$', '' -replace '/$', ''
+    if ($u -match 'github\.com[:/]([^/]+)/([^/]+)$') { $so = $Matches[1]; $sn = $Matches[2] }
+    elseif ($u -match '^\.\./\.\./([^/]+)/([^/]+)$') { $so = $Matches[1]; $sn = $Matches[2] }
+    elseif ($u -match '^\.\./([^/]+)$') { $so = $owner; $sn = $Matches[1] }
+    else { Fail "desteklenmeyen alt modul adresi: $($m["url"])" }
+    Fetch-Repo $so $sn $e.sha (Join-Path $dest ($m["path"] -replace '/', '\')) ($depth + 1)
+  }
 }
-$commit = (& $git -C $Repo rev-parse --short HEAD).Trim()
-Write-Host "grblHAL STM32H7xx commit: $commit"
+
+New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
+try {
+  $ref = $Branch
+  if (-not $ref) { $ref = (Http-Get "https://api.github.com/repos/grblHAL/STM32H7xx").default_branch }
+  $commit = (Http-Get "https://api.github.com/repos/grblHAL/STM32H7xx/commits/$ref").sha
+} catch { Fail "GitHub'a ulasilamadi (internet baglantisini kontrol edin): $_" }
+$marker = Join-Path $Repo ".dentalmill_commit"
+if ($Clean -or -not (Test-Path $marker) -or (Get-Content -Raw $marker).Trim() -ne $commit) {
+  try { Fetch-Repo "grblHAL" "STM32H7xx" $commit $Repo 0 }
+  catch { Fail "kaynak kod indirilemedi: $_" }
+  Set-Content -Encoding ASCII $marker $commit
+} else {
+  Write-Host "Kaynak kod guncel, tekrar indirilmedi."
+}
+Write-Host "grblHAL STM32H7xx commit: $($commit.Substring(0, 10))"
 
 # ------------------------------------------------------------------ Dosyalari yerlestir
 Step "Kart haritasi ve my_machine.h kopyalaniyor"
