@@ -35,66 +35,93 @@ class ProductionPage(QWidget):
         self.show_machine = str(settings.value("ui/koordinat", "is")) == "makine"
         g = QGridLayout(self)
         g.setContentsMargins(10, 8, 10, 6)
-        g.setSpacing(6)
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(8)
+        from .prod_ui import FitLabel, ToolSequence
 
-        # ---------------- İŞ kartı
+        # ================= SOL: İŞ paneli (dosya, ilerleme, kalan süre, takım sırası)
         ic = Card("İş", "▣")
-        self.line_head = _lab("", 10.5, TEXT, True)
+        self.line_head = _lab("", 10, MUTED, True)
+        self.line_head.setMinimumWidth(96)
+        self.line_head.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         ic.head.addWidget(self.line_head)
-        ic.head.addSpacing(12)
+        ic.head.addSpacing(10)
         self.b_live = QPushButton("◉ CANLI 3B")
         self.b_file3d = QPushButton("▦ DOSYA 3B")
+        ic.head.setSpacing(6)
         for b, fn in ((self.b_live, lambda: self.job.live_btn.click()), (self.b_file3d, lambda: self.job.open_simulation())):
-            b.setFlat(True)
             b.setCursor(Qt.PointingHandCursor)
-            b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:transparent; border:none;"
-                            f"padding:2px 8px;}} QPushButton:disabled{{color:#4b5260;}}")
+            b.setStyleSheet(f"QPushButton{{color:{TEXT}; font-weight:700; background:#1F242D; border:1px solid #323946;"
+                            f"border-radius:8px; padding:4px 6px; min-height:22px;}}"
+                            f"QPushButton:disabled{{color:#4b5260; border-color:#232833;}}")
             b.clicked.connect(fn)
             ic.head.addWidget(b)
-        r1 = QHBoxLayout()
-        self.file = _lab("Makine hazır · bir iş seçin", 19, TEXT, True)
-        self.pct = _lab("", 19, TEXT, True, mono=True)
-        r1.addWidget(self.file, 1)
-        r1.addWidget(self.pct)
-        ic.v.addLayout(r1)
+        self.file = FitLabel("Makine hazır · bir iş seçin", TEXT, max_pt=20, min_pt=10, mono=False,
+                             align=Qt.AlignLeft | Qt.AlignVCenter, min_h=30)
+        ic.v.addWidget(self.file)
+        # kalan süre (büyük) + yüzde
+        hero = QHBoxLayout()
+        hero.setSpacing(12)
+        kl = QVBoxLayout()
+        kl.setSpacing(0)
+        kl.addWidget(_lab("KALAN", 9, MUTED, True))
+        self.t_left = FitLabel("—", RUN, max_pt=72, min_pt=18, align=Qt.AlignLeft | Qt.AlignVCenter, min_h=44)
+        kl.addWidget(self.t_left, 1)
+        hero.addLayout(kl, 3)
+        pl = QVBoxLayout()
+        pl.setSpacing(0)
+        pl.addWidget(_lab("İLERLEME", 9, MUTED, True), 0, Qt.AlignRight)
+        self.pct = FitLabel("", TEXT, max_pt=52, min_pt=14, min_h=44)
+        pl.addWidget(self.pct, 1)
+        hero.addLayout(pl, 2)
+        herow = QWidget()
+        herow.setLayout(hero)
+        hero.setContentsMargins(0, 0, 0, 0)
+        herow.setMinimumHeight(58)
+        herow.setMaximumHeight(150)
+        ic.v.addWidget(herow, 2)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(12)
-        self.bar.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:6px;}}"
-                               f"QProgressBar::chunk{{background:{RUN}; border-radius:6px;}}")
+        self.bar.setFixedHeight(14)
         ic.v.addWidget(self.bar)
-        times = QGridLayout()
-        heads = ["GEÇEN", "KALAN", "BİTİŞ", "SATIR"]
-        self.t_el, self.t_left, self.t_end, self.t_line = (_lab("—", 19, TEXT, True, True), _lab("—", 32, RUN, True, True),
-                                                           _lab("—", 19, TEXT, True, True), _lab("—", 14, TEXT, True, True))
-        for c, (h, w) in enumerate(zip(heads, (self.t_el, self.t_left, self.t_end, self.t_line))):
-            hl = _lab(h, 9, MUTED, True)
-            times.addWidget(hl, 0, c, Qt.AlignLeft if c < 3 else Qt.AlignRight)
-            times.addWidget(w, 1, c, Qt.AlignLeft | Qt.AlignVCenter if c < 3 else Qt.AlignRight | Qt.AlignVCenter)
-        times.setColumnStretch(1, 2)
-        ic.v.addLayout(times)
+        # geçen / bitiş / satır
+        stats = QGridLayout()
+        stats.setHorizontalSpacing(18)
+        stats.setVerticalSpacing(0)
+        self.t_el = FitLabel("—", TEXT, max_pt=17, min_pt=9, align=Qt.AlignLeft | Qt.AlignVCenter, min_h=26)
+        self.t_end = FitLabel("—", TEXT, max_pt=17, min_pt=9, align=Qt.AlignLeft | Qt.AlignVCenter, min_h=26)
+        self.t_line = FitLabel("—", TEXT, max_pt=15, min_pt=8, align=Qt.AlignRight | Qt.AlignVCenter, min_h=26)
+        for c, (h, w) in enumerate((("GEÇEN", self.t_el), ("BİTİŞ", self.t_end), ("SATIR", self.t_line))):
+            stats.addWidget(_lab(h, 9, MUTED, True), 0, c, Qt.AlignRight if c == 2 else Qt.AlignLeft)
+            stats.addWidget(w, 1, c)
+        stats.setColumnStretch(0, 2)
+        stats.setColumnStretch(1, 2)
+        stats.setColumnStretch(2, 3)
+        ic.v.addLayout(stats)
+        self.seq = ToolSequence()
+        ic.v.addWidget(self.seq)
         self.status = _lab("", 10.5, MUTED)
         self.status.setWordWrap(True)
+        self.status.setMinimumHeight(20)
         ic.v.addWidget(self.status)
-        g.addWidget(ic, 0, 0, 1, 2)
+        # son olaylar: kalan alani doldurur (kucuk ekranda kucülür)
+        self.ev_head = _lab("SON OLAYLAR", 9, MUTED, True)
+        self.events = QLabel()
+        self.events.setTextFormat(Qt.RichText)
+        self.events.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.events.setWordWrap(True)
+        self.events.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.events.setStyleSheet("background:#0F1217; border:1px solid #232833; border-radius:8px; padding:6px 10px;"
+                                  "font-size:10pt;")
+        ic.v.addSpacing(4)
+        ic.v.addWidget(self.ev_head)
+        ic.v.addWidget(self.events, 3)
+        self._events = []
+        ctl.log.connect(self._on_event)
+        g.addWidget(ic, 0, 0, 2, 1)
 
-        # ---------------- TAKIM kartı
-        tc = Card("Takım", "⫯")
-        self.tool_big = _lab("—", 40, TEXT, True)
-        self.tool_big.setAlignment(Qt.AlignCenter)
-        self.tool_name = _lab("", 11, TEXT)
-        self.tool_mode = _lab("", 10.5, GOLD, True)
-        self.tool_info = _lab("", 9.5, MUTED)
-        for w in (self.tool_name, self.tool_mode, self.tool_info):
-            w.setAlignment(Qt.AlignCenter)
-        tc.v.addWidget(self.tool_big, 1)
-        tc.v.addWidget(self.tool_name)
-        tc.v.addWidget(self.tool_mode)
-        tc.v.addWidget(self.tool_info)
-        g.addWidget(tc, 0, 2)
-
-        # arka plan işlemleri (analiz / parça / 3B) İŞ kartının çubuğunda ve durum satırında görünür
+        # arka plan işlemleri (analiz / parça / 3B) İŞ panelinin çubuğunda ve durum satırında görünür
         self.busy_job = None            # (başlık, yüzde, aşama, t0, son ilerleme zamanı)
         self.job.analyze_started.connect(lambda: self._on_busy("Analiz", 0, "dosya okunuyor"))
         self.job.analyze_progress.connect(lambda p, st: self._on_busy("Analiz", p, st))
@@ -102,64 +129,84 @@ class ProductionPage(QWidget):
         self.job.stock_progress.connect(lambda p: self._on_busy("Parça hesaplanıyor", p, ""))
         self.job.sim_progress.connect(lambda p: self._on_busy("3B sayfa hazırlanıyor", p, ""))
 
-        # ---------------- KONUM kartı
+        # ================= SAĞ ÜST: TAKIM
+        tc = Card("Takım", "⫯")
+        self.tool_mode = _lab("", 9, GOLD, True)
+        tc.head.addWidget(self.tool_mode)
+        trow = QHBoxLayout()
+        trow.setSpacing(12)
+        self.tool_big = FitLabel("—", TEXT, max_pt=40, min_pt=16, align=Qt.AlignCenter, min_h=50)
+        self.tool_big.setFixedWidth(110)
+        self.tool_big.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)   # Ignored ile duzen genislik vermiyor
+        trow.addWidget(self.tool_big)
+        tcol = QVBoxLayout()
+        tcol.setSpacing(3)
+        self.tool_name = _lab("", 11.5, TEXT, True)
+        self.tool_info = _lab("", 9.5, MUTED)
+        self.tool_life = QProgressBar()
+        self.tool_life.setRange(0, 100)
+        self.tool_life.setTextVisible(False)
+        self.tool_life.setFixedHeight(6)
+        tcol.addStretch(1)
+        tcol.addWidget(self.tool_name)
+        tcol.addWidget(self.tool_life)
+        tcol.addWidget(self.tool_info)
+        tcol.addStretch(1)
+        trow.addLayout(tcol, 1)
+        tc.v.addLayout(trow, 1)
+        g.addWidget(tc, 0, 1)
+
+        # ================= SAĞ ALT: KONUM listesi + ilerleme oranı
         kc = Card("Konum", "⌖")
-        kg = QGridLayout()
-        kg.setSpacing(6)
-        self.ax = {}
-        for i, a in enumerate(AXES):
-            cell = QWidget()
-            cell.setStyleSheet("background:#1F242D; border-radius:8px;")
-            cl = QGridLayout(cell)
-            cl.setContentsMargins(8, 6, 8, 6)
-            name = _lab(a, 16, GOLD, True)
-            big = _lab("—", 20, TEXT, True, True)
-            small = _lab("", 9.5, MUTED, False, True)
-            big.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            big.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # yazi buyuyunce pencere buyumesin
-            big.setMinimumWidth(60)
-            small.setAlignment(Qt.AlignRight)
-            cl.setRowStretch(0, 1)
-            cl.setRowStretch(3, 1)
-            cl.addWidget(name, 1, 0)
-            cl.addWidget(big, 1, 1)
-            cl.addWidget(small, 2, 0, 1, 2)
-            kg.addWidget(cell, 0, i)
-            self.ax[a] = (big, small)
-            self._cells = getattr(self, "_cells", []) + [cell]
-        kc.v.addLayout(kg)
-        ov = QHBoxLayout()
-        ov.addWidget(_lab("⌁ İlerleme oranı", 9.5, MUTED, True))
-        self.ov_minus = QPushButton("−")
-        self.ov_lbl = _lab("%100", 17, TEXT, True, True)
-        self.ov_lbl.setAlignment(Qt.AlignCenter)
-        self.ov_lbl.setMinimumWidth(76)
-        self.ov_plus = QPushButton("+")
-        for b in (self.ov_minus, self.ov_plus):
-            b.setFixedSize(46, 36)
-            b.setStyleSheet("font-size:18pt; font-weight:800;")
-        self.ov_minus.clicked.connect(lambda: self.override(-10))
-        self.ov_lbl.setCursor(Qt.PointingHandCursor)
-        self.ov_lbl.setToolTip("Dokunun: %100")
-        self.ov_lbl.mouseReleaseEvent = lambda _e: self.override(0)
-        self.ov_plus.clicked.connect(lambda: self.override(10))
-        self.ov_lbl.mouseDoubleClickEvent = lambda e: self.override(0)
-        ov.addWidget(self.ov_minus)
-        ov.addWidget(self.ov_lbl)
-        ov.addWidget(self.ov_plus)
         self.coord_is = QPushButton("İŞ")
         self.coord_mak = QPushButton("MAKİNE")
         for b in (self.coord_is, self.coord_mak):
             b.setCheckable(True)
-            b.setMinimumHeight(34)
-            b.setMinimumWidth(70)
+            b.setMinimumHeight(28)
+            b.setMinimumWidth(62)
+            b.setStyleSheet("padding:2px 8px;")
         self.coord_is.clicked.connect(lambda: self._coord(False))
         self.coord_mak.clicked.connect(lambda: self._coord(True))
-        kc.head.addLayout(ov)
-        kc.head.addSpacing(16)
         kc.head.addWidget(self.coord_is)
         kc.head.addWidget(self.coord_mak)
-        g.addWidget(kc, 1, 0, 1, 3)
+        kg = QGridLayout()
+        kg.setHorizontalSpacing(10)
+        kg.setVerticalSpacing(2)
+        self.ax = {}
+        for i, a in enumerate(AXES):
+            name = _lab(a, 15, GOLD, True)
+            big = FitLabel("—", TEXT, max_pt=30, min_pt=11, min_h=30)
+            small = _lab("", 9, MUTED, False, True)
+            small.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            small.setMinimumWidth(96)
+            kg.addWidget(name, i, 0)
+            kg.addWidget(big, i, 1)
+            kg.addWidget(small, i, 2)
+            kg.setRowStretch(i, 1)
+            self.ax[a] = (big, small)
+        kg.setColumnStretch(1, 1)
+        kc.v.addLayout(kg, 1)
+        ov = QHBoxLayout()
+        ov.addWidget(_lab("⌁ İlerleme oranı", 9.5, MUTED, True))
+        ov.addStretch(1)
+        self.ov_minus = QPushButton("−")
+        self.ov_lbl = _lab("%100", 16, TEXT, True, True)
+        self.ov_lbl.setAlignment(Qt.AlignCenter)
+        self.ov_lbl.setMinimumWidth(70)
+        self.ov_plus = QPushButton("+")
+        for b in (self.ov_minus, self.ov_plus):
+            b.setFixedSize(44, 34)
+            b.setStyleSheet("font-size:16pt; font-weight:800; padding:0;")
+        self.ov_minus.clicked.connect(lambda: self.override(-10))
+        self.ov_plus.clicked.connect(lambda: self.override(10))
+        self.ov_lbl.setCursor(Qt.PointingHandCursor)
+        self.ov_lbl.setToolTip("Dokunun: %100")
+        self.ov_lbl.mouseReleaseEvent = lambda _e: self.override(0)
+        ov.addWidget(self.ov_minus)
+        ov.addWidget(self.ov_lbl)
+        ov.addWidget(self.ov_plus)
+        kc.v.addLayout(ov)
+        g.addWidget(kc, 1, 1)
         self._coord(self.show_machine)
 
         # ---------------- büyük işlem düğmeleri
@@ -174,7 +221,7 @@ class ProductionPage(QWidget):
         for b in (self.b_sec, self.b_start, self.b_pause, self.b_stop, self.b_tool, self.b_clean):
             b.setMinimumHeight(62)
             row.addWidget(b)
-        g.addLayout(row, 2, 0, 1, 3)
+        g.addLayout(row, 2, 0, 1, 2)
 
         # ---------------- bakım şeridi (PrimerMill 2: HOME, PARK, RESET/KİLİDİ KALDIR, YENİ BLOK ...)
         from .shell import StripButton
@@ -197,11 +244,11 @@ class ProductionPage(QWidget):
         self.blok_lbl = _lab("", 10, OK, True)
         self.blok_lbl.setMinimumWidth(10)
         row2.addWidget(self.blok_lbl)
-        g.addLayout(row2, 3, 0, 1, 3)
-        g.setRowStretch(1, 1)
-        g.setColumnStretch(0, 3)
-        g.setColumnStretch(1, 2)
-        g.setColumnStretch(2, 2)
+        g.addLayout(row2, 3, 0, 1, 2)
+        g.setRowStretch(0, 2)
+        g.setRowStretch(1, 5)
+        g.setColumnStretch(0, 11)
+        g.setColumnStretch(1, 9)
 
         # ---------------- bağlantılar
         self.b_sec.clicked.connect(self.pick_job)
@@ -222,26 +269,16 @@ class ProductionPage(QWidget):
         self.timer.start(250)
         self.refresh()
 
-    def resizeEvent(self, ev) -> None:  # noqa: N802
-        """Konum rakamlari hucre boyutuna gore buyur/kuculur (kucuk ekranda sigar, buyukte okunur)."""
-        super().resizeEvent(ev)
-        QTimer.singleShot(0, self._fit_axes)
+    EV_COL = {"error": ERR, "warn": WARN, "ok": OK, "info": "#C9CDD4"}
 
-    def _fit_axes(self) -> None:
-        cells = getattr(self, "_cells", [])
-        if not cells:
-            return
-        c = cells[0]
-        # 8 karakter (-206.098) + eksen harfi hucre genisligine sigsin; yukseklik de sinirlasin
-        px = max(14, min(int((c.width() - 40) / 8.6 / 0.62), int(c.height() * 0.42)))
-        pt = round(px * 0.75)
-        if pt != getattr(self, "_ax_pt", None):
-            self._ax_pt = pt
-            for big, _small in self.ax.values():
-                big.setStyleSheet(f"font-size:{pt}pt; color:{TEXT}; font-weight:800;"
-                                  "font-family:Consolas,'DejaVu Sans Mono',monospace;")
+    def _on_event(self, level: str, text: str) -> None:
+        import html
+        self._events.insert(0, (time.strftime("%H:%M:%S"), level, text))
+        del self._events[30:]
+        rows = [f"<span style='color:#6B7280'>{t}</span>&nbsp;&nbsp;<span style='color:{self.EV_COL.get(l, TEXT)}'>"
+                f"{html.escape(x)}</span>" for t, l, x in self._events[:14]]
+        self.events.setText("<br>".join(rows))
 
-    # ------------------------------------------------------------ eylemler
     def _on_busy(self, title: str, pct, stage: str) -> None:
         """Arka plan işlemi ilerlemesi; pct None = bitti."""
         now = time.monotonic()
@@ -480,8 +517,8 @@ class ProductionPage(QWidget):
             self.pct.setText("")
         if getattr(self, "_bar_busy", None) != busy_bg:
             self._bar_busy = busy_bg
-            self.bar.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:6px;}}"
-                                   f"QProgressBar::chunk{{background:{GOLD if busy_bg else RUN}; border-radius:6px;}}")
+            self.bar.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:7px;}}"
+                                   f"QProgressBar::chunk{{background:{GOLD if busy_bg else RUN}; border-radius:7px;}}")
         r = job.report
         if running:
             el = time.monotonic() - job.t_start
@@ -500,13 +537,13 @@ class ProductionPage(QWidget):
             for w in (self.t_el, self.t_left, self.t_end):
                 w.setText("—")
         self.t_line.setText(f"{job.cur_line:,} / {job.total_lines:,}".replace(",", " ") if job.total_lines else "—")
-        self.line_head.setText(f"Satır #{job.cur_line}" if running else "")
+        self.line_head.setText(f"satır {job.cur_line:,}".replace(",", ".") if running else "")
         if r is not None:
-            tools = " · ".join(f"T{b}" for b in sorted({b for _, _, b in r.tool_changes if b}))
-            st = "Kazınıyor" if running and not paused else "Duraklatıldı" if paused else "Hazır"
+            st = (f"<b style='color:{RUN}'>Kazınıyor</b>" if running and not paused else
+                  f"<b style='color:{WARN}'>Duraklatıldı</b>" if paused else f"<b style='color:{OK}'>Hazır</b>")
             if ctl.state.devam and job.path and Path(ctl.state.devam.get("file", "")) == Path(job.path) and not running:
-                st = f"<span style='color:{WARN}'>Yarım kalmış: devam için BAŞLAT</span>"
-            msg = f"{st}  ·  Takımlar {tools or '—'}  ·  Tahmini {hms(r.total_s)}"
+                st = f"<b style='color:{WARN}'>Yarım kalmış: devam için BAŞLAT</b>"
+            msg = f"{st}  ·  Tahmini {hms(r.total_s)}  ·  {job.total_lines:,} satır".replace(",", ".")
             if not r.ok:
                 n = len(r.errors) + len(r.limit_violations) + len(r.unsupported)
                 msg += f"  ·  <span style='color:{ERR}'>Analizde {n} sorun (ANALİZ RAPORU)</span>"
@@ -518,19 +555,41 @@ class ProductionPage(QWidget):
         if busy_bg:
             self.status.setText(self._busy_text())
         self.b_file3d.setEnabled(job.report is not None and job.sim_worker is None and not job.stock_busy)
+        # takım sırası: biten / çalışan / sıradaki
+        seq, cur = [], -1
+        if r is not None:
+            for ln, _a, b in r.tool_changes:
+                if b and (not seq or seq[-1][1] != b):
+                    seq.append((ln, b))
+            if running or job.cur_line:
+                for i, (ln, _b) in enumerate(seq):
+                    if job.cur_line >= ln:
+                        cur = i
+        names = {b: ctl.state.tool_info(b)["name"] for _, b in seq}
+        self.seq.set_state([b for _, b in seq], cur, names)
         # Takım kartı
         t = ctl.state.tool
         self.tool_big.setText(f"T{t}" if t else "—")
         info = ctl.state.tool_info(t) if t else None
-        self.tool_name.setText((info["name"] or "") if info else "İş mili boş")
-        self.tool_mode.setText("MANUEL DEĞİŞİM" if ctl.cfg.manual_tool_change else "OTOMATİK DEĞİŞİM")
+        self.tool_name.setText((info["name"] or "frez adı girilmemiş (Takımlar)") if info else "İş mili boş")
+        self.tool_mode.setText("MANUEL" if ctl.cfg.manual_tool_change else "OTOMATİK")
         snap = ctl.live.snapshot()
         parts = ["Pens AÇIK" if snap["clamp"] else "Pens kapalı"]
+        life = 0
         if info:
             used = info["used_s"] / 60
-            pct = 100 * used / max(info["life_min"], 1e-6)
-            parts.append(f"Ömür %{pct:.0f} · {used:.0f}/{info['life_min']:.0f} dk")
+            life = int(min(100, 100 * used / max(info["life_min"], 1e-6)))
+            parts.append(f"ömür %{life} · {used:.0f}/{info['life_min']:.0f} dk")
+        if snap["rpm"]:
+            parts.insert(0, f"{snap['rpm']:,.0f} dev/dk".replace(",", "."))
         self.tool_info.setText("  ·  ".join(parts))
+        self.tool_life.setVisible(bool(info))
+        self.tool_life.setValue(life)
+        lc = ERR if life >= 100 else WARN if life >= 85 else OK
+        if getattr(self, "_life_c", None) != lc:
+            self._life_c = lc
+            self.tool_life.setStyleSheet(f"QProgressBar{{background:#0B0D11; border:none; border-radius:3px;}}"
+                                         f"QProgressBar::chunk{{background:{lc}; border-radius:3px;}}")
         # Konum
         st = ctl.status
         if con and st.mpos:
