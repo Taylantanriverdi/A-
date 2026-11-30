@@ -291,8 +291,9 @@ def write_stl(sr: StockResult, path: Path, step: int = 1) -> dict:
 
 
 # ---------------------------------------------------------------- görüntü
-TOOL_RGB = {1: (229, 154, 18), 2: (24, 163, 91), 3: (138, 63, 252), 4: (10, 165, 200),
-            5: (214, 51, 108), 6: (107, 114, 128)}
+# 3B sayfadaki makine renkleriyle (mavi XYZ, turuncu A, mor B, kirmizi prob) karismaz
+TOOL_RGB = {1: (24, 163, 91), 2: (10, 165, 200), 3: (214, 51, 108), 4: (132, 204, 22),
+            5: (161, 98, 7), 6: (107, 114, 128)}
 STOCK_RGB = (237, 230, 216)
 
 

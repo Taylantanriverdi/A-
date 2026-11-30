@@ -271,7 +271,7 @@ function liveSample(){const rt=performance.now()/1000-(Loff||0)-LDELAY;
 
 // ------------------------------------------------ parca (malzeme kaldirma): cizgi yerine disk yuzeyi
 let STK=null;
-const TCOLS={1:[.9,.6,.07],2:[.09,.64,.36],3:[.54,.25,.99],4:[.04,.65,.78],5:[.84,.2,.42],6:[.42,.45,.5]};
+const TCOLS={1:[.09,.64,.36],2:[.04,.65,.78],3:[.84,.2,.42],4:[.52,.8,.09],5:[.63,.38,.03],6:[.42,.45,.5]};
 const STOCKC=[.80,.77,.71];
 function b64(str,TA){const bin=atob(str);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TA(u.buffer)}
 function buildStock(P){
@@ -405,7 +405,7 @@ function frame(now){
     const s=Lcur.s;
     $('rpm').textContent=Math.round(rpm).toLocaleString('tr-TR');
     $('tool').textContent=ps?'T'+ps:'boş';
-    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':'kapalı: takım tutuluyor');
+    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':(ps?'kapalı: takım tutuluyor':'kapalı (milde takım yok)'));
     lamp('lb',f[9],'var(--amb)',f[9]?'hava üflüyor':'kapalı');
     lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7/M8)':'kapalı');
     lamp('lp',f[14],'var(--red)',s.probe===3?'boş mil kontrolü':s.probe===1?'prob ölçümü':s.pin_probe?'sensör temas':'—');
@@ -425,7 +425,7 @@ function frame(now){
     AX.forEach((a,j)=>{$('m'+a).textContent=m[j].toFixed(3);$('w'+a).textContent=work[j].toFixed(3);$('m'+a).classList.toggle('mv',Math.abs(f[j+1]-p[j+1])>1e-4&&k<1)});
     $('rpm').textContent=rpm.toLocaleString('tr-TR');
     $('tool').textContent=ps?'T'+ps:'boş';
-    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':'kapalı: takım tutuluyor');
+    lamp('lc',f[8],'var(--amb)',f[8]?'AÇIK: takım serbest':(ps?'kapalı: takım tutuluyor':'kapalı (milde takım yok)'));
     lamp('lb',f[9],'var(--amb)',f[9]?'hava üflüyor':'kapalı');
     lamp('lk',f[10],'#4aa3ff',f[10]?'açık (M7)':'kapalı');
     lamp('lp',f[14],'var(--red)',f[14]===3?'boş mil kontrolü':f[14]===1?'boy ölçümü':f[14]===2?'boy kontrolü':'—');
