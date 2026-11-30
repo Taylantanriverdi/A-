@@ -579,3 +579,57 @@ def test_start_opens_live_page_when_nobody_watches(app, win, monkeypatch):
     win._live_on_job(True)
     win._live_on_job(False)
     assert opened == [1]
+
+
+def test_primer_buttons_reset_stop_park_tool(app, win):
+    """PrimerMill 2 düğmeleri: RESET alarmı temizler, İŞLEMİ DURDUR HOME'u keser, PARK ayrı,
+    TAKIM seçimi takım değiştirir, pasif düğmeye dokununca neden alt şeritte."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    fake = connect(app, win)
+    p = win.production
+    # RESET: alarmı temizler, konumu korur
+    fake.alarm = "1"
+    assert wait_until(app, lambda: win.ctl.status.state.startswith("Alarm"), 3)
+    p.refresh()
+    assert "ALARM" in p.s_alarm.text()
+    p.reset()
+    assert wait_until(app, lambda: win.ctl.status.state == "Idle", 5)
+    # HOME sırasında İŞLEMİ DURDUR
+    win.ctl.command("G53 G0 X-60 Y-50 Z-30")
+    assert idle(app, win)
+    fake.time_scale = 2.0
+    win.ctl.home()
+    assert wait_until(app, lambda: win.ctl.status.state == "Home", 3)
+    p.refresh()
+    assert p.b_stop.isEnabled() and "İŞLEMİ" in p.b_stop.base_text
+    p.stop()
+    assert wait_until(app, lambda: not win.ctl.status.state.startswith("Home") and idle(app, win, 1), 5)
+    assert not win.ctl.homed
+    fake.time_scale = 0.0
+    p.reset()
+    assert wait_until(app, lambda: win.ctl.status.state == "Idle", 5)
+    # PARK ayrı düğme
+    p.park()
+    assert idle(app, win)
+    assert abs(fake.m["X"] - win.ctl.cfg.positions["g30"]["X"]) < 1e-6
+    # TAKIM: T1 al
+    p.change_tool(1)
+    assert idle(app, win, 30)
+    assert win.ctl.state.tool == 1
+    # ilerleme oranı %30–%150 sınırı ve %100'e dönüş
+    for _ in range(9):
+        p.override(-10)
+    assert wait_until(app, lambda: win.ctl.status.feed_ov == 30, 3)
+    p.override(0)
+    assert wait_until(app, lambda: win.ctl.status.feed_ov == 100, 3)
+    # pasif düğmeye dokunma: neden alt şeritte
+    p.refresh()
+    assert not p.b_pause.isEnabled()
+    QTest.mouseClick(p.b_pause, Qt.LeftButton)
+    assert "DURAKLAT" in win.bottom.last[1] and "iş yok" in win.bottom.last[1]
+    # ACİL STOP'ta RESET düğmesi KİLİDİ KALDIR olur
+    win.ctl.emergency_stop()
+    p.refresh()
+    assert p.s_alarm.text() == "KİLİDİ KALDIR" and p.s_alarm.isEnabled()
+    win.release_estop()

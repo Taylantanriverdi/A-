@@ -1,6 +1,7 @@
 """DentalMill ana penceresi."""
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -121,9 +122,13 @@ class MainWindow(QMainWindow):
         self.tabs.addWidget(self._scroll(self.maint))
         self.tabs.addWidget(self.console)
         self.nav.page_selected.connect(self.tabs.setCurrentIndex)
+        self.nav.power_clicked.connect(self.power_menu)
         self.tabs.currentChanged.connect(self.nav.select)
         self.tabs.setCurrentWidget = self._set_current  # sayfa nesnesi kaydirma icinde de bulunsun
         self.production.go_tools.connect(lambda: self.tabs.setCurrentIndex(1))
+        self.production.release_estop.connect(self.release_estop)
+        from .widgets.shell import DENIED
+        DENIED.denied.connect(lambda why: self.bottom.show_message("warn", why))
         self.bottom.logs_clicked.connect(lambda: self.tabs.setCurrentWidget(self.console))
         self.bottom.release_clicked.connect(self.release_estop)
         self.top.estop_clicked.connect(self.emergency_stop)
@@ -151,6 +156,7 @@ class MainWindow(QMainWindow):
         self.update_enabled()
         self.pill_timer = QTimer(self)
         self.pill_timer.timeout.connect(self._update_pill)
+        self.pill_timer.timeout.connect(self._update_power)
         self.pill_timer.start(250)
 
         # ACIL STOP kalicidir: panel basiliyken kapandiysa kilit surer
@@ -424,6 +430,35 @@ class MainWindow(QMainWindow):
     def _on_pause(self, text: str, code: int) -> None:
         dlg = PauseDialog(text, code, self)
         self.ctl.answer_pause(dlg.exec() == PauseDialog.Accepted)
+
+    def power_menu(self) -> None:
+        """Sol menü › Kapat (PrimerMill 2 sistem.kapat): programı / bilgisayarı kapat, yeniden başlat."""
+        if self.ctl.job_active or self.ctl.worker.busy or self.ctl.is_moving():
+            self.bottom.show_message("warn", "Kapat: iş / işlem sürerken kapatılamaz")
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("Kapat")
+        box.setText("Ne yapılsın?")
+        b_app = box.addButton("PROGRAMI KAPAT", QMessageBox.AcceptRole)
+        b_pc = box.addButton("BİLGİSAYARI KAPAT", QMessageBox.DestructiveRole)
+        b_re = box.addButton("YENİDEN BAŞLAT", QMessageBox.DestructiveRole)
+        cancel = box.addButton("VAZGEÇ", QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        c = box.clickedButton()
+        if c in (None, cancel):
+            return
+        demo = self.ctl.is_connected and "demo" in (self.ctl.live.snapshot().get("conn") or "").lower()
+        if c in (b_pc, b_re) and sys.platform == "win32" and not demo:
+            import subprocess
+            subprocess.Popen(["shutdown", "/s" if c is b_pc else "/r", "/t", "5"])
+        elif c in (b_pc, b_re):
+            self.bottom.show_message("info", "Bilgisayar kapatılmadı (demo / Windows değil); program kapanıyor")
+        self.close()
+
+    def _update_power(self) -> None:
+        busy = self.ctl.job_active or self.ctl.worker.busy or self.ctl.is_moving()
+        self.nav.power.set_state(not busy, "iş / işlem sürüyor")
 
     def closeEvent(self, ev) -> None:
         if self.ctl.job_active and not self.quiet:

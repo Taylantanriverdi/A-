@@ -68,11 +68,11 @@ class SlotsPage(QWidget):
         self.b_take.clicked.connect(self.take)
         self.b_drop.clicked.connect(self.drop)
         self.b_measure.clicked.connect(self.measure)
-        self.b_wear.clicked.connect(lambda: ctl.run_lines("Aşınma kontrolü (M100)", ["M100"]))
+        self.b_wear.clicked.connect(self.wear)
         self.b_empty.clicked.connect(self.check_empty)
-        self.b_go.clicked.connect(lambda: ctl.go_slot(self.selected()))
+        self.b_go.clicked.connect(self.go)
         self.b_approach.clicked.connect(self.approach)
-        self.b_up.clicked.connect(ctl.spindle_up)
+        self.b_up.clicked.connect(self.up)
         self.b_open.clicked.connect(self.open_clamp)
         self.b_close.clicked.connect(lambda: ctl.commands(
             ["G4 P0", f"M65 P{ctl.cfg.io['out_clamp_open']}"], "Pens kapat"))
@@ -87,8 +87,24 @@ class SlotsPage(QWidget):
     # ------------------------------------------------------------ eylemler
     def take(self) -> None:
         s = self.selected()
-        if s.isdigit():
+        if s.isdigit() and self.confirm(self, "Takım al", f"T{self.ctl.state.tool} → T{s} takım değişimi yapılacak.\n"
+                                        "Kompresör açık mı?"):
             self.ctl.run_lines(f"Takım değiştir T{self.ctl.state.tool} → T{s}", [f"T{s} M6"])
+
+    def wear(self) -> None:
+        if self.confirm(self, "Aşınma kontrolü", f"T{self.ctl.state.tool} sensörde ölçülüp referansla "
+                        "karşılaştırılacak (M100). Devam edilsin mi?"):
+            self.ctl.run_lines("Aşınma kontrolü (M100)", ["M100"])
+
+    def go(self) -> None:
+        s = self.selected()
+        if self.confirm(self, "Yuvaya git", f"Makine {s.upper()} yuvasının üstüne gidecek (önce Z en üst).\n"
+                        "Çalışma alanı boş mu?"):
+            self.ctl.go_slot(s)
+
+    def up(self) -> None:
+        if self.confirm(self, "Yukarı", "Z ekseni en üste çıkacak. Devam edilsin mi?"):
+            self.ctl.spindle_up()
 
     def drop(self) -> None:
         if self.confirm(self, "Frezi bırak", f"T{self.ctl.state.tool} yuvasına bırakılacak (M6 T0).\n"
@@ -100,14 +116,23 @@ class SlotsPage(QWidget):
             QMessageBox.warning(self, "Ölçüm", "Milde takım yok (T0).")
             return
         cfg, ctl = self.ctl.cfg, self.ctl
+        if not self.confirm(self, "Takım boyu", f"T{ctl.state.tool} sensöre gidip ölçülecek. Devam edilsin mi?"):
+            return
         ctl.run_ops("Takım boyu ölçümü", lambda: Translator(cfg, start_tool=ctl.state.tool).sub_user_1())
 
     def check_empty(self) -> None:
         cfg, ctl = self.ctl.cfg, self.ctl
+        if not self.confirm(self, "İş mili boş mu?", "Mil sensöre inip temas olup olmadığına bakılacak.\n"
+                            "Devam edilsin mi?"):
+            return
         ctl.run_ops("İş mili boş mu?", lambda: Translator(cfg, start_tool=ctl.state.tool).is_empty_tool())
 
     def approach(self) -> None:
-        why = self.ctl.approach_slot(self.selected())
+        s = self.selected()
+        if not self.confirm(self, "Yaklaş", f"Mil T{s} yuvasındaki frezenin alma yüksekliğine inecek (#4001).\n"
+                            "Mil boş ve yuva doğru mu?"):
+            return
+        why = self.ctl.approach_slot(s)
         if why:
             QMessageBox.information(self, "Yaklaş", why)
 

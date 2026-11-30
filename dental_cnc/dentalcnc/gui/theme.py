@@ -62,13 +62,13 @@ QScrollArea {{ border: none; background: transparent; }}
 QWidget#TopBar, QWidget#BottomBar {{ background: #0B0D11; }}
 QWidget#NavBar {{ background: #0B0D11; border-right: 1px solid {LINE}; }}
 QPushButton#NavBtn {{ background: transparent; border: none; border-left: 4px solid transparent; border-radius: 0;
-    padding: 10px 2px; color: {MUTED}; font-size: 9.5pt; min-height: 64px; }}
+    padding: 6px 2px; color: {MUTED}; font-size: 9.5pt; min-height: 54px; }}
 QPushButton#NavBtn:hover {{ background: {PANEL}; }}
 QPushButton#NavBtn:checked {{ background: {PANEL2}; color: {TEXT}; font-weight: 700; border-left: 4px solid {GOLD}; }}
 QFrame#Card {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; }}
 QLabel#CardTitle {{ color: {MUTED}; font-size: 9.5pt; font-weight: 700; letter-spacing: 1px; }}
 QLabel#Big {{ font-family: "Consolas", "DejaVu Sans Mono", monospace; font-weight: 700; }}
-QPushButton#BigBtn {{ border-radius: 10px; font-size: 15pt; font-weight: 800; min-height: 70px; padding: 4px 8px; }}
+QPushButton#BigBtn {{ border-radius: 10px; font-size: 15pt; font-weight: 800; min-height: 62px; padding: 4px 8px; }}
 QPushButton#Chip {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 16px; padding: 4px 14px; font-weight: 700; }}
 QPushButton#Estop {{ background: qradialgradient(cx:0.5, cy:0.45, radius:0.6, fx:0.45, fy:0.35, stop:0 #f87171, stop:0.6 #dc2626, stop:1 #991b1b);
     border: 5px solid #facc15; border-radius: 37px; color: white; font-weight: 900; font-size: 11pt; min-width: 74px; max-width: 74px; min-height: 74px; max-height: 74px; }}
@@ -97,6 +97,7 @@ QTableCornerButton::section {{ background: {PANEL2}; border: none; }}
 QToolTip {{ background: {PANEL2}; color: {TEXT}; border: 1px solid #323946; padding: 6px; border-radius: 6px; }}
 QMenu {{ background: {PANEL}; border: 1px solid #323946; }}
 QMenu::item:selected {{ background: {ACCENT}; }}
+QPushButton#StripBtn {{ padding: 4px 6px; font-size: 10pt; }}
 """
 
 

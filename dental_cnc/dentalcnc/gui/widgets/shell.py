@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
@@ -12,6 +12,49 @@ from ..theme import ERR, GOLD, MUTED, OFF, OK, PREP, RUN, TEXT, WARN
 GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül",
          "Ekim", "Kasım", "Aralık"]
+
+
+class _DeniedHub(QObject):
+    """Pasif düğmeye dokunulunca nedeni yayınlar (ana pencere alt şeritte gösterir; PrimerMill 2)."""
+    denied = Signal(str)
+
+
+DENIED = _DeniedHub()
+
+
+class _ReasonFilter(QObject):
+    """Pasif (disabled) düğmeye gelen dokunuşu yakalar; olay filtresi yalnız o düğmede çalışır."""
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802
+        if ev.type() == QEvent.MouseButtonRelease and not obj.isEnabled():
+            why = getattr(obj, "reason", "") or obj.toolTip()
+            if why:
+                name = getattr(obj, "base_text", "") or obj.text().split("\n")[0].strip(" ⌂↻◎⏏")
+                DENIED.denied.emit(f"{name}: {why}")
+        return False
+
+
+_FILTER = _ReasonFilter()
+
+
+class StripButton(QPushButton):
+    """Bakım şeridi düğmesi: pasifken nedeni ipucunda; dokununca alt şeritte."""
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self.setObjectName("StripBtn")
+        self.base_text = text.strip(" ⌂↻◎⏏")
+        self.reason = ""
+        self.installEventFilter(_FILTER)
+
+    def minimumSizeHint(self):  # noqa: N802 - 1024x768'de 7 dugme sigsin; metin daralir, pencere buyumez
+        from PySide6.QtCore import QSize
+        return QSize(48, 36)
+
+    def set_state(self, enabled: bool, reason: str = "") -> None:
+        self.reason = "" if enabled else reason
+        self.setEnabled(enabled)
+        self.setToolTip(self.reason)
 
 
 class Card(QFrame):
@@ -44,6 +87,7 @@ class BigButton(QPushButton):
         self.base_text, self.icon_txt, self.role = text, icon, role
         self.reason = ""
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.installEventFilter(_FILTER)
         self._apply()
 
     def minimumSizeHint(self):  # noqa: N802 - kucuk ekranda (1024x768) metin kirpilir, pencere buyumez
@@ -51,12 +95,18 @@ class BigButton(QPushButton):
         return QSize(90, 64)
 
     def set_text(self, text: str) -> None:
+        if text == self.base_text:
+            return
         self.base_text = text
         self._apply()
 
     def set_state(self, enabled: bool, reason: str = "") -> None:
-        self.reason = "" if enabled else reason
+        reason = "" if enabled else reason
+        if reason == self.reason and enabled == self.isEnabled():
+            return                              # 250 ms'de bir cagrilir: gereksiz yeniden cizim yok
+        self.reason = reason
         self.setEnabled(enabled)
+        self.setToolTip(reason)
         self._apply()
 
     def _apply(self) -> None:
@@ -100,7 +150,7 @@ class TopBar(QWidget):
         brand.setTextFormat(Qt.RichText)
         h.addWidget(brand)
         self.pill = QLabel()
-        self.pill.setMinimumWidth(300)
+        self.pill.setMinimumWidth(210)
         self.pill.setFixedHeight(56)
         h.addWidget(self.pill)
         self.conn = QPushButton("● Bağlı değil")
@@ -158,6 +208,7 @@ class TopBar(QWidget):
 
 class NavBar(QWidget):
     page_selected = Signal(int)
+    power_clicked = Signal()
     ITEMS = [("▶", "Üretim"), ("⇄", "Takımlar"), ("⌖", "Kalibrasyon"), ("⚙", "Ayarlar"),
              ("✚", "Bakım"), ("☰", "Kayıtlar")]
 
@@ -180,6 +231,12 @@ class NavBar(QWidget):
             v.addWidget(b)
             self.buttons.append(b)
         v.addStretch(1)
+        self.power = StripButton("⏻\nKapat")
+        self.power.setObjectName("NavBtn")
+        self.power.base_text = "Kapat"
+        self.power.setStyleSheet("QPushButton#NavBtn{font-size:9.5pt;}")
+        self.power.clicked.connect(self.power_clicked.emit)
+        v.addWidget(self.power)
         self.buttons[0].setChecked(True)
         self.group.idClicked.connect(self.page_selected.emit)
 

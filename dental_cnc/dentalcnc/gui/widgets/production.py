@@ -25,6 +25,7 @@ def _lab(text: str = "", size: float = 10.5, color: str = TEXT, bold: bool = Fal
 
 class ProductionPage(QWidget):
     go_tools = Signal()
+    release_estop = Signal()          # KİLİDİ KALDIR (ana pencere onay ister)
 
     def __init__(self, ctl, job: JobTab, settings: QSettings, parent=None):
         super().__init__(parent)
@@ -34,7 +35,7 @@ class ProductionPage(QWidget):
         self.show_machine = str(settings.value("ui/koordinat", "is")) == "makine"
         g = QGridLayout(self)
         g.setContentsMargins(10, 8, 10, 6)
-        g.setSpacing(8)
+        g.setSpacing(6)
 
         # ---------------- İŞ kartı
         ic = Card("İş", "▣")
@@ -105,7 +106,7 @@ class ProductionPage(QWidget):
         # ---------------- KONUM kartı
         kc = Card("Konum", "⌖")
         kg = QGridLayout()
-        kg.setSpacing(8)
+        kg.setSpacing(6)
         self.ax = {}
         for i, a in enumerate(AXES):
             cell = QWidget()
@@ -132,9 +133,12 @@ class ProductionPage(QWidget):
         self.ov_lbl.setMinimumWidth(76)
         self.ov_plus = QPushButton("+")
         for b in (self.ov_minus, self.ov_plus):
-            b.setFixedSize(50, 44)
+            b.setFixedSize(50, 40)
             b.setStyleSheet("font-size:18pt; font-weight:800;")
         self.ov_minus.clicked.connect(lambda: self.override(-10))
+        self.ov_lbl.setCursor(Qt.PointingHandCursor)
+        self.ov_lbl.setToolTip("Dokunun: %100")
+        self.ov_lbl.mouseReleaseEvent = lambda _e: self.override(0)
         self.ov_plus.clicked.connect(lambda: self.override(10))
         self.ov_lbl.mouseDoubleClickEvent = lambda e: self.override(0)
         ov.addWidget(self.ov_minus)
@@ -165,22 +169,24 @@ class ProductionPage(QWidget):
         self.b_tool = BigButton("TAKIM", "⇄")
         self.b_clean = BigButton("TEMİZLİK", "✦")
         for b in (self.b_sec, self.b_start, self.b_pause, self.b_stop, self.b_tool, self.b_clean):
-            b.setMinimumHeight(70)
+            b.setMinimumHeight(62)
             row.addWidget(b)
         g.addLayout(row, 2, 0, 1, 3)
 
-        # ---------------- bakım şeridi
+        # ---------------- bakım şeridi (PrimerMill 2: HOME, PARK, RESET/KİLİDİ KALDIR, YENİ BLOK ...)
+        from .shell import StripButton
         row2 = QHBoxLayout()
-        self.s_home = QPushButton("⌂  HOME")
-        self.s_alarm = QPushButton("ALARMI TEMİZLE")
-        self.s_blok = QPushButton("◎  YENİ BLOK")
+        self.s_home = StripButton("⌂  HOME")
+        self.s_park = StripButton("⏏  PARK")
+        self.s_alarm = StripButton("RESET")
+        self.s_blok = StripButton("◎  YENİ BLOK")
         self.s_blok.setStyleSheet(f"QPushButton{{border:2px solid {GOLD}; color:{GOLD}; font-weight:800;}}"
                                   "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}")
-        self.s_resume = QPushButton("↻  KALDIĞI YERDEN…")
-        self.s_report = QPushButton("ANALİZ RAPORU")
-        self.s_stl = QPushButton("PARÇA STL")
-        for b in (self.s_home, self.s_alarm, self.s_blok, self.s_resume, self.s_report, self.s_stl):
-            b.setMinimumHeight(40)
+        self.s_resume = StripButton("↻  KALDIĞI YERDEN…")
+        self.s_report = StripButton("ANALİZ RAPORU")
+        self.s_stl = StripButton("PARÇA STL")
+        for b in (self.s_home, self.s_park, self.s_alarm, self.s_blok, self.s_resume, self.s_report, self.s_stl):
+            b.setMinimumHeight(36)
             b.setMinimumWidth(60)
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             b.setStyleSheet(b.styleSheet() or "font-weight:700;")
@@ -195,14 +201,15 @@ class ProductionPage(QWidget):
         g.setColumnStretch(2, 2)
 
         # ---------------- bağlantılar
-        self.b_sec.clicked.connect(self.job.choose_file)
+        self.b_sec.clicked.connect(self.pick_job)
         self.b_start.clicked.connect(self.start_or_resume)
         self.b_pause.clicked.connect(lambda: (not self.job.paused) and self.job.toggle_pause())
-        self.b_stop.clicked.connect(self.job.stop)
-        self.b_tool.clicked.connect(self.go_tools.emit)
+        self.b_stop.clicked.connect(self.stop)
+        self.b_tool.clicked.connect(self.pick_tool)
         self.b_clean.clicked.connect(self.clean)
         self.s_home.clicked.connect(self.home)
-        self.s_alarm.clicked.connect(self.ctl.unlock)
+        self.s_park.clicked.connect(self.park)
+        self.s_alarm.clicked.connect(self.reset)
         self.s_blok.clicked.connect(self.new_block)
         self.s_resume.clicked.connect(self.job.resume_dialog)
         self.s_report.clicked.connect(self.show_report)
@@ -248,7 +255,16 @@ class ProductionPage(QWidget):
         self.settings.setValue("ui/koordinat", "makine" if machine else "is")
 
     def override(self, step: int) -> None:
+        """İlerleme oranı: −/+ %10 (PrimerMill: %30–%150), dokununca %100; %120 üstü bir kez onay."""
+        if not self.ctl.is_connected:
+            return
         cur = self.ctl.status.feed_ov or 100
+        pend = getattr(self, "_ov_pend", None)          # hızlı art arda basış: rapor gelmeden önceki hedef
+        if pend and time.monotonic() - pend[1] < 1.0:
+            cur = pend[0]
+        if step and not 30 <= cur + step <= 150:
+            self.ctl.log.emit("warn", f"İlerleme oranı %30–%150 arasında olmalı (şu an %{cur})")
+            return
         if step > 0 and cur + step > 120 and not getattr(self, "_ov_ok", False):
             if not self.confirm(self, "İlerleme oranı", f"İlerleme %{cur + step} olacak (%120 üstü). "
                                 "Frez kırılabilir. Emin misiniz?"):
@@ -256,15 +272,91 @@ class ProductionPage(QWidget):
             self._ov_ok = True
         if step <= 0 and cur + step <= 120:
             self._ov_ok = False
+        self._ov_pend = (cur + step if step else 100, time.monotonic())
         self.ctl.feed_override(step)
 
     def home(self) -> None:
-        if self.confirm(self, "HOME", "Tüm eksenler sıfırlanacak (Z, X, Y, A, B).\n"
-                        "Çalışma alanının boş olduğundan emin misiniz?"):
+        if self.ctl.is_moving() or self.ctl.worker.busy:
+            self.ctl.log.emit("warn", "HOME: makine hareket ediyor, önce DURDUR")
+            return
+        if self.confirm(self, "HOME", "Tüm eksenler referansa gidecek (önce Z, sonra X Y, sonra A B).\n"
+                        "Çalışma alanı boş, kapak kapalı mı?"):
             self.ctl.home()
 
     def clean(self) -> None:
-        self.ctl.clean_or_park()
+        if self.confirm(self, "TEMİZLİK", "Z en üste çıkacak, kol yatay konuma gelecek (disk temizliği).\n"
+                        "Devam edilsin mi?"):
+            self.ctl.clean()
+
+    def park(self) -> None:
+        if self.confirm(self, "PARK", "Z en üste çıkacak, makine park konumuna (G30) gidecek.\n"
+                        "Devam edilsin mi?"):
+            self.ctl.park()
+
+    def reset(self) -> None:
+        """RESET (alarmda / takıldığında) ya da ACİL STOP basılıyken KİLİDİ KALDIR."""
+        if self.ctl.estop:
+            self.release_estop.emit()
+            return
+        if (self.job.running or self.ctl.worker.busy) and not self.confirm(
+                self, "RESET", "Süren iş/işlem kesilecek, makine yavaşlayarak durup sıfırlanacak.\n"
+                "Devam edilsin mi?"):
+            return
+        self.ctl.reset_machine()
+
+    def stop(self) -> None:
+        """DURDUR: iş varsa onaylı durdurur (kaldığı yer kaydedilir); iş yoksa süren işlemi
+        (HOME, takım değişimi, park ...) hemen keser."""
+        if self.job.running:
+            if self.confirm(self, "DURDUR", "İş durdurulacak. Kaldığı yer kaydedilir; KALDIĞI YERDEN ile "
+                            "devam edebilirsiniz.\nDurdurulsun mu?"):
+                self.job.stop()
+            return
+        self.ctl.stop_motion()
+
+    def pick_tool(self) -> None:
+        """TAKIM: T1–T6 / BOŞALT (T0) seçimi ve takım değişimi (PrimerMill 2 Diyalog.TakimSec)."""
+        from .primer_dialogs import ToolPickDialog
+        st, auto = self.ctl.state, not self.ctl.cfg.manual_tool_change
+        names = {t: st.tool_info(t)["name"] for t in range(1, 7)}
+        absent = {t for t in range(1, 7) if auto and not st.tool_info(t)["present"]}
+        dlg = ToolPickDialog(st.tool, names, absent, self)
+        r = dlg.exec()
+        if r == 2:
+            self.go_tools.emit()
+            return
+        if r != ToolPickDialog.Accepted or dlg.choice is None:
+            return
+        self.change_tool(dlg.choice)
+
+    def change_tool(self, t: int) -> None:
+        cur = self.ctl.state.tool
+        if t == 0:
+            if not self.confirm(self, "Frezi bırak", f"T{cur} yuvasına bırakılacak (T0 M6).\n"
+                                "Yuvası boş mu, kompresör açık mı?"):
+                return
+            self.ctl.run_lines("Frezi bırak (T0)", ["T0 M6"])
+        else:
+            if not self.confirm(self, "Takım değiştir", f"T{cur} → T{t} takım değişimi yapılacak.\n"
+                                "Kompresör açık mı?"):
+                return
+            self.ctl.run_lines(f"Takım değiştir T{cur} → T{t}", [f"T{t} M6"])
+
+    def pick_job(self) -> None:
+        """İŞ SEÇ: dokunmatik liste (iş klasörleri), GÖZAT… ile Windows dosya seçici."""
+        from .primer_dialogs import JobPickDialog
+        base = Path(self.ctl.cfg.path).parent if self.ctl.cfg.path else Path.home()
+        folders = [base / "isler", self.settings.value("job/dir", "")]
+        if self.job.path:
+            folders.append(self.job.path.parent)
+        dlg = JobPickDialog([Path(f) for f in folders if f], self)
+        if dlg.exec() != JobPickDialog.Accepted:
+            return
+        if dlg.browse:
+            self.job.choose_file()
+        elif dlg.path:
+            self.settings.setValue("job/dir", str(dlg.path.parent))
+            self.job.load_file(dlg.path)
 
     def start_or_resume(self) -> None:
         job = self.job
@@ -414,10 +506,15 @@ class ProductionPage(QWidget):
         self.ov_lbl.setText(f"%{ovp}")
         self.ov_lbl.setStyleSheet(f"font-size:17pt; font-weight:800; font-family:Consolas,monospace; color:"
                                   f"{ERR if ovp > 120 else OK if ovp != 100 else TEXT};")
-        # izinler
+        # izinler (PrimerMill 2 izin tablosu: pasif düğmede neden yazar, dokununca alt şeritte)
         why_job = "iş sürerken kapalı"
         nocon = "kart bağlı değil"
         es = "ACİL STOP basılı"
+        moving = ctl.is_moving()
+        task = busy and not running
+        motion_ok = con and not running and not estop and not busy and not moving
+        motion_why = (es if estop else nocon if not con else why_job if running else
+                      "işlem sürüyor" if task else "makine hareket ediyor")
         self.b_sec.set_state(not running, why_job)
         if running and paused:
             self.b_start.set_text("DEVAM")
@@ -430,16 +527,36 @@ class ProductionPage(QWidget):
                       "makine meşgul")
             self.b_start.set_state(ok, reason)
         self.b_pause.set_state(running and not paused, "duraklatılmış" if paused else "iş yok")
-        self.b_stop.set_state(running, "iş yok")
-        self.b_tool.set_state(not running, why_job)
-        self.b_clean.set_text("PARK" if ctl.clean_stage else "TEMİZLİK")
-        self.b_clean.set_state(con and not running and not estop and not busy,
-                               es if estop else nocon if not con else why_job)
-        for b in (self.s_home, self.s_blok):
-            b.setEnabled(con and not running and not estop and not busy)
-        self.s_alarm.setEnabled(con and not running)
-        self.s_resume.setEnabled(job.can_start())
-        self.s_report.setEnabled(job.report is not None)
-        self.s_stl.setEnabled(job.report is not None and not job.stock_busy and not running)
+        # DURDUR: iş sürerken ya da HOME / takım değişimi / park gibi bir işlem sürerken
+        stoppable = running or (con and (busy or moving) and not estop)
+        self.b_stop.set_text("DURDUR" if running or not stoppable else "İŞLEMİ DURDUR")
+        self.b_stop.set_state(stoppable, es if estop else "iş / işlem yok")
+        self.b_tool.set_state(motion_ok, motion_why)
+        self.b_clean.set_text("TEMİZLİK")
+        self.b_clean.set_state(motion_ok, motion_why)
+        self.s_home.set_state(motion_ok, motion_why)
+        self.s_park.set_state(motion_ok, motion_why)
+        self.s_blok.set_state(motion_ok, motion_why)
+        need_home = con and not ctl.homed and not estop
+        if getattr(self, "_home_gold", None) != need_home:
+            self._home_gold = need_home
+            self.s_home.setText("⌂  HOME GEREKLİ" if need_home else "⌂  HOME")
+            self.s_home.setStyleSheet(f"QPushButton{{border:2px solid {GOLD}; color:{GOLD}; font-weight:800;}}"
+                                      "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}"
+                                      if need_home else "font-weight:700;")
+        alarm = ctl.status.state.startswith("Alarm")
+        akey = "estop" if estop else "alarm" if alarm else "normal"
+        if getattr(self, "_akey", None) != akey:
+            self._akey = akey
+            self.s_alarm.setText({"estop": "KİLİDİ KALDIR", "alarm": "RESET · ALARM", "normal": "RESET"}[akey])
+            self.s_alarm.setStyleSheet(
+                f"QPushButton{{background:{ERR}; color:white; font-weight:800;}}" if akey == "estop" else
+                f"QPushButton{{border:2px solid {ERR}; color:{ERR}; font-weight:800;}}" if akey == "alarm" else
+                "font-weight:700;")
+        self.s_alarm.set_state(estop or con, nocon)
+        self.s_resume.set_state(job.can_start(), why_job if running else "yarım iş yok / kart bağlı değil")
+        self.s_report.set_state(job.report is not None, "önce iş seçin")
+        self.s_stl.set_state(job.report is not None and not job.stock_busy and not running,
+                             why_job if running else "hesaplanıyor" if job.stock_busy else "önce iş seçin")
         for b in (self.ov_minus, self.ov_plus):
             b.setEnabled(con)

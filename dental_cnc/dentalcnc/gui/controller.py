@@ -327,17 +327,72 @@ class MachineController(QObject):
         if self.grbl is not None:
             self.grbl.realtime(cmd)
 
+    MOVING = ("Run", "Jog", "Home")
+
+    def is_moving(self) -> bool:
+        return self.status.state.startswith(self.MOVING)
+
     def home(self) -> None:
+        """HOME (PrimerMill: CncReset + home_all): tutuk/duraklatilmis durumdan once reset, sonra $H.
+        DURDUR ile iptal edilebilir (kart ALARM:6 verir, HOME gerekli kalir)."""
         if self._blocked("HOME"):
             return
+        self.last_slot = None
+        self.clean_stage = 0
 
         def task():
             g = self._require()
+            st = self.status.state
+            if st.startswith(("Hold", "Door", "Run", "Jog")):
+                self._stop_sequence(g, log=False)    # yavaslayarak dur + reset (surucular hazir)
+                g.wait_welcome(2.0)
             g.alarm = None
             self.homed = False
             g.command("$H", timeout=300)
             self.homed = True
+            self.log.emit("ok", "HOME tamamlandı")
         self.worker.submit("Homing (tüm eksenler)", task)
+
+    def reset_machine(self) -> None:
+        """RESET (PrimerMill Btn-Reset): calisan isi/islemi keser, yavaslayarak durur, karti sifirlar,
+        alarm kilidini acar ($X). Konum korunur; alarm konum kaybindan geldiyse HOME gerekli kalir.
+        ACIL STOP kilidi bununla kalkmaz (KILIDI KALDIR)."""
+        if self.grbl is None:
+            return
+        if self.runner is not None:
+            self.runner.abort()
+            self._pause_answer = False
+            self._pause_evt.set()
+        self.last_slot = None
+        self.clean_stage = 0
+        g = self.grbl
+
+        def seq():
+            try:
+                self._stop_sequence(g, log=False)
+                g.wait_welcome(2.0)
+                time.sleep(0.2)
+                if self.status.state.startswith("Alarm") or g.alarm:
+                    g.alarm = None
+                    g.command("$X", timeout=5)
+                self.log.emit("ok", "RESET: kart sıfırlandı" + ("" if self.homed else " · HOME gerekli"))
+            except Exception as e:
+                self.log.emit("error", f"RESET sırasında hata: {e}")
+        threading.Thread(target=seq, daemon=True).start()
+
+    def stop_motion(self) -> None:
+        """DURDUR (is yokken): suren islemi (HOME, takim degisimi, park, jog...) keser."""
+        if self.runner is not None:
+            self.abort_job()
+            return
+        g = self.grbl
+        if g is None:
+            return
+        homing = self.status.state.startswith("Home")
+        threading.Thread(target=self._stop_sequence, args=(g,), daemon=True).start()
+        if homing:
+            self.homed = False
+        self.log.emit("warn", "DURDUR: işlem durduruluyor")
 
     def unlock(self) -> None:
         def task():
@@ -429,19 +484,28 @@ class MachineController(QObject):
         self.worker.submit(name, task)
 
     # ------------------------------------------- konumlar / yuvalar
-    def clean_or_park(self) -> str:
-        """1. basis TEMIZLIK: Z en ust, kol yatay (G54 A/B). 2. basis PARK: Z ust + G30."""
+    def clean(self) -> None:
+        """TEMIZLIK: Z en ust, kol yatay (G54 A/B) - disk/talas temizligi icin."""
         cfg = self.cfg
         tr = Translator(cfg, start_tool=self.state.tool)
         g54 = cfg.positions["g54"]
-        if self.clean_stage == 0:
-            ops = [tr.g53(Z=cfg.safe_z), tr.g53(A=g54["A"], B=g54["B"])]
-            self.run_ops("Temizlik konumu", lambda: ops)
-            self.clean_stage = 1
-            return "temizlik"
+        ops = [tr.g53(Z=cfg.safe_z), tr.g53(A=g54["A"], B=g54["B"])]
+        self.run_ops("Temizlik konumu", lambda: ops)
+        self.clean_stage = 1
+
+    def park(self) -> None:
+        """PARK: Z ust + G30 (park konumu)."""
+        tr = Translator(self.cfg, start_tool=self.state.tool)
         ops = list(tr.go_g30())
         self.run_ops("Park (G30)", lambda: ops)
         self.clean_stage = 0
+
+    def clean_or_park(self) -> str:
+        """Eski tek dugme davranisi (1. basis TEMIZLIK, 2. basis PARK); uyumluluk icin."""
+        if self.clean_stage == 0:
+            self.clean()
+            return "temizlik"
+        self.park()
         return "park"
 
     def slot_target(self, slot: str) -> Optional[dict]:
@@ -597,17 +661,19 @@ class MachineController(QObject):
                 threading.Thread(target=self._stop_sequence, args=(g,), daemon=True).start()
             self.log.emit("warn", "DURDUR: iş durduruluyor (yavaşlayarak durma, sonra reset)")
 
-    def _stop_sequence(self, g: GrblClient, timeout: float = 3.0) -> None:
+    def _stop_sequence(self, g: GrblClient, timeout: float = 3.0, log: bool = True) -> None:
         try:
-            g.realtime(RT_HOLD)
-            t0 = time.time()
-            while time.time() - t0 < timeout:
-                st = self.status.state
-                if st in ("Hold:0", "Idle") or st.startswith("Alarm"):
-                    break
-                time.sleep(0.05)
+            if not self.status.state.startswith("Home"):     # homing'de feed hold etkisiz: dogrudan reset
+                g.realtime(RT_HOLD)
+                t0 = time.time()
+                while time.time() - t0 < timeout:
+                    st = self.status.state
+                    if st in ("Hold:0", "Idle") or st.startswith("Alarm"):
+                        break
+                    time.sleep(0.05)
             g.reset()
-            self.log.emit("warn", "DURDUR: iş durduruldu, spindle kapatıldı (konum korundu)")
+            if log:
+                self.log.emit("warn", "DURDUR: durduruldu, spindle kapatıldı (konum korundu)")
         except Exception as e:
             self.log.emit("error", f"DURDUR sırasında hata: {e}")
 

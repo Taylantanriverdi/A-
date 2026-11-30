@@ -40,3 +40,17 @@ Makinenin çalışma şekli (takım değişimi makroları, ölçüm, G92 ile boy
 - **Disk kalibrasyonu (kumpasla, 5 adım)** ve **Otomatik kalibrasyon (iletken temas, 18 nokta, Gauss-Newton)**: henüz taşınmadı. Prob verisinin grblHAL'den toplanması (G38 sonuçları) ile yapılabilir; ayrı iş olarak önerilir.
 - **Uzaktan erişim (telefon portalı, PIN)**: taşınmadı. Canlı 3B sayfası yalnız bu bilgisayarda (127.0.0.1) açılır.
 - **Kiosk / Windows başlangıç görevi**: taşınmadı.
+
+## Düğmeler (PrimerMill 2 ile birebir davranış)
+| Düğme | PrimerMill 2 | DentalMill (önce → şimdi) |
+|---|---|---|
+| HOME | Onaylı; acil stop/bağlantı/çalışıyor kontrolü; önce CncReset sonra home_all; home yoksa altın kenar | Önce: yalnız `$H`. Şimdi: onay, hareket sürüyorsa reddeder, tutuk/duraklatılmış durumdan önce yavaşlayıp reset, sonra `$H`; HOME yoksa altın kenarlı **HOME GEREKLİ**; **İŞLEMİ DURDUR** ile iptal |
+| RESET (ALARMI TEMİZLE) | CncReset; çalışırken onay; acil stopta KİLİDİ KALDIR olur; panel durumunu sıfırlar | Önce: yalnız `$X`. Şimdi: süren iş/işlemi keser, yavaşlayarak durup kartı sıfırlar, alarmı açar; alarmda kırmızı **RESET · ALARM**; ACİL STOP'ta **KİLİDİ KALDIR** |
+| DURDUR | Onaylı (KU-02); yalnız iş | Önce: onaysız, yalnız iş. Şimdi: işte onaylı; iş yokken HOME / takım değişimi / park sürerken **İŞLEMİ DURDUR** olur ve hemen keser |
+| TEMİZLİK / PARK | TEMİZLİK ve ayrı PARK düğmesi, ikisi de onaylı | Önce: tek düğme (1. basış temizlik, 2. park), onaysız. Şimdi: ayrı **PARK** düğmesi, ikisi onaylı |
+| TAKIM | T1–T6 + BOŞALT (T0) seçimi, onaylı değişim | Önce: Takımlar sayfasına gidiyordu. Şimdi: seçim penceresi (milde olan / magazinde olmayan pasif) + onay; TAKIMLAR SAYFASI kısayolu |
+| İŞ SEÇ | Dokunmatik liste (İŞLER), GÖZAT… | Önce: Windows dosya penceresi. Şimdi: en yeni üstte dokunmatik liste + GÖZAT… |
+| İlerleme oranı | %30–%150, yüzdeye dokun = %100 | Şimdi aynı (art arda hızlı basışta da sınır korunur) |
+| Pasif düğme | Altında neden, ipucu, dokununca alt şeritte | Büyük düğmeler + bakım şeridi + Kapat: neden ipucunda, dokununca alt şeritte |
+| Takımlar düğmeleri | AL/ÖLÇ/AŞINMA/BOŞ MU/YUKARI normal onay; YUVAYA GİT/YAKLAŞ tehlikeli onay | Önce: yalnız PENS AÇ ve FREZİ BIRAK onaylıydı. Şimdi hepsi onaylı |
+| Kapat (sol menü altı) | PROGRAM / BİLGİSAYAR KAPAT / YENİDEN BAŞLAT; iş sürerken pasif | Eklendi (demo'da bilgisayar kapatılmaz) |

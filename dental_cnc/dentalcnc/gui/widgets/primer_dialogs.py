@@ -202,3 +202,120 @@ class BlokDialog(QDialog):
         from ...blok import metni_temizle
         return {"metin": metni_temizle(self.name.text()), "kalinlik": self.thick.value(),
                 "derin": self.depth.value(), "konum": self.side.currentData(), "takim": self.tool.value()}
+
+
+class ToolPickDialog(QDialog):
+    """TAKIM (PrimerMill 2 Diyalog.TakimSec): T1–T6 ve BOŞALT (T0). choice: 0–6, None = vazgeç."""
+
+    def __init__(self, current: int, names: dict, absent: set, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Takım değiştir")
+        self.setMinimumWidth(620)
+        self.choice = None
+        v = QVBoxLayout(self)
+        head = QLabel(f"İş milinde: {'T' + str(current) if current else 'boş'}  ·  hangi takım alınsın?")
+        head.setStyleSheet("font-size:14pt; font-weight:800;")
+        v.addWidget(head)
+        g = QGridLayout()
+        g.setSpacing(10)
+        self.buttons = {}
+        for i, t in enumerate(range(1, 7)):
+            name = names.get(t, "")
+            sub = "İŞ MİLİNDE" if t == current else "MAGAZİNDE YOK" if t in absent else (name or "hazır")
+            b = QPushButton(f"T{t}\n{sub}")
+            b.setMinimumHeight(78)
+            b.setEnabled(t != current and t not in absent)
+            b.setStyleSheet(f"QPushButton{{font-size:13pt; font-weight:800; border:2px solid {GOLD}; border-radius:10px;}}"
+                            "QPushButton:disabled{border:1px solid #2a2f38; color:#5b6372;}")
+            b.clicked.connect(lambda _=False, n=t: self._pick(n))
+            g.addWidget(b, i // 3, i % 3)
+            self.buttons[t] = b
+        v.addLayout(g)
+        self.empty = _btn("BOŞALT (T0)  ·  frezi yuvasına bırak", "#3a2f0b", GOLD)
+        self.empty.setEnabled(current != 0)
+        self.empty.clicked.connect(lambda: self._pick(0))
+        v.addWidget(self.empty)
+        row = QHBoxLayout()
+        self.page = QPushButton("TAKIMLAR SAYFASI ›")
+        self.page.setMinimumHeight(48)
+        self.page.clicked.connect(lambda: self.done(2))
+        row.addWidget(self.page)
+        row.addStretch(1)
+        cancel = _btn("VAZGEÇ", "#2a2f38")
+        cancel.setDefault(True)
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        v.addLayout(row)
+
+    def _pick(self, n: int) -> None:
+        self.choice = n
+        self.accept()
+
+
+class JobPickDialog(QDialog):
+    """İŞ SEÇ (PrimerMill 2 Diyalog.ListeSec): iş klasörlerindeki .nc dosyaları, en yeni üstte;
+    GÖZAT… Windows dosya seçicisini açar. path: seçilen dosya; browse: GÖZAT'a basıldı."""
+
+    EXT = (".nc", ".cnc", ".tap", ".gcode", ".ngc")
+
+    def __init__(self, folders: list, parent=None, limit: int = 200):
+        super().__init__(parent)
+        from pathlib import Path
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem
+        import time as _t
+        self.setWindowTitle("İş seç")
+        self.resize(720, 560)
+        self.path = None
+        self.browse = False
+        v = QVBoxLayout(self)
+        head = QLabel("İş seçin (en yeni üstte)")
+        head.setStyleSheet("font-size:14pt; font-weight:800;")
+        v.addWidget(head)
+        files, seen = [], set()
+        for d in folders:
+            try:
+                for f in Path(d).iterdir():
+                    if f.suffix.lower() in self.EXT and f.is_file() and f.resolve() not in seen:
+                        seen.add(f.resolve())
+                        files.append(f)
+            except OSError:
+                continue
+        files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+        self.files = files[:limit]
+        self.list = QListWidget()
+        self.list.setStyleSheet("QListWidget{font-size:12.5pt;} QListWidget::item{padding:10px 8px;}")
+        for f in self.files:
+            when = _t.strftime("%d.%m.%Y %H:%M", _t.localtime(f.stat().st_mtime))
+            it = QListWidgetItem(f"{f.name}\n    {when}  ·  {f.stat().st_size / 1e6:.1f} MB  ·  {f.parent}")
+            self.list.addItem(it)
+        if not self.files:
+            self.list.addItem("İş klasörlerinde .nc dosyası yok: GÖZAT… ile seçin")
+            self.list.setEnabled(False)
+        else:
+            self.list.setCurrentRow(0)
+        self.list.itemDoubleClicked.connect(lambda _it: self._ok())
+        v.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        br = QPushButton("GÖZAT…")
+        br.setMinimumHeight(52)
+        br.clicked.connect(self._browse)
+        row.addWidget(br)
+        row.addStretch(1)
+        cancel = _btn("VAZGEÇ", "#2a2f38")
+        cancel.clicked.connect(self.reject)
+        self.ok = _btn("SEÇ", "#166534")
+        self.ok.setEnabled(bool(self.files))
+        self.ok.clicked.connect(self._ok)
+        row.addWidget(cancel)
+        row.addWidget(self.ok)
+        v.addLayout(row)
+
+    def _ok(self) -> None:
+        i = self.list.currentRow()
+        if 0 <= i < len(self.files):
+            self.path = self.files[i]
+            self.accept()
+
+    def _browse(self) -> None:
+        self.browse = True
+        self.accept()

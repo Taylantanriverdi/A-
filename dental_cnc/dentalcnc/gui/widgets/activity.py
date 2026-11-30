@@ -25,7 +25,7 @@ class ActivityView(QWidget):
         self.timer = QTimer(self)
         self.timer.setInterval(100)
         self.timer.timeout.connect(self.update)
-        self.setMinimumSize(200, 120)
+        self.setMinimumSize(200, 80)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     # ------------------------------------------------------------ durum
