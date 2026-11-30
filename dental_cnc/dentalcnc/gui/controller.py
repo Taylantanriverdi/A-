@@ -83,6 +83,7 @@ class MachineController(QObject):
     job_progress = Signal(int)             # kaynak satir
     conn_lost = Signal(str)                # baglanti koptu (okuma is parcacigindan)
     task_done = Signal(str, bool, str)     # gorev bitti (ad, basarili, hata) - ana is parcaciginda
+    calib_points = Signal(object)          # oto kalibrasyon olcumleri {ad: is Z}
     job_finished = Signal(bool, str)       # basarili, mesaj
     tool_changed = Signal(int)
     pause_requested = Signal(str, int)     # metin, kod (ana is parcacigina)
@@ -486,6 +487,91 @@ class MachineController(QObject):
             r.resume()
         else:
             self.realtime(RT_RESUME)
+
+    # ------------------------------------------------- oto kalibrasyon (dokunmatik pin)
+    CAL_R_MAX = 41.0          # disk yaricapi 49: kenar/tutucu payi (bu sinir asilmaz)
+    CAL_DEPTH_MAX = 8.0       # baslangictan en fazla bu kadar asagi prob
+
+    @staticmethod
+    def calib_layout(r: float) -> list:
+        """Merkez ve saat 3-6-9-12 (disk koordinati; on = +Y, saat 6)."""
+        return [("merkez", 0.0, 0.0), ("saat 3", r, 0.0), ("saat 6", 0.0, r),
+                ("saat 9", -r, 0.0), ("saat 12", 0.0, -r)]
+
+    def calib_check(self, cx: float, cy: float, r: float, z_start: float) -> str:
+        """Olcum baslamadan guvenlik kontrolu; bos dize = uygun."""
+        if not self.is_connected:
+            return "kart bağlı değil"
+        if self.estop or self.hw_estop:
+            return "ACİL STOP basılı"
+        if not self.homed:
+            return "önce HOME yapın"
+        if not (5.0 <= r <= self.CAL_R_MAX):
+            return f"ölçüm yarıçapı 5–{self.CAL_R_MAX:g} mm olmalı (blok sınırı aşılmaz)"
+        if (cx * cx + cy * cy) ** 0.5 + r > self.CAL_R_MAX + 1e-6:
+            return f"merkez disk merkezinden {(cx * cx + cy * cy) ** 0.5:.1f} mm kaçık: noktalar sınırı aşar"
+        st = self.status
+        if not st.mpos:
+            return "konum bilinmiyor"
+        wco = st.wco
+        for name, dx, dy in self.calib_layout(r):
+            for a, v in (("X", cx + dx), ("Y", cy + dy)):
+                m = v + wco.get(a, 0.0)
+                lo = self.cfg.mach(a, self.cfg.axes[a]["min"])
+                hi = self.cfg.mach(a, self.cfg.axes[a]["max"])
+                if not lo <= m <= hi:
+                    return f"{name}: {a} makine limiti dışında ({m:.2f}, sınır {lo:.1f}…{hi:.1f})"
+        zm = z_start + wco.get("Z", 0.0)
+        if zm - self.CAL_DEPTH_MAX < self.cfg.mach("Z", self.cfg.axes["Z"]["min"]):
+            return "Z başlangıcı çok aşağıda (Z limiti)"
+        return ""
+
+    def calibrate_probe(self, cx: float, cy: float, r: float, z_start: float,
+                        f_fast: float = 60.0, f_slow: float = 15.0) -> None:
+        """Pin ile 5 noktaya dokunur (merkez + saat 3-6-9-12); sonuc calib_points ile gelir.
+        Her nokta: guvenli Z -> XY -> baslangic Z -> G38.2 hizli -> 0.8 yukari -> G38.2 yavas -> geri."""
+        why = self.calib_check(cx, cy, r, z_start)
+        if why:
+            self.log.emit("error", f"Oto kalibrasyon başlamadı: {why}")
+            return
+        if self._blocked("Oto kalibrasyon"):
+            return
+        safe = self.cfg.mach("Z", self.cfg.safe_z)
+        pts = self.calib_layout(r)
+
+        def task():
+            g = self._require()
+            res = {}
+            try:
+                g.command("M5")
+                g.command(f"G53 G0 Z{safe:.4f}")
+                g.command("G90 G0 A0 B0")                 # disk duz
+                for name, dx, dy in pts:
+                    g.command(f"G90 G0 X{cx + dx:.4f} Y{cy + dy:.4f}")
+                    g.command(f"G90 G0 Z{z_start:.4f}")
+                    g.last_probe = None
+                    g.command(f"G91 G38.2 Z-{self.CAL_DEPTH_MAX:.3f} F{f_fast:.0f}")
+                    g.command("G90")
+                    if not (g.last_probe and g.last_probe.success):
+                        raise GrblError(f"{name}: temas olmadı (pin/blok iletkenliği, kablo)")
+                    g.command("G91 G0 Z0.8")
+                    g.last_probe = None
+                    g.command(f"G91 G38.2 Z-1.6 F{f_slow:.0f}")
+                    g.command("G90")
+                    if not (g.last_probe and g.last_probe.success):
+                        raise GrblError(f"{name}: hassas temas olmadı")
+                    wco_z = g.query_status().wco.get("Z", 0.0)
+                    res[name] = g.last_probe.pos["Z"] - wco_z
+                    self.log.emit("info", f"Kalibrasyon {name}: Z {res[name]:.3f}")
+                    g.command(f"G90 G0 Z{z_start:.4f}")
+            finally:
+                try:
+                    g.command("G90")
+                    g.command(f"G53 G0 Z{safe:.4f}")
+                except GrblError:
+                    pass
+            self.calib_points.emit({"points": res, "r": r, "cx": cx, "cy": cy})
+        self.worker.submit("Oto kalibrasyon (pin)", task)
 
     def jog(self, axis: str, distance: float, feed: float) -> None:
         if self.job_active or self.grbl is None or self._blocked("Jog"):

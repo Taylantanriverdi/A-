@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QDoubleSpinBox, QGridLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
@@ -24,6 +25,9 @@ PARAMS = [
     (4033, "Manuel değişim noktası Z (0 = en üst)"),
 ]
 
+KB_STEPS = (0.01, 0.1, 1.0, 5.0, 10.0)
+KB_FEED = {"X": 600.0, "Y": 600.0, "Z": 400.0, "A": 1200.0, "B": 1800.0}
+
 VAR_NAMES = {4010: "Yuva X", 4017: "Yuva A", 4018: "Yuva B", 4020: "Sensör X", 4021: "Sensör Y",
              4031: "Değişim X", 4032: "Değişim Y", 4033: "Değişim Z"}
 for _t in range(1, 7):
@@ -39,6 +43,116 @@ class CalibrationTab(QScrollArea):
         body = QWidget()
         self.setWidget(body)
         v = QVBoxLayout(body)
+
+        # ================= KLAVYE JOG (açılınca ok tuşlarıyla XYZAB)
+        kbox = QGroupBox("Klavye ile hareket")
+        kl = QVBoxLayout(kbox)
+        krow = QHBoxLayout()
+        self.kb_btn = QPushButton("⌨  KLAVYE JOG: KAPALI")
+        self.kb_btn.setCheckable(True)
+        self.kb_btn.setMinimumHeight(44)
+        self.kb_btn.toggled.connect(self._kb_toggle)
+        krow.addWidget(self.kb_btn)
+        krow.addWidget(QLabel("Adım:"))
+        self.kb_steps = []
+        from PySide6.QtWidgets import QButtonGroup
+        self.kb_group = QButtonGroup(self)
+        for i, st in enumerate(KB_STEPS):
+            b = QPushButton(f"{i + 1}: {st:g}")
+            b.setCheckable(True)
+            b.setMinimumHeight(36)
+            self.kb_group.addButton(b, i)
+            krow.addWidget(b)
+            self.kb_steps.append(b)
+        self.kb_steps[2].setChecked(True)
+        kl.addLayout(krow)
+        self.kb_help = QLabel("← → X    ↑ ↓ Y    PgUp/PgDn Z    Home/End A    Insert/Delete B    "
+                              "1–5 adım (mm / derece)    Esc = ACİL STOP")
+        self.kb_help.setStyleSheet("color:#9AA0AA;")
+        kl.addWidget(self.kb_help)
+        self.kb_pos = QLabel("")
+        self.kb_pos.setStyleSheet("font-family:Consolas,monospace; font-size:12pt;")
+        kl.addWidget(self.kb_pos)
+        v.addWidget(kbox)
+        self._kb_shortcuts = []
+        for key, axis, sgn in (("Left", "X", -1), ("Right", "X", 1), ("Down", "Y", -1), ("Up", "Y", 1),
+                               ("PgDown", "Z", -1), ("PgUp", "Z", 1), ("End", "A", -1), ("Home", "A", 1),
+                               ("Delete", "B", -1), ("Insert", "B", 1)):
+            sc = QShortcut(QKeySequence(key), self)
+            sc.setContext(Qt.WidgetWithChildrenShortcut)
+            sc.setAutoRepeat(True)
+            sc.setEnabled(False)
+            sc.activated.connect(lambda a=axis, s=sgn: self._kb_jog(a, s))
+            self._kb_shortcuts.append(sc)
+        for i in range(len(KB_STEPS)):
+            sc = QShortcut(QKeySequence(str(i + 1)), self)
+            sc.setContext(Qt.WidgetWithChildrenShortcut)
+            sc.setEnabled(False)
+            sc.activated.connect(lambda n=i: self.kb_steps[n].setChecked(True))
+            self._kb_shortcuts.append(sc)
+
+        # ================= OTO KALİBRASYON (dokunmatik pin)
+        abox = QGroupBox("Oto kalibrasyon · dokunmatik pin (merkez + saat 3-6-9-12)")
+        ag = QGridLayout(abox)
+        ag.addWidget(QLabel("Blok kalınlığı:"), 0, 0)
+        from PySide6.QtWidgets import QComboBox
+        self.cal_t = QComboBox()
+        for t in (10.0, 12.0, 18.0):
+            self.cal_t.addItem(f"{t:g} mm", t)
+        self.cal_t.setCurrentIndex(2)
+        ag.addWidget(self.cal_t, 0, 1)
+        ag.addWidget(QLabel("Ölçüm yarıçapı:"), 0, 2)
+        self.cal_r = QDoubleSpinBox()
+        self.cal_r.setRange(5.0, ctl.CAL_R_MAX)
+        self.cal_r.setDecimals(1)
+        self.cal_r.setValue(35.0)
+        self.cal_r.setSuffix(f" mm (en çok {ctl.CAL_R_MAX:g})")
+        ag.addWidget(self.cal_r, 0, 3)
+        self.cal_probe = QLabel("PROB: —")
+        self.cal_probe.setAlignment(Qt.AlignCenter)
+        self.cal_probe.setMinimumHeight(36)
+        ag.addWidget(self.cal_probe, 0, 4)
+        self.cal_measure = QPushButton("1  PİN BOYUNU ÖLÇ (sensör)")
+        self.cal_center = QPushButton("2  MERKEZ = ŞU ANKİ KONUM")
+        self.cal_run = QPushButton("3  ÖLÇÜMÜ BAŞLAT")
+        self.cal_apply = QPushButton("4  UYGULA (yedekli)")
+        self.cal_undo = QPushButton("GERİ AL")
+        for i, b in enumerate((self.cal_measure, self.cal_center, self.cal_run, self.cal_apply, self.cal_undo)):
+            b.setMinimumHeight(42)
+            ag.addWidget(b, 1, i)
+        self.cal_run.setProperty("role", "primary")
+        self.cal_info = QLabel("Pini takın, PİN BOYUNU ÖLÇ'e basın. Sonra klavye jog ile pini bloğun ortasına, "
+                               "yüzeyin 1–5 mm üstüne getirip MERKEZ'e basın.")
+        self.cal_info.setWordWrap(True)
+        ag.addWidget(self.cal_info, 2, 0, 1, 5)
+        self.cal_table = QTableWidget(5, 2)
+        self.cal_table.setHorizontalHeaderLabels(["Nokta", "Üst yüz Z (iş)"])
+        self.cal_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.cal_table.verticalHeader().setVisible(False)
+        self.cal_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.cal_table.setMaximumHeight(190)
+        ag.addWidget(self.cal_table, 3, 0, 1, 2)
+        self.cal_result = QLabel("")
+        self.cal_result.setWordWrap(True)
+        self.cal_result.setTextFormat(Qt.RichText)
+        self.cal_result.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        ag.addWidget(self.cal_result, 3, 2, 1, 3)
+        v.addWidget(abox)
+        self.cal_center_pos = None      # (x, y, z) is koordinati
+        self.cal_last = None            # son hesap
+        self.cal_prev = None            # GERİ AL icin onceki degerler
+        self.cal_measure.clicked.connect(self.cal_measure_pin)
+        self.cal_center.clicked.connect(self.cal_set_center)
+        self.cal_run.clicked.connect(self.cal_start)
+        self.cal_apply.clicked.connect(self.cal_apply_values)
+        self.cal_undo.clicked.connect(self.cal_undo_values)
+        self.cal_apply.setEnabled(False)
+        self.cal_undo.setEnabled(False)
+        ctl.calib_points.connect(self._cal_done)
+        from PySide6.QtCore import QTimer
+        self._cal_timer = QTimer(self)
+        self._cal_timer.timeout.connect(self._cal_tick)
+        self._cal_timer.start(200)
 
         pos = QGroupBox("Konum kaydet (makineyi jog ile konuma getirin, sonra butona basın)")
         g = QGridLayout(pos)
@@ -109,7 +223,8 @@ class CalibrationTab(QScrollArea):
         self.write_g54_btn.clicked.connect(self.write_g54)
         ctl.offsets_read.connect(self._on_offsets)
         self.need_pos = self.slot_btns + [self.sensor_btn, self.manual_btn, self.pickz_btn] + \
-            list(self.zero_btns.values()) + [self.read_g54_btn, self.write_g54_btn]
+            list(self.zero_btns.values()) + [self.read_g54_btn, self.write_g54_btn] + \
+            [self.cal_measure, self.cal_center, self.cal_run, self.kb_btn]
         self.refresh()
 
     # ----------------------------------------------------------- yardimci
@@ -261,3 +376,147 @@ class CalibrationTab(QScrollArea):
     def set_enabled_for(self, connected: bool, job: bool) -> None:
         for b in self.need_pos:
             b.setEnabled(connected and not job)
+
+    # ----------------------------------------------------------- klavye jog
+    def _kb_toggle(self, on: bool) -> None:
+        for sc in self._kb_shortcuts:
+            sc.setEnabled(on)
+        self.kb_btn.setText("⌨  KLAVYE JOG: AÇIK (ok tuşları makineyi hareket ettirir)" if on else
+                            "⌨  KLAVYE JOG: KAPALI")
+        self.kb_btn.setStyleSheet("QPushButton{background:#B45309; color:white; font-weight:800;}" if on else "")
+        if on:
+            self.setFocus()
+
+    def hideEvent(self, ev) -> None:  # noqa: N802 - sayfadan cikinca klavye jog kapanir (guvenlik)
+        self.kb_btn.setChecked(False)
+        super().hideEvent(ev)
+
+    def kb_step(self) -> float:
+        return KB_STEPS[max(0, self.kb_group.checkedId())]
+
+    def _kb_jog(self, axis: str, sign: int) -> None:
+        if not self.kb_btn.isChecked():
+            return
+        self.ctl.jog(axis, sign * self.kb_step(), KB_FEED[axis])
+
+    # ----------------------------------------------------------- oto kalibrasyon
+    def _cal_tick(self) -> None:
+        st = self.ctl.status
+        if self.ctl.is_connected and st.mpos:
+            w = st.wpos
+            self.kb_pos.setText("İŞ   " + "   ".join(f"{a} {w.get(a, 0):8.3f}" for a in AXES))
+        snap = self.ctl.live.snapshot()
+        touch = bool(snap.get("pin_probe"))
+        self.cal_probe.setText("PROB: TEMAS VAR" if touch else "PROB: temas yok")
+        self.cal_probe.setStyleSheet(f"font-weight:800; border-radius:8px; padding:4px;"
+                                     f"background:{'#166534' if touch else '#1F242D'}; color:white;")
+
+    def cal_measure_pin(self) -> None:
+        from ...translator import Translator
+        if not self.confirm(self, "Pin boyu", "Pin sensöre gidip ölçülecek (iş Z'si #4002 olur). Devam?"):
+            return
+        cfg, ctl = self.ctl.cfg, self.ctl
+        ctl.run_ops("Pin boyu ölçümü", lambda: Translator(cfg, start_tool=ctl.state.tool).sub_user_1())
+        self.cal_pin_measured = True
+
+    def cal_set_center(self) -> None:
+        st = self.ctl.status
+        if not self.ctl.is_connected or not st.mpos:
+            QMessageBox.warning(self, "Merkez", "Kart bağlı değil veya konum bilinmiyor.")
+            return
+        w = st.wpos
+        self.cal_center_pos = (w["X"], w["Y"], w["Z"])
+        t = self.cal_t.currentData()
+        above = w["Z"] - t / 2
+        self.cal_info.setText(f"Merkez: X {w['X']:.3f}  Y {w['Y']:.3f}  ·  başlangıç Z {w['Z']:.3f} "
+                              f"(beklenen üst yüzün ~{above:.1f} mm üstü). ÖLÇÜMÜ BAŞLAT'a basın.")
+        if not (0.3 <= above <= self.ctl.CAL_DEPTH_MAX - 1):
+            self.cal_info.setText(self.cal_info.text() + f"  ⚠ Pin yüzeyin 1–5 mm üstünde olmalı "
+                                  f"(şu an ~{above:.1f} mm): pin boyu ölçüldü mü, kalınlık doğru mu?")
+
+    def cal_start(self) -> None:
+        if self.cal_center_pos is None:
+            QMessageBox.warning(self, "Oto kalibrasyon", "Önce MERKEZ = ŞU ANKİ KONUM.")
+            return
+        cx, cy, z0 = self.cal_center_pos
+        r = self.cal_r.value()
+        why = self.ctl.calib_check(cx, cy, r, z0)
+        if why:
+            QMessageBox.warning(self, "Oto kalibrasyon", why)
+            return
+        if not self.confirm(self, "Oto kalibrasyon", f"Pin merkezde ve {r:g} mm yarıçapta saat 3-6-9-12'de "
+                            f"yavaşça bloğa dokunacak (en fazla {self.ctl.CAL_DEPTH_MAX:g} mm iner).\n"
+                            "Spindle kapalı, A/B düz. Blok iletken ve pin kablosu bağlı mı?"):
+            return
+        self.cal_table.clearContents()
+        self.cal_result.setText("Ölçülüyor…")
+        self.ctl.calibrate_probe(cx, cy, r, z0)
+
+    def _cal_done(self, data: dict) -> None:
+        from ...autocal import NAMES, compute
+        pts = data["points"]
+        for i, n in enumerate(NAMES):
+            self.cal_table.setItem(i, 0, QTableWidgetItem(n))
+            self.cal_table.setItem(i, 1, QTableWidgetItem(f"{pts[n]:.3f}" if n in pts else "—"))
+        try:
+            res = compute(pts, data["r"], self.cal_t.currentData())
+        except ValueError as e:
+            self.cal_result.setText(f"<b style='color:#ff4d4f'>{e}</b>")
+            return
+        self.cal_last = res
+        warn = "".join(f"<br><span style='color:#f5a623'>⚠ {w}</span>" for w in res["warn"])
+        self.cal_result.setText(
+            f"<b>Eğim</b> X {res['sx'] * 1000:+.3f} mm/m · Y {res['sy'] * 1000:+.3f} mm/m<br>"
+            f"<b>A düzeltmesi</b> {res['dA']:+.4f}°   <b>B düzeltmesi</b> {res['dB']:+.4f}°<br>"
+            f"<b>Üst yüz</b> beklenenden {res['h']:+.3f} mm  →  #4002 {self.ctl.cfg.var(4002):.3f} → "
+            f"{self.ctl.cfg.var(4002) - res['h']:.3f}<br>"
+            f"<b>Düzlük</b> merkez/kenar farkı {res['bow']:+.3f} mm · kenarlar arası {res['spread']:.3f} mm{warn}")
+        self.cal_apply.setEnabled(True)
+        self.ctl.log.emit("ok", f"Oto kalibrasyon: dA {res['dA']:+.4f}°, dB {res['dB']:+.4f}°, Z {res['h']:+.3f} mm")
+
+    def cal_apply_values(self, invert: bool = False) -> None:
+        res = self.cal_last
+        if not res:
+            return
+        if res["warn"] and not self.confirm(self, "Uyarı var", "Ölçümde uyarı var:\n\n- " + "\n- ".join(res["warn"]) +
+                                           "\n\nYine de uygulansın mı? (Önerilen: nedeni giderip tekrar ölçün)"):
+            return
+        cfg = self.ctl.cfg
+        g54 = cfg.positions["g54"]
+        k = -1.0 if invert else 1.0
+        new = {"A": g54["A"] + k * res["dA"], "B": g54["B"] + k * res["dB"], 4002: cfg.var(4002) - res["h"]}
+        rows = [("G54 A", f"{g54['A']:.4f}", f"{new['A']:.4f}"), ("G54 B", f"{g54['B']:.4f}", f"{new['B']:.4f}"),
+                ("#4002 sensör iş Z", f"{cfg.var(4002):.3f}", f"{new[4002]:.3f}")]
+        if not self._danger("OTO KALİBRASYON UYGULANACAK", "G54 A/B ve #4002 değişecek; G54 karta yazılacak. "
+                            "Uygulamadan sonra ÖLÇÜMÜ tekrar başlatın: eğim küçülmeli.", rows):
+            return
+        self.cal_prev = {"A": g54["A"], "B": g54["B"], 4002: cfg.var(4002)}
+        g54["A"], g54["B"] = round(new["A"], 4), round(new["B"], 4)
+        cfg.set_var(4002, round(new[4002], 4))
+        cfg.save()
+        words = " ".join(f"{a}{cfg.mach(a, g54[a]):.4f}" for a in ("A", "B"))
+        self.ctl.command(f"G10 L2 P1 {words}", "G54 A/B karta yaz")
+        self.ctl.log.emit("ok", f"Oto kalibrasyon uygulandı: G54 A {g54['A']:.4f}  B {g54['B']:.4f}  "
+                                f"#4002 {cfg.var(4002):.3f} · pin boyunu yeniden ölçüp tekrar ölçün")
+        self.cal_apply.setEnabled(False)
+        self.cal_undo.setEnabled(True)
+        self.refresh()
+
+    def cal_undo_values(self) -> None:
+        prev = self.cal_prev
+        if not prev:
+            return
+        cfg = self.ctl.cfg
+        g54 = cfg.positions["g54"]
+        rows = [("G54 A", f"{g54['A']:.4f}", f"{prev['A']:.4f}"), ("G54 B", f"{g54['B']:.4f}", f"{prev['B']:.4f}"),
+                ("#4002", f"{cfg.var(4002):.3f}", f"{prev[4002]:.3f}")]
+        if not self._danger("GERİ AL", "Son oto kalibrasyondan önceki değerlere dönülecek.", rows):
+            return
+        g54["A"], g54["B"] = prev["A"], prev["B"]
+        cfg.set_var(4002, prev[4002])
+        cfg.save()
+        words = " ".join(f"{a}{cfg.mach(a, g54[a]):.4f}" for a in ("A", "B"))
+        self.ctl.command(f"G10 L2 P1 {words}", "G54 A/B karta yaz")
+        self.cal_undo.setEnabled(False)
+        self.cal_prev = None
+        self.refresh()

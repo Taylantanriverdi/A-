@@ -804,3 +804,48 @@ def test_tool_left_in_spindle_offers_drop_or_open(app, win, tmp_path, monkeypatc
     assert wait_until(app, lambda: hasattr(win.job, "finished_message"), 60)
     assert win.job.finished_message[0], win.job.finished_message
     assert win.ctl.state.tool == 0 and win.ctl.state.tc_pending is None
+
+
+def test_autocal_probe_five_points_and_apply(app, win):
+    fake = connect(app, win)
+    fake.tool_in_spindle = True                             # dokunmatik pin takili
+    cal = win.calib
+    st = win.ctl.status
+    wco_z = st.wco["Z"]
+    z_start = fake.probe_touch_z - wco_z + 3.0             # pin yuzeyin 3 mm ustunde
+    assert win.ctl.calib_check(0.0, 0.0, 50.0, z_start)     # sinir asilamaz
+    assert win.ctl.calib_check(0.0, 0.0, 35.0, z_start) == ""
+    got, logs = [], []
+    win.ctl.calib_points.connect(got.append)
+    win.ctl.log.connect(lambda l, t: logs.append(t))
+    win.ctl.calibrate_probe(0.0, 0.0, 35.0, z_start)
+    assert wait_until(app, lambda: got, 30), logs[-5:]
+    pts = got[0]["points"]
+    assert len(pts) == 5 and max(pts.values()) - min(pts.values()) < 1e-3
+    app.processEvents()
+    assert cal.cal_last and abs(cal.cal_last["dA"]) < 1e-6 and abs(cal.cal_last["dB"]) < 1e-6
+    a0, z0 = win.ctl.cfg.positions["g54"]["A"], win.ctl.cfg.var(4002)
+    cal.cal_apply_values()
+    assert abs(win.ctl.cfg.var(4002) - (z0 - cal.cal_last["h"])) < 1e-3
+    cal.cal_undo_values()
+    assert win.ctl.cfg.var(4002) == z0 and win.ctl.cfg.positions["g54"]["A"] == a0
+
+
+def test_keyboard_jog_in_calibration(app, win):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    fake = connect(app, win)
+    win.tabs.setCurrentWidget(win.calib)
+    cal = win.calib
+    x0 = fake.m["X"]
+    QTest.keyClick(cal, Qt.Key_Right)                       # kapaliyken hareket yok
+    assert idle(app, win) and fake.m["X"] == x0
+    cal.kb_btn.setChecked(True)
+    cal.kb_steps[3].setChecked(True)                        # 5 mm
+    QTest.keyClick(cal, Qt.Key_Left)
+    assert idle(app, win) and abs(fake.m["X"] - (x0 - 5)) < 1e-6
+    QTest.keyClick(cal, Qt.Key_1)                           # adim 0.01
+    QTest.keyClick(cal, Qt.Key_PageUp)
+    assert cal.kb_step() == 0.01
+    win.tabs.setCurrentWidget(win.production)               # sayfadan cikinca kapanir
+    assert not cal.kb_btn.isChecked()

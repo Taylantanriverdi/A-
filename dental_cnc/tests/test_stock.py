@@ -94,3 +94,14 @@ def test_kinematics_auto_aligns_top_and_bottom():
     c.simulation["kinematics"] = "legacy"                        # elle sabitlenince otomatik secim yok
     sr = stock.compute(c, _two_sided((-20, 10)), 18.0, {1: "Ø2.0 küre"}, res=0.5)
     assert sr.kin == "legacy"
+
+
+def test_autocal_math():
+    from dentalcnc.autocal import compute
+    r = 35.0
+    # X yonunde 0.035 mm/35mm egim (saat 3 yuksek), Y duz, merkez 9.10 (T=18 -> 0.10 yuksek)
+    pts = {"merkez": 9.10, "saat 3": 9.135, "saat 9": 9.065, "saat 6": 9.10, "saat 12": 9.10}
+    res = compute(pts, r, 18.0)
+    assert abs(res["sx"] - 0.001) < 1e-9 and abs(res["sy"]) < 1e-12
+    assert abs(res["dB"] - 0.0572958) < 1e-5 and abs(res["dA"]) < 1e-9
+    assert abs(res["h"] - 0.10) < 1e-9 and abs(res["bow"]) < 1e-9 and not res["warn"]
