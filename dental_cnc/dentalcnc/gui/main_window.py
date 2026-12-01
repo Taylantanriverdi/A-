@@ -225,6 +225,9 @@ class MainWindow(QMainWindow):
         g = QGridLayout(box)
         self.opt_auto = QCheckBox("Açılışta karta otomatik bağlan (son bağlantı ayarıyla)")
         self.opt_home = QCheckBox("Her açılışta RESET + HOME yap (geri sayımlı)")
+        self.opt_warm = QCheckBox("Açılışta önce tam spindle ısıtma (8 dk), bitince RESET + HOME")
+        self.opt_warm.setChecked(self._flag("start/warmup", True))
+        self.opt_warm.toggled.connect(lambda on: self.settings.setValue("start/warmup", "true" if on else "false"))
         self.opt_sec = QSpinBox()
         self.opt_sec.setRange(0, 60)
         self.opt_sec.setSuffix(" sn geri sayım (0 = sormadan)")
@@ -256,6 +259,7 @@ class MainWindow(QMainWindow):
         self.opt_kin.currentIndexChanged.connect(self._kin_changed)
         g.addWidget(QLabel("Disk çevirme (A/B) eksen düzeni:"), 5, 0)
         g.addWidget(self.opt_kin, 5, 1)
+        g.addWidget(self.opt_warm, 6, 0, 1, 2)
         esc = QLabel("Klavye: <b>Esc = ACİL STOP</b> (her pencerede) · Ctrl+O iş seç · Ctrl+ok tuşları jog")
         esc.setProperty("role", "muted")
         g.addWidget(esc, 3, 0, 1, 2)
@@ -282,22 +286,97 @@ class MainWindow(QMainWindow):
             self.conn._clicked()
 
     def _auto_home(self) -> None:
-        """Acilis: programin her ilk acilisinda RESET (yuklu is bos, kart sifirlanir) + HOME."""
+        """Acilis (programin her ilk acilisi): tam spindle isitma -> dokunulmadan biterse RESET + HOME.
+        Isitma kapaliysa dogrudan RESET + HOME. Isitma HOME oncesi oldugu icin eksenler hareket etmez."""
         ctl = self.ctl
         if getattr(self, "_startup_reset_done", False):
             return
         if not ctl.is_connected or ctl.estop or ctl.hw_estop or ctl.job_active or not self._flag("start/home", True):
             return
         self._startup_reset_done = True
+        warm = self._flag("start/warmup", True)
         sec = int(self.settings.value("start/home_sec", 5))
+        text = ("Açılış: tam spindle ısıtma (8 dk, eksenler hareket etmez), bitince RESET + HOME" if warm
+                else "Açılış: RESET + HOME (tüm eksenler)")
         if sec > 0 and not self.quiet:
-            if CountdownDialog(sec, "Açılış: RESET + HOME (tüm eksenler)", self).exec() != CountdownDialog.Accepted:
-                self.bottom.show_message("warn", "Açılış RESET/HOME iptal edildi: işten önce RESET ya da HOME yapın")
+            if CountdownDialog(sec, text, self).exec() != CountdownDialog.Accepted:
+                self.bottom.show_message("warn", "Açılış hazırlığı iptal edildi: işten önce RESET ya da HOME yapın")
                 return
         self.job.unload()
-        ctl.reset_machine()
-        ctl.home()                       # RESET bitene kadar kuyrukta bekler
-        self.bottom.show_message("info", "Açılış: RESET + HOME")
+        ctl.reset_machine()               # kilit acilir (HOME oncesi alarm kilidi), yuklu is bos
+        if warm:
+            self.start_warmup()
+        else:
+            ctl.home()                    # RESET bitene kadar kuyrukta bekler
+            self.bottom.show_message("info", "Açılış: RESET + HOME")
+
+    # ------------------------------------------------------------- acilis isitmasi
+    WARM_NAME = "Açılış ısıtması (tam)"
+
+    def start_warmup(self) -> None:
+        from .widgets.maintenance_tab import WARMUPS, warmup_ops
+        steps = WARMUPS["full"][1]
+        self._warm = {"steps": steps, "total": sum(sec for _, sec in steps), "t0": None, "stopped": False}
+        self.ctl.run_ops(self.WARM_NAME, lambda: warmup_ops(self.ctl, "full", move_z=False))
+        self.production.set_warming(True)
+        if not hasattr(self, "_warm_timer"):
+            self._warm_timer = QTimer(self)
+            self._warm_timer.timeout.connect(self._warm_tick)
+            self.ctl.worker.task_started.connect(self._warm_started)
+            self.ctl.task_done.connect(self._warm_done)
+            self.production.warm_stop.clicked.connect(self.stop_warmup)
+        self._warm_timer.start(500)
+        self.bottom.show_message("info", "Açılış: tam spindle ısıtma başladı (ekrandan durdurabilirsiniz)")
+
+    def _warm_started(self, name: str) -> None:
+        if name == self.WARM_NAME and getattr(self, "_warm", None):
+            import time as _t
+            self._warm["t0"] = _t.monotonic()
+
+    def _warm_tick(self) -> None:
+        import time as _t
+        w = getattr(self, "_warm", None)
+        if not w:
+            return
+        if w["t0"] is None:
+            self.production._on_busy("Spindle ısıtma", 0, "başlıyor")
+            return
+        el = _t.monotonic() - w["t0"]
+        acc, stage, rpm = 0.0, len(w["steps"]), w["steps"][-1][0]
+        for i, (r, sec) in enumerate(w["steps"]):
+            if el < acc + sec:
+                stage, rpm = i + 1, r
+                break
+            acc += sec
+        left = max(0, int(w["total"] - el))
+        pct = int(min(99, 100 * el / w["total"]))
+        self.production._on_busy("Spindle ısıtma", pct,
+                                 f"aşama {stage}/{len(w['steps'])} · {rpm:,} dev/dk · kalan {left // 60}:{left % 60:02d}"
+                                 .replace(",", "."))
+
+    def stop_warmup(self) -> None:
+        w = getattr(self, "_warm", None)
+        if not w:
+            return
+        w["stopped"] = True
+        self.ctl.stop_motion()            # spindle durur (yavaslayip reset)
+        self.ctl.log.emit("warn", "Spindle ısıtma operatör tarafından durduruldu")
+
+    def _warm_done(self, name: str, ok: bool, err: str) -> None:
+        w = getattr(self, "_warm", None)
+        if name != self.WARM_NAME or not w:
+            return
+        self._warm = None
+        self._warm_timer.stop()
+        self.production.set_warming(False)
+        self.production._on_busy("Spindle ısıtma", None, "")
+        if ok and not w["stopped"]:
+            self.ctl.log.emit("ok", "Spindle ısıtma tamamlandı: RESET + HOME, sonra beklemede")
+            self.job.unload()
+            self.ctl.reset_machine()
+            self.ctl.home()               # RESET bitene kadar kuyrukta bekler
+        elif not w["stopped"]:
+            self.ctl.log.emit("warn", f"Spindle ısıtma tamamlanmadı ({err[:80]}): işten önce HOME yapın")
 
     # --------------------------------------------------------- ACIL STOP
     def emergency_stop(self) -> None:

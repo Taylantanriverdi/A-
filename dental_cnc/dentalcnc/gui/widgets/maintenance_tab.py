@@ -26,11 +26,13 @@ WARMUPS = {
 }
 
 
-def warmup_ops(ctl: MachineController, key: str):
+def warmup_ops(ctl: MachineController, key: str, move_z: bool = True):
+    """move_z=False: acilista HOME oncesi - eksenler hareket etmez, yalniz spindle kademeli doner."""
     cfg = ctl.cfg
     tr = Translator(cfg, start_tool=ctl.state.tool)
     rpm_max = float(cfg.spindle.get("rpm_max", 42000))
-    yield tr.g53(Z=cfg.safe_z)
+    if move_z:
+        yield tr.g53(Z=cfg.safe_z)
     yield Output(port=cfg.io["out_clamp_open"], on=False, name="out_clamp_open")  # pens kapali
     for rpm, sec in WARMUPS[key][1]:
         yield Gcode(text=f"S{int(min(rpm, rpm_max))} M3")

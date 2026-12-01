@@ -892,3 +892,46 @@ def test_rotation_center_wizard_on_fake_disc(app, win):
     assert abs(win.ctl.cfg.positions["g54"]["X"] - (gx + c["X"])) < 1e-3
     cal.rot_undo_values()
     assert win.ctl.cfg.positions["g54"]["X"] == gx and win.ctl.cfg.var(4002) == z0
+
+
+def test_startup_warmup_then_reset_home(app, win):
+    """Açılış: tam ısıtma (eksenler hareket etmez) -> dokunulmazsa RESET + HOME -> beklemede."""
+    from dentalcnc.gui.widgets import maintenance_tab
+    win.settings.setValue("start/home", "true")
+    win.settings.setValue("start/warmup", "true")
+    win.settings.setValue("start/home_sec", 0)
+    old = maintenance_tab.WARMUPS["full"]
+    maintenance_tab.WARMUPS["full"] = ("Tam", [(8000, 0.2), (15000, 0.2)])    # testte kisa
+    try:
+        fake = connect(app, win, homed=False)
+        win._auto_home()
+        assert wait_until(app, lambda: win.ctl.homed and idle(app, win, 1), 20)
+        log = fake.log
+        i_sp, i_h = log.index("S8000 M3"), log.index("$H")
+        assert i_sp < i_h and "M5" in log[i_sp:i_h]                  # once isitma, sonra HOME
+        assert not any(l.startswith(("G53", "G0", "G1")) for l in log[:i_h])   # isitmada eksen hareketi yok
+        assert not fake.spindle_on and not win.production.warm_stop.isVisible()
+    finally:
+        maintenance_tab.WARMUPS["full"] = old
+
+
+def test_startup_warmup_stop_button(app, win):
+    from dentalcnc.gui.widgets import maintenance_tab
+    win.settings.setValue("start/home", "true")
+    win.settings.setValue("start/warmup", "true")
+    win.settings.setValue("start/home_sec", 0)
+    old = maintenance_tab.WARMUPS["full"]
+    maintenance_tab.WARMUPS["full"] = ("Tam", [(8000, 30)])
+    try:
+        fake = connect(app, win, homed=False)
+        fake.time_scale = 1.0                                     # bekleme gercek surede
+        win._auto_home()
+        assert wait_until(app, lambda: win.production.warm_stop.isVisible(), 5)
+        assert wait_until(app, lambda: fake.spindle_on, 5)
+        win.production.warm_stop.click()
+        assert wait_until(app, lambda: not fake.spindle_on and idle(app, win, 1), 10)
+        app.processEvents()
+        assert not win.ctl.homed                                 # durdurulunca otomatik HOME yok
+        assert not win.production.warm_stop.isVisible()
+    finally:
+        maintenance_tab.WARMUPS["full"] = old

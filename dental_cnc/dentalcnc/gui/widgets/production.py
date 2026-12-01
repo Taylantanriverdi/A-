@@ -46,6 +46,12 @@ class ProductionPage(QWidget):
         self.line_head.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         ic.head.addWidget(self.line_head)
         ic.head.addSpacing(10)
+        self.warm_stop = QPushButton("■  ISITMAYI DURDUR")
+        self.warm_stop.setCursor(Qt.PointingHandCursor)
+        self.warm_stop.setStyleSheet(f"QPushButton{{background:{ERR}; color:white; font-weight:800; border-radius:8px;"
+                                     f"padding:4px 10px; min-height:22px;}}")
+        self.warm_stop.setVisible(False)
+        ic.head.addWidget(self.warm_stop)
         self.b_live = QPushButton("◉ CANLI 3B")
         self.b_file3d = QPushButton("▦ DOSYA 3B")
         ic.head.setSpacing(6)
@@ -269,6 +275,12 @@ class ProductionPage(QWidget):
         self.timer.start(250)
         self.refresh()
 
+    def set_warming(self, on: bool) -> None:
+        """Isitma suruyor: ISITMAYI DURDUR gorunur, 3B dugmeleri gizlenir (ayni anda: baslik genislemesin)."""
+        self.b_live.setVisible(not on)
+        self.b_file3d.setVisible(not on)
+        self.warm_stop.setVisible(on)
+
     EV_COL = {"error": ERR, "warn": WARN, "ok": OK, "info": "#C9CDD4"}
 
     def _on_event(self, level: str, text: str) -> None:
@@ -303,8 +315,9 @@ class ProductionPage(QWidget):
         parts = [f"<b style='color:{GOLD}'>{spin} {title} %{pct}</b>"]
         if stage:
             parts.append(stage)
-        parts.append(f"{el // 60}:{el % 60:02d}")
-        if pct >= 3 and el > 2:
+        if "kalan" not in (stage or ""):
+            parts.append(f"{el // 60}:{el % 60:02d}")
+        if pct >= 3 and el > 2 and "kalan" not in (stage or ""):
             left = int(el * (100 - pct) / pct)
             parts.append(f"kalan ~{left // 60}:{left % 60:02d}")
         if now - t_last > 15:
@@ -563,6 +576,7 @@ class ProductionPage(QWidget):
         if busy_bg:
             self.status.setText(self._busy_text())
         self.b_file3d.setEnabled(job.report is not None and job.sim_worker is None and not job.stock_busy)
+
         # takım sırası: biten / çalışan / sıradaki
         seq, cur = [], -1
         if r is not None:
