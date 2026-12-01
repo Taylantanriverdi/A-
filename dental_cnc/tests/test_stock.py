@@ -105,3 +105,26 @@ def test_autocal_math():
     assert abs(res["sx"] - 0.001) < 1e-9 and abs(res["sy"]) < 1e-12
     assert abs(res["dB"] - 0.0572958) < 1e-5 and abs(res["dA"]) < 1e-9
     assert abs(res["h"] - 0.10) < 1e-9 and abs(res["bow"]) < 1e-9 and not res["warn"]
+
+
+def test_rotcal_recovers_pivot_on_fake_disc():
+    """Gizli dönme merkezi olan disk modelinde ölçüm -> merkez bulunur (iso ve işaretler otomatik)."""
+    import math
+    from dentalcnc.rotcal import compute
+    P = (0.8, -1.2, -0.6)       # gizli donme merkezi (is koord.)
+    h = 9.0
+
+    def plane(x, y, a, b):
+        a, b = math.radians(a), math.radians(b)
+        nx, ny, nz = math.sin(b), -math.sin(a) * math.cos(b), math.cos(a) * math.cos(b)
+        return (nx * P[0] + ny * P[1] + nz * P[2] + h - P[2] - nx * x - ny * y) / nz
+    cx, cy, d, th = 0.0, 0.0, 10.0, 20.0
+    data = {"cx": cx, "cy": cy, "d": d, "theta": th, "h0": plane(cx, cy, 0, 0)}
+    for ax in ("A", "B"):
+        a, b = (th, 0) if ax == "A" else (0, th)
+        data[ax] = {"x+": plane(cx + d, cy, a, b), "x-": plane(cx - d, cy, a, b), "y+": plane(cx, cy + d, a, b),
+                    "y-": plane(cx, cy - d, a, b), "c+": plane(cx, cy, a, b), "c-": plane(cx, cy, -a, -b)}
+    res = compute(data)
+    c = res["center"]
+    assert abs(c["X"] - P[0]) < 1e-6 and abs(c["Y"] - P[1]) < 1e-6 and abs(c["Z"] - P[2]) < 1e-6
+    assert res["kinematics"] == "iso" and abs(res["z_gap"]) < 1e-6 and not res["warn"]

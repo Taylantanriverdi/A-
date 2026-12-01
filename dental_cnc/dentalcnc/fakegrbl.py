@@ -40,6 +40,8 @@ class FakeGrbl(Transport):
         self.probe_touch_z = cfg.mach("Z", cfg.simulation.get("probe_touch_z", -7.0))
         self.air_ok = True
         self.frozen = False        # True: kart hic cevap vermez (sessiz baglanti kopmasi)
+        # test icin disk modeli: {"pivot": (x, y, z) is koord., "h": ust yuz is Z} -> prob diske degir
+        self.disc = None
         self.tool_in_spindle = None  # None: M61'e gore; True/False: zorla
         self.max_inflight = 0
         self.settings = self._default_settings()
@@ -412,11 +414,32 @@ class FakeGrbl(Transport):
             else:
                 self.m[a] += v
 
+    def _disc_contact_z(self) -> float | None:
+        """Disk modeli: takim ucunun XY'sinde donmus ust yuzun makine Z'si (iso: p = P + Rx(A)Ry(B)(q-P))."""
+        import math
+        if not self.disc:
+            return None
+        w = {k: self.m[k] - self.g54[k] - self.g92[k] for k in self.m}
+        if math.hypot(w["X"], w["Y"]) > 49.0:          # disk disinda (sensor vb.)
+            return None
+        a, b = math.radians(w["A"]), math.radians(w["B"])
+        nx, ny, nz = math.sin(b), -math.sin(a) * math.cos(b), math.cos(a) * math.cos(b)
+        if abs(nz) <= 0.05:
+            return None
+        px, py, pz = self.disc["pivot"]
+        h = self.disc["h"] if nz > 0 else self.disc["h"] - self.disc.get("T", 18.0)   # cevrilmis: alt yuz ustte
+        z = (nx * px + ny * py + nz * pz + h - pz - nx * w["X"] - ny * w["Y"]) / nz
+        return z + self.g54["Z"] + self.g92["Z"]
+
     def _probe(self, kind: float, axes: dict) -> None:
         start = self.m["Z"]
         end = start + axes["Z"] if not self.absolute else axes["Z"] + self.g54["Z"] + self.g92["Z"]
         has_tool = self.tool != 0 if self.tool_in_spindle is None else self.tool_in_spindle
-        if has_tool and end <= self.probe_touch_z <= start:
+        dz = self._disc_contact_z()
+        if has_tool and dz is not None and end <= dz <= start:
+            self.m["Z"] = dz
+            self.prb_ok = True
+        elif has_tool and end <= self.probe_touch_z <= start:
             self.m["Z"] = self.probe_touch_z
             self.prb_ok = True
         else:

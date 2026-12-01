@@ -84,6 +84,7 @@ class MachineController(QObject):
     conn_lost = Signal(str)                # baglanti koptu (okuma is parcacigindan)
     task_done = Signal(str, bool, str)     # gorev bitti (ad, basarili, hata) - ana is parcaciginda
     calib_points = Signal(object)          # oto kalibrasyon olcumleri {ad: is Z}
+    rot_points = Signal(object)            # donme merkezi olcumleri
     job_finished = Signal(bool, str)       # basarili, mesaj
     tool_changed = Signal(int)
     pause_requested = Signal(str, int)     # metin, kod (ana is parcacigina)
@@ -572,6 +573,95 @@ class MachineController(QObject):
                     pass
             self.calib_points.emit({"points": res, "r": r, "cx": cx, "cy": cy})
         self.worker.submit("Oto kalibrasyon (pin)", task)
+
+    # ------------------------------------------------- A/B donme merkezi (dokunmatik pin)
+    ROT_THETA_MAX = 25.0
+
+    def rotcal_probe(self, cx: float, cy: float, z_start: float, theta: float = 20.0, d: float = 10.0,
+                     f_fast: float = 80.0, f_slow: float = 15.0, thickness: float | None = None) -> None:
+        """A=B=0 merkez, sonra A ve B icin +θ'da 4 egim noktasi + merkez, -θ'da merkez. Aci degisimleri
+        Z en ustte ve disk disindaki park XY'sinde yapilir (disk pin altinda donmez)."""
+        why = self.calib_check(cx, cy, d, z_start)
+        if not why and not (5.0 <= theta <= self.ROT_THETA_MAX):
+            why = f"açı 5–{self.ROT_THETA_MAX:g}° olmalı"
+        if not why:
+            for ax in ("A", "B"):
+                for sgn in (1, -1):
+                    m = sgn * theta + self.status.wco.get(ax, 0.0)
+                    lo = self.cfg.mach(ax, self.cfg.axes[ax]["min"])
+                    hi = self.cfg.mach(ax, self.cfg.axes[ax]["max"])
+                    if not lo <= m <= hi:
+                        why = f"{ax} {sgn * theta:+g}° makine limiti dışında (sınır {lo:.1f}…{hi:.1f})"
+        if why:
+            self.log.emit("error", f"Dönme merkezi ölçümü başlamadı: {why}")
+            return
+        if self._blocked("Dönme merkezi ölçümü"):
+            return
+        import math
+        safe = self.cfg.mach("Z", self.cfg.safe_z)
+        g30 = self.cfg.positions["g30"]
+        park = (self.cfg.mach("X", g30["X"]), self.cfg.mach("Y", g30["Y"]))
+
+        def task():
+            g = self._require()
+            data = {"cx": cx, "cy": cy, "d": d, "theta": theta}
+            if thickness:
+                data["T"] = thickness
+
+            def to_angle(a, b):
+                g.command(f"G53 G0 Z{safe:.4f}")
+                g.command(f"G53 G0 X{park[0]:.4f} Y{park[1]:.4f}")      # disk disinda don
+                g.command(f"G90 G0 A{a:.4f} B{b:.4f}")
+
+            def probe(x, y, zs, depth):
+                g.command(f"G90 G0 X{x:.4f} Y{y:.4f}")
+                g.command(f"G90 G0 Z{zs:.4f}")
+                g.last_probe = None
+                g.command(f"G91 G38.2 Z-{depth:.3f} F{f_fast:.0f}")
+                g.command("G90")
+                if not (g.last_probe and g.last_probe.success):
+                    raise GrblError(f"X{x:.1f} Y{y:.1f}: temas olmadı")
+                g.command("G91 G0 Z0.8")
+                g.last_probe = None
+                g.command(f"G91 G38.2 Z-1.6 F{f_slow:.0f}")
+                g.command("G90")
+                if not (g.last_probe and g.last_probe.success):
+                    raise GrblError(f"X{x:.1f} Y{y:.1f}: hassas temas olmadı")
+                z = g.last_probe.pos["Z"] - g.query_status().wco.get("Z", 0.0)
+                g.command(f"G90 G0 Z{zs:.4f}")
+                return z
+            try:
+                g.command("M5")
+                to_angle(0.0, 0.0)
+                data["h0"] = h0 = probe(cx, cy, z_start, self.CAL_DEPTH_MAX)
+                self.log.emit("info", f"Dönme merkezi: üst yüz Z {h0:.3f}")
+                t = math.radians(theta)
+                zs = h0 / math.cos(t) + d * math.tan(t) + 5.0        # egik yuzeyin en yuksek noktasinin ustu
+                depth = 2 * d * math.tan(t) + 12.0
+                for ax in ("A", "B"):
+                    meas = {}
+                    to_angle(theta if ax == "A" else 0.0, theta if ax == "B" else 0.0)
+                    for key, x, y in (("x+", cx + d, cy), ("x-", cx - d, cy), ("y+", cx, cy + d),
+                                      ("y-", cx, cy - d), ("c+", cx, cy)):
+                        meas[key] = probe(x, y, zs, depth)
+                    to_angle(-theta if ax == "A" else 0.0, -theta if ax == "B" else 0.0)
+                    meas["c-"] = probe(cx, cy, zs, depth)
+                    data[ax] = meas
+                    self.log.emit("info", f"Dönme merkezi: {ax} ölçüldü")
+                if thickness:                 # B=180: alt yuz uste gelir -> eksen yuksekligi (saglam yontem)
+                    to_angle(0.0, 180.0)
+                    zs180 = max(h0, thickness - h0) + 5.0
+                    data["z180"] = probe(cx, cy, zs180, 15.0)
+                    self.log.emit("info", f"Dönme merkezi: B180 alt yüz Z {data['z180']:.3f}")
+                to_angle(0.0, 0.0)
+            finally:
+                try:
+                    g.command("G90")
+                    g.command(f"G53 G0 Z{safe:.4f}")
+                except GrblError:
+                    pass
+            self.rot_points.emit(data)
+        self.worker.submit("Dönme merkezi ölçümü (pin)", task)
 
     def jog(self, axis: str, distance: float, feed: float) -> None:
         if self.job_active or self.grbl is None or self._blocked("Jog"):

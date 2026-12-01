@@ -161,6 +161,57 @@ class CalibrationTab(QScrollArea):
         self._cal_timer.timeout.connect(self._cal_tick)
         self._cal_timer.start(200)
 
+        # ================= A/B DÖNME MERKEZİ
+        rbox = QGroupBox("A/B dönme merkezi · dokunmatik pin (merkez: yukarıdaki 2. adım)")
+        rg = QGridLayout(rbox)
+        self.rot_theta = QDoubleSpinBox()
+        self.rot_theta.setRange(5.0, ctl.ROT_THETA_MAX)
+        self.rot_theta.setValue(20.0)
+        self.rot_theta.setSuffix("° açı")
+        self.rot_d = QDoubleSpinBox()
+        self.rot_d.setRange(4.0, 20.0)
+        self.rot_d.setValue(10.0)
+        self.rot_d.setSuffix(" mm eğim noktası")
+        self.rot_tip = QComboBox()
+        self.rot_tip.addItem("Düz pim", "flat")
+        self.rot_tip.addItem("Küre uç", "ball")
+        self.rot_r = QDoubleSpinBox()
+        self.rot_r.setRange(0.0, 3.0)
+        self.rot_r.setDecimals(2)
+        self.rot_r.setValue(1.0)
+        self.rot_r.setSuffix(" mm uç yarıçapı")
+        self.rot_T = QDoubleSpinBox()
+        self.rot_T.setRange(0.0, 30.0)
+        self.rot_T.setDecimals(3)
+        self.rot_T.setValue(18.0)
+        self.rot_T.setSuffix(" mm kalınlık")
+        self.rot_T.setToolTip("Bloğun mikrometreyle ölçülen gerçek kalınlığı (B180 ile Z merkezi için). 0 = çevirme yok")
+        for i, w in enumerate((self.rot_theta, self.rot_d, self.rot_tip, self.rot_r)):
+            rg.addWidget(w, 0, i)
+        rg.addWidget(self.rot_T, 1, 3)
+        self.rot_run = QPushButton("ÖLÇ (14 dokunuş)")
+        self.rot_apply = QPushButton("UYGULA (yedekli)")
+        self.rot_undo = QPushButton("GERİ AL")
+        for i, b in enumerate((self.rot_run, self.rot_apply, self.rot_undo)):
+            b.setMinimumHeight(42)
+            rg.addWidget(b, 1, i)
+        self.rot_run.setProperty("role", "primary")
+        self.rot_apply.setEnabled(False)
+        self.rot_undo.setEnabled(False)
+        self.rot_result = QLabel("Önce oto kalibrasyondaki 1 (pin boyu) ve 2 (MERKEZ) adımlarını yapın. Bloğun gerçek "
+                                 "kalınlığını mikrometreyle ölçüp girin (Z merkezi B180 çevirmeyle bulunur). Açı "
+                                 "değişimleri Z en üstte ve disk dışındaki park konumunda yapılır.")
+        self.rot_result.setWordWrap(True)
+        self.rot_result.setTextFormat(Qt.RichText)
+        rg.addWidget(self.rot_result, 2, 0, 1, 4)
+        v.addWidget(rbox)
+        self.rot_last = None
+        self.rot_prev = None
+        self.rot_run.clicked.connect(self.rot_start)
+        self.rot_apply.clicked.connect(self.rot_apply_values)
+        self.rot_undo.clicked.connect(self.rot_undo_values)
+        ctl.rot_points.connect(self._rot_done)
+
         # ================= VİDA HATASI DÜZELTME TABLOSU
         sbox = QGroupBox("Vida hatası düzeltme tablosu (C7 vida → komparatörle ölçüp düzelt)")
         sg = QGridLayout(sbox)
@@ -303,7 +354,7 @@ class CalibrationTab(QScrollArea):
         ctl.offsets_read.connect(self._on_offsets)
         self.need_pos = self.slot_btns + [self.sensor_btn, self.manual_btn, self.pickz_btn] + \
             list(self.zero_btns.values()) + [self.read_g54_btn, self.write_g54_btn] + \
-            [self.cal_measure, self.cal_center, self.cal_run, self.kb_btn, self.sc_go, self.sc_next]
+            [self.cal_measure, self.cal_center, self.cal_run, self.kb_btn, self.sc_go, self.sc_next, self.rot_run]
         self.refresh()
 
     # ----------------------------------------------------------- yardimci
@@ -717,3 +768,88 @@ class CalibrationTab(QScrollArea):
         self.ctl.cfg.screw_comp = sc
         self.ctl.cfg.save()
         self.ctl.log.emit("warn" if on else "info", f"Vida hatası düzeltmesi {'AÇIK' if on else 'KAPALI'}")
+
+    # ----------------------------------------------------------- A/B donme merkezi
+    def rot_start(self) -> None:
+        if self.cal_center_pos is None:
+            QMessageBox.warning(self, "Dönme merkezi", "Önce oto kalibrasyonda 2 (MERKEZ = BURASI).")
+            return
+        cx, cy, z0 = self.cal_center_pos
+        th = self.rot_theta.value()
+        if not self.confirm(self, "Dönme merkezi", f"Pin merkeze ve ±{self.rot_d.value():g} mm noktalara dokunacak; "
+                            f"disk A ve B'de ±{th:g}° döndürülecek (park konumunda, Z en üstte).\n"
+                            "Tutucunun etrafı boş, pin kablosu bağlı mı?"):
+            return
+        self.rot_result.setText("Ölçülüyor… (14 dokunuş)")
+        self.ctl.rotcal_probe(cx, cy, z0, th, self.rot_d.value(), thickness=self.rot_T.value() or None)
+
+    def _rot_done(self, data: dict) -> None:
+        from ...rotcal import compute
+        try:
+            res = compute(data, self.rot_tip.currentData(), self.rot_r.value())
+        except (ValueError, KeyError) as e:
+            self.rot_result.setText(f"<b style='color:#ff4d4f'>Hesaplanamadı: {e}</b>")
+            return
+        self.rot_last = res
+        ax = res["axes"]
+        c = res.get("center", {})
+        rows = "".join(f"<br><b>{k}</b> ekseni {r['u']} yönünde eğiyor (+θ'da {'+' if r['sign'] > 0 else '−'}), "
+                       f"ölçülen açı {r['angle']:.3f}° (komut {r['angle_cmd']:g}°), merkez {r['u']} {r['uc']:+.3f} · "
+                       f"Z {r['zc']:+.3f}" for k, r in ax.items())
+        warn = "".join(f"<br><span style='color:#f5a623'>⚠ {w}</span>" for w in res["warn"])
+        kin = {"iso": "A→X, B→Y (ISO)", "legacy": "A→Y, B→X"}.get(res.get("kinematics"), "?")
+        self.rot_result.setText(
+            f"<b>Dönme merkezi (iş koordinatı):</b> X {c.get('X', 0):+.3f} · Y {c.get('Y', 0):+.3f} · "
+            f"Z {c.get('Z', 0):+.3f} mm (Z yöntemi: {res.get('z_method', '?')})<br>Eksen düzeni: <b>{kin}</b> · "
+            f"eğimden A/B eksen yükseklik farkı {res.get('z_gap', 0):+.3f} mm{rows}{warn}")
+        self.rot_apply.setEnabled("center" in res)
+        self.ctl.log.emit("ok", f"Dönme merkezi: X {c.get('X', 0):+.3f} Y {c.get('Y', 0):+.3f} Z {c.get('Z', 0):+.3f}")
+
+    def rot_apply_values(self) -> None:
+        res = self.rot_last
+        if not res or "center" not in res:
+            return
+        if res["warn"] and not self.confirm(self, "Uyarı var", "Ölçümde uyarı var:\n\n- " + "\n- ".join(res["warn"]) +
+                                           "\n\nYine de uygulansın mı?"):
+            return
+        cfg = self.ctl.cfg
+        g54 = cfg.positions["g54"]
+        c = res["center"]
+        new = {"X": g54["X"] + c["X"], "Y": g54["Y"] + c["Y"], 4002: cfg.var(4002) - c["Z"]}
+        rows = [("G54 X", f"{g54['X']:.4f}", f"{new['X']:.4f}"), ("G54 Y", f"{g54['Y']:.4f}", f"{new['Y']:.4f}"),
+                ("#4002 (iş Z0 dönme merkezine)", f"{cfg.var(4002):.3f}", f"{new[4002]:.3f}")]
+        if not self._danger("DÖNME MERKEZİ UYGULANACAK", "İş sıfırı A/B dönme merkezine taşınacak; G54 X/Y karta "
+                            "yazılacak. Sonra pin boyunu yeniden ölçün.", rows):
+            return
+        self.rot_prev = {"X": g54["X"], "Y": g54["Y"], 4002: cfg.var(4002)}
+        g54["X"], g54["Y"] = round(new["X"], 4), round(new["Y"], 4)
+        cfg.set_var(4002, round(new[4002], 4))
+        kin = res.get("kinematics")
+        if kin and cfg.kinematics_mode == "auto":
+            cfg.simulation["kinematics"] = kin          # olculen eksen duzeni simulasyona da
+        cfg.save()
+        words = " ".join(f"{a}{cfg.mach(a, g54[a]):.4f}" for a in ("X", "Y"))
+        self.ctl.command(f"G10 L2 P1 {words}", "G54 X/Y karta yaz")
+        self.ctl.log.emit("ok", f"Dönme merkezi uygulandı: G54 X {g54['X']:.4f} Y {g54['Y']:.4f}, #4002 {cfg.var(4002):.3f}")
+        self.rot_apply.setEnabled(False)
+        self.rot_undo.setEnabled(True)
+        self.refresh()
+
+    def rot_undo_values(self) -> None:
+        prev = self.rot_prev
+        if not prev:
+            return
+        cfg = self.ctl.cfg
+        g54 = cfg.positions["g54"]
+        rows = [("G54 X", f"{g54['X']:.4f}", f"{prev['X']:.4f}"), ("G54 Y", f"{g54['Y']:.4f}", f"{prev['Y']:.4f}"),
+                ("#4002", f"{cfg.var(4002):.3f}", f"{prev[4002]:.3f}")]
+        if not self._danger("GERİ AL", "Dönme merkezi uygulamasından önceki değerlere dönülecek.", rows):
+            return
+        g54["X"], g54["Y"] = prev["X"], prev["Y"]
+        cfg.set_var(4002, prev[4002])
+        cfg.save()
+        words = " ".join(f"{a}{cfg.mach(a, g54[a]):.4f}" for a in ("X", "Y"))
+        self.ctl.command(f"G10 L2 P1 {words}", "G54 X/Y karta yaz")
+        self.rot_undo.setEnabled(False)
+        self.rot_prev = None
+        self.refresh()

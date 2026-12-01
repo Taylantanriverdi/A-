@@ -869,3 +869,26 @@ def test_screw_comp_wizard(app, win):
     cal.sc_store()
     sc = win.ctl.cfg.screw_comp
     assert sc["enabled"] and sc["X"][-1] == [-70.0, 0.012]
+
+
+def test_rotation_center_wizard_on_fake_disc(app, win):
+    """Demo kartta gizli dönme merkezli disk: sihirbaz merkezi bulur ve uygular."""
+    fake = connect(app, win)
+    fake.tool_in_spindle = True
+    P = (0.6, -0.9, -0.4)
+    fake.disc = {"pivot": P, "h": 9.0, "T": 18.0}
+    cal = win.calib
+    cal.rot_r.setValue(1.0)                                 # duz pim r=1 (sahte kart sivri uc: egim Z'si sapar)
+    cal.cal_center_pos = (0.0, 0.0, 9.0 + 3.0)               # pin ust yuzun 3 mm ustunde
+    win.ctl.rotcal_probe(0.0, 0.0, 12.0, 20.0, 10.0, thickness=18.0)
+    assert wait_until(app, lambda: cal.rot_last is not None, 60)
+    c = cal.rot_last["center"]
+    assert abs(c["X"] - P[0]) < 2e-3 and abs(c["Y"] - P[1]) < 2e-3 and abs(c["Z"] - P[2]) < 5e-3, c
+    assert cal.rot_last["z_method"] == "B180 çevirme"
+    assert any("uç tipi" in w for w in cal.rot_last["warn"])   # egim Z'si uc duzeltmesiyle sapti: uyarir
+    gx, z0 = win.ctl.cfg.positions["g54"]["X"], win.ctl.cfg.var(4002)
+    cal.rot_tip.setCurrentIndex(0)
+    cal.rot_apply_values()
+    assert abs(win.ctl.cfg.positions["g54"]["X"] - (gx + c["X"])) < 1e-3
+    cal.rot_undo_values()
+    assert win.ctl.cfg.positions["g54"]["X"] == gx and win.ctl.cfg.var(4002) == z0
