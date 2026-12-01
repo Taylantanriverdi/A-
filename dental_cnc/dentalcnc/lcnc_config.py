@@ -21,6 +21,14 @@ from pathlib import Path
 from .config import AXES, MachineConfig
 
 NAME = "tmot_sim"
+ECAT_NAME = "tmot_ecat_sim"
+PANEL = "ecat_panel.xml"
+POSTGUI = "ecat_postgui.hal"
+# Servo surucu modeli (EtherCAT simulasyonu): her servo dongusunde (1 ms) konum, komutun
+# DRIVE_GAIN kadarina yaklasir -> gercekci takip hatasi; tork = ivme ve hizla orantili.
+DRIVE_GAIN = 0.8
+TORQUE_PER_ACC = 0.075      # % / (birim/s^2)
+TORQUE_PER_VEL = 0.2        # % / (birim/s)
 REF_BASE = 3100
 HOME_SEQ = {"Z": 0, "X": 1, "Y": 1, "A": 2, "B": 2}
 
@@ -29,7 +37,8 @@ def _f(v: float) -> str:
     return f"{float(v):.6f}".rstrip("0").rstrip(".") or "0"
 
 
-def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) -> str:
+def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None, ecat: bool = False) -> str:
+    name = ECAT_NAME if ecat else NAME
     sp = cfg.spindle
     vmax_lin = max(float(cfg.axes[a]["max_rate"]) for a in "XYZ") / 60.0
     vmax_ang = max(float(cfg.axes[a]["max_rate"]) for a in "AB") / 60.0
@@ -39,7 +48,7 @@ def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) ->
         "",
         "[EMC]",
         "VERSION = 1.1",
-        "MACHINE = TMOT-SIM",
+        f"MACHINE = {'TMOT-ECAT-SIM' if ecat else 'TMOT-SIM'}",
         "DEBUG = 0",
         "",
         "[DISPLAY]",
@@ -58,13 +67,14 @@ def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) ->
         f"DEFAULT_ANGULAR_VELOCITY = {_f(vmax_ang / 4)}",
         f"MAX_ANGULAR_VELOCITY = {_f(vmax_ang)}",
         "OPEN_FILE =",
+        *([f"PYVCP = {PANEL}"] if ecat else []),
         "",
         "[FILTER]",
         "PROGRAM_EXTENSION = .nc hyperDENT / Eding NC (TMOT ile cevrilir)",
         f"nc = {(cfg_dir / 'tmot_filter.sh') if cfg_dir else './tmot_filter.sh'}",
         "",
         "[RS274NGC]",
-        f"PARAMETER_FILE = {NAME}.var",
+        f"PARAMETER_FILE = {name}.var",
         "FEATURES = 12",
         "",
         "[EMCMOT]",
@@ -77,7 +87,8 @@ def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) ->
         "CYCLE_TIME = 0.010",
         "",
         "[HAL]",
-        f"HALFILE = {NAME}.hal",
+        f"HALFILE = {name}.hal",
+        *([f"POSTGUI_HALFILE = {POSTGUI}"] if ecat else []),
         "HALUI = halui",
         "",
         "[HALUI]",
@@ -147,7 +158,7 @@ def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) ->
     return "\n".join(out)
 
 
-def hal_text(cfg: MachineConfig) -> str:
+def hal_text(cfg: MachineConfig, ecat: bool = False) -> str:
     touch = float(cfg.simulation.get("probe_touch_z", -7.0))
     sx = cfg.mach("X", cfg.var(4020))     # takim sensoru konumu (Eding #4020/#4021)
     sy = cfg.mach("Y", cfg.var(4021))
@@ -172,15 +183,16 @@ def hal_text(cfg: MachineConfig) -> str:
         "addf sens-y servo-thread",
         "addf probe-and servo-thread",
         "",
-        "# eksenler: komut edilen konum = gercek konum",
     ]
-    for j in range(n):
-        if AXES[j] == "Z":
-            lines.append(f"net j{j}pos joint.{j}.motor-pos-cmd => joint.{j}.motor-pos-fb probe-comp.in0")
-        elif AXES[j] in "XY":
-            lines.append(f"net j{j}pos joint.{j}.motor-pos-cmd => joint.{j}.motor-pos-fb sens-{AXES[j].lower()}.in")
-        else:
-            lines.append(f"net j{j}pos joint.{j}.motor-pos-cmd => joint.{j}.motor-pos-fb")
+    sensor_pin = {"Z": "probe-comp.in0", "X": "sens-x.in", "Y": "sens-y.in"}
+    if ecat:
+        lines[0] = "# TMOT ETHERCAT SIMULASYONU: her eksende servo surucu modeli (gercek donanim yok)"
+        lines += drive_model_lines(sensor_pin)
+    else:
+        lines.append("# eksenler: komut edilen konum = gercek konum")
+        for j, a in enumerate(AXES):
+            extra = f" {sensor_pin[a]}" if a in sensor_pin else ""
+            lines.append(f"net j{j}pos joint.{j}.motor-pos-cmd => joint.{j}.motor-pos-fb{extra}")
     lines += [
         "",
         "# takim boyu sensoru (simulasyon): milde takim varken, sensorun ustunde (X/Y +-2 mm)",
@@ -213,6 +225,100 @@ def hal_text(cfg: MachineConfig) -> str:
         f"setp motion.digital-in-{air:02d} 1",
         "",
     ]
+    return "\n".join(lines)
+
+
+def drive_model_lines(sensor_pin: dict) -> list[str]:
+    """Her eksen icin servo surucu modeli. Sinyal adlari gercek EtherCAT HAL dosyasindakiyle ayni:
+      <e>-pos-cmd   LinuxCNC'nin komutu        -> EtherCAT: 607Ah hedef konum
+      <e>-pos-fb    surucunun gercek konumu    <- EtherCAT: 6064h gercek konum
+      <e>-ferror-um takip hatasi (um)          <- EtherCAT: 60F4h
+      <e>-torque    motor torku (% nominal)    <- EtherCAT: 6077h
+      <e>-enable    surucu etkin (Operation Enabled, 6041h)
+    """
+    ax = [a.lower() for a in AXES]
+    out = [
+        "# ---- servo surucu modeli (EtherCAT simulasyonu)",
+        f"loadrt lowpass names={','.join('drv-' + a for a in ax)}",
+        f"loadrt sum2 names={','.join('ferr-' + a for a in ax)},{','.join('trq-' + a for a in ax)}",
+        f"loadrt ddt names={','.join('vel-' + a for a in ax)},{','.join('acc-' + a for a in ax)}",
+        f"loadrt abs names={','.join('trqabs-' + a for a in ax)}",
+    ]
+    for kind in ("drv", "ferr", "vel", "acc", "trq", "trqabs"):
+        out += [f"addf {kind}-{a} servo-thread" for a in ax]
+    for j, (A, a) in enumerate(zip(AXES, ax)):
+        extra = f" {sensor_pin[A]}" if A in sensor_pin else ""
+        out += [
+            "",
+            f"# {A} ekseni surucusu",
+            f"setp drv-{a}.gain {DRIVE_GAIN}",
+            f"net {a}-pos-cmd joint.{j}.motor-pos-cmd => drv-{a}.in ferr-{a}.in0",
+            f"net {a}-pos-fb drv-{a}.out => joint.{j}.motor-pos-fb ferr-{a}.in1 vel-{a}.in{extra}",
+            f"setp ferr-{a}.gain0 1000",
+            f"setp ferr-{a}.gain1 -1000",
+            f"net {a}-ferror-um ferr-{a}.out",
+            f"net {a}-vel vel-{a}.out => acc-{a}.in trq-{a}.in1",
+            f"net {a}-acc acc-{a}.out => trq-{a}.in0",
+            f"setp trq-{a}.gain0 {TORQUE_PER_ACC}",
+            f"setp trq-{a}.gain1 {TORQUE_PER_VEL}",
+            f"net {a}-torque-raw trq-{a}.out => trqabs-{a}.in",
+            f"net {a}-torque trqabs-{a}.out",
+            f"net {a}-enable joint.{j}.amp-enable-out",
+        ]
+    out.append("")
+    return out
+
+
+def panel_xml() -> str:
+    """AXIS yan paneli: her surucunun durumu, torku ve takip hatasi."""
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<pyvcp>",
+        '  <label><text>"EtherCAT SURUCULER"</text><font>("Helvetica",12,"bold")</font></label>',
+        '  <label><text>"(simulasyon)"</text></label>',
+    ]
+    for A in AXES:
+        a = A.lower()
+        unit = "deg" if A in "AB" else "mm"
+        parts += [
+            f'  <labelframe text="{A} ekseni ({unit})">',
+            "    <vbox>",
+            "      <hbox>",
+            f'        <led><halpin>"{a}-op"</halpin><size>14</size><on_color>"green"</on_color><off_color>"red"</off_color></led>',
+            '        <label><text>" Surucu etkin (OP)"</text></label>',
+            "      </hbox>",
+            '      <label><text>"Tork %"</text></label>',
+            f'      <bar><halpin>"{a}-torque"</halpin><min_>0</min_><max_>100</max_></bar>',
+            "      <hbox>",
+            '        <label><text>"Takip hatasi (um): "</text></label>',
+            f'        <number><halpin>"{a}-ferror"</halpin><format>"+7.1f"</format></number>',
+            "      </hbox>",
+            "    </vbox>",
+            "  </labelframe>",
+        ]
+    parts += [
+        '  <labelframe text="Spindle">',
+        "    <hbox>",
+        '      <label><text>"Devir (rpm): "</text></label>',
+        '      <number><halpin>"spindle-rpm"</halpin><format>"6.0f"</format></number>',
+        "    </hbox>",
+        "  </labelframe>",
+        "</pyvcp>",
+        "",
+    ]
+    return "\n".join(parts)
+
+
+def postgui_text() -> str:
+    lines = ["# EtherCAT simulasyon paneli baglantilari (panel acildiktan sonra yuklenir)"]
+    for A in AXES:
+        a = A.lower()
+        lines += [
+            f"net {a}-torque => pyvcp.{a}-torque",
+            f"net {a}-ferror-um => pyvcp.{a}-ferror",
+            f"net {a}-enable => pyvcp.{a}-op",
+        ]
+    lines += ["net spindle-rpm spindle.0.speed-out => pyvcp.spindle-rpm", ""]
     return "\n".join(lines)
 
 
@@ -251,7 +357,8 @@ def filter_text(tmot_dir: Path) -> str:
     )
 
 
-def write_config(target: Path, cfg: MachineConfig, tmot_dir: Path) -> list[str]:
+def write_config(target: Path, cfg: MachineConfig, tmot_dir: Path, ecat: bool = False) -> list[str]:
+    name = ECAT_NAME if ecat else NAME
     target.mkdir(parents=True, exist_ok=True)
     written = []
 
@@ -264,10 +371,13 @@ def write_config(target: Path, cfg: MachineConfig, tmot_dir: Path) -> list[str]:
             p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         written.append(name)
 
-    w(f"{NAME}.ini", ini_text(cfg, tmot_dir, target.resolve()))
-    w(f"{NAME}.hal", hal_text(cfg))
+    w(f"{name}.ini", ini_text(cfg, tmot_dir, target.resolve(), ecat))
+    w(f"{name}.hal", hal_text(cfg, ecat))
     w("tool.tbl", tool_table(), keep=True)
-    w(f"{NAME}.var", var_text(cfg), keep=True)
+    w(f"{name}.var", var_text(cfg), keep=True)
+    if ecat:
+        w(PANEL, panel_xml())
+        w(POSTGUI, postgui_text())
     w("tmot_filter.sh", filter_text(tmot_dir), exe=True)
     (Path.home() / "linuxcnc" / "nc_files").mkdir(parents=True, exist_ok=True)
     return written
@@ -275,12 +385,15 @@ def write_config(target: Path, cfg: MachineConfig, tmot_dir: Path) -> list[str]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="machine.json -> LinuxCNC simulasyon yapilandirmasi")
-    ap.add_argument("hedef", nargs="?", default=str(Path.home() / "linuxcnc" / "configs" / NAME))
+    ap.add_argument("hedef", nargs="?", default=None)
+    ap.add_argument("--ecat", action="store_true", help="EtherCAT servo surucu simulasyonu (yan panelli)")
     ap.add_argument("--config", default=None, help="machine.json yolu")
     a = ap.parse_args(argv)
+    if a.hedef is None:
+        a.hedef = str(Path.home() / "linuxcnc" / "configs" / (ECAT_NAME if a.ecat else NAME))
     cfg = MachineConfig.load(a.config)
     tmot_dir = Path(__file__).resolve().parent.parent
-    written = write_config(Path(a.hedef).expanduser(), cfg, tmot_dir)
+    written = write_config(Path(a.hedef).expanduser(), cfg, tmot_dir, a.ecat)
     print(f"LinuxCNC yapilandirmasi: {a.hedef}")
     for n in written:
         print(f"  yazildi: {n}")

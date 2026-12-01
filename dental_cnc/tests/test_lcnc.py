@@ -155,3 +155,25 @@ def test_sim_sensor_inside_probe_path(cfg):
     end = cfg.mach("Z", cfg.var(4004))
     touch = float(cfg.simulation["probe_touch_z"])
     assert end < touch < start
+
+
+def test_ecat_sim_config(cfg, tmp_path, monkeypatch):
+    import xml.dom.minidom
+    from dentalcnc.lcnc_config import ECAT_NAME, panel_xml, postgui_text
+    monkeypatch.setenv("HOME", str(tmp_path))
+    hal = hal_text(cfg, ecat=True)
+    for a in "xyzab":
+        assert f"net {a}-pos-fb drv-{a}.out => joint." in hal
+        assert f"net {a}-torque trqabs-{a}.out" in hal
+        assert f"net {a}-ferror-um ferr-{a}.out" in hal
+    assert "motor-pos-cmd => joint" not in hal          # geri besleme surucu modelinden gelir
+    assert "probe-comp.in0" in hal and "sens-x.in" in hal
+    xml.dom.minidom.parseString(panel_xml())
+    post = postgui_text()
+    for a in "xyzab":
+        assert f"pyvcp.{a}-torque" in post and f'"{a}-torque"' in panel_xml()
+    ini = ini_text(cfg, ROOT, tmp_path, ecat=True)
+    assert "PYVCP = ecat_panel.xml" in ini and "POSTGUI_HALFILE = ecat_postgui.hal" in ini
+    assert f"PARAMETER_FILE = {ECAT_NAME}.var" in ini
+    written = write_config(tmp_path / "ec", cfg, ROOT, ecat=True)
+    assert {f"{ECAT_NAME}.ini", f"{ECAT_NAME}.hal", "ecat_panel.xml", "ecat_postgui.hal"} <= set(written)

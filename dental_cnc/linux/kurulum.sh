@@ -126,6 +126,20 @@ Terminal=false
 Categories=Utility;
 EOF
   KISAYOLLAR="$KISAYOLLAR tmot-linuxcnc-sim.desktop"
+  # EtherCAT servo surucu simulasyonu (yan panelde tork / takip hatasi)
+  ECFG="$HOME/linuxcnc/configs/tmot_ecat_sim"
+  .venv/bin/python -m dentalcnc.lcnc_config --ecat "$ECFG" || echo "UYARI: EtherCAT simulasyon yapilandirmasi olusturulamadi"
+  cat > "$UYG/tmot-ethercat-sim.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TMOT EtherCAT Sim
+Comment=TMOT makinesi, EtherCAT servo surucu simulasyonu
+Exec=linuxcnc "$ECFG/tmot_ecat_sim.ini"
+Icon=$HEDEF/dentalcnc/gui/icon.png
+Terminal=false
+Categories=Utility;
+EOF
+  KISAYOLLAR="$KISAYOLLAR tmot-ethercat-sim.desktop"
 fi
 
 for f in $KISAYOLLAR; do
