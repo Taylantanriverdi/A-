@@ -29,7 +29,7 @@ def _f(v: float) -> str:
     return f"{float(v):.6f}".rstrip("0").rstrip(".") or "0"
 
 
-def ini_text(cfg: MachineConfig, tmot_dir: Path) -> str:
+def ini_text(cfg: MachineConfig, tmot_dir: Path, cfg_dir: Path | None = None) -> str:
     sp = cfg.spindle
     vmax_lin = max(float(cfg.axes[a]["max_rate"]) for a in "XYZ") / 60.0
     vmax_ang = max(float(cfg.axes[a]["max_rate"]) for a in "AB") / 60.0
@@ -61,7 +61,7 @@ def ini_text(cfg: MachineConfig, tmot_dir: Path) -> str:
         "",
         "[FILTER]",
         "PROGRAM_EXTENSION = .nc hyperDENT / Eding NC (TMOT ile cevrilir)",
-        "nc = ./tmot_filter.sh",
+        f"nc = {(cfg_dir / 'tmot_filter.sh') if cfg_dir else './tmot_filter.sh'}",
         "",
         "[RS274NGC]",
         f"PARAMETER_FILE = {NAME}.var",
@@ -264,7 +264,7 @@ def write_config(target: Path, cfg: MachineConfig, tmot_dir: Path) -> list[str]:
             p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         written.append(name)
 
-    w(f"{NAME}.ini", ini_text(cfg, tmot_dir))
+    w(f"{NAME}.ini", ini_text(cfg, tmot_dir, target.resolve()))
     w(f"{NAME}.hal", hal_text(cfg))
     w("tool.tbl", tool_table(), keep=True)
     w(f"{NAME}.var", var_text(cfg), keep=True)
