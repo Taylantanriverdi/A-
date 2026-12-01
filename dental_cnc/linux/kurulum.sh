@@ -61,9 +61,20 @@ chmod +x "$HEDEF/linux/"*.sh 2>/dev/null || true
 
 # ------------------------------------------------------------- 4. python ortami
 cd "$HEDEF"
+# LinuxCNC kuruluysa onun python modulu (import linuxcnc) TMOT'tan da gorunmeli
+LCNC_PY=""
+if /usr/bin/python3 -c "import linuxcnc" >/dev/null 2>&1; then LCNC_PY=1; fi
+if [ -x .venv/bin/python ] && [ -n "$LCNC_PY" ] && ! .venv/bin/python -c "import linuxcnc" >/dev/null 2>&1; then
+  yaz "Python ortami LinuxCNC'yi gorecek sekilde yeniden olusturuluyor"
+  rm -rf .venv
+fi
 if [ ! -x .venv/bin/python ]; then
   yaz "Python ortami olusturuluyor"
-  python3 -m venv .venv
+  if [ -n "$LCNC_PY" ]; then
+    python3 -m venv --system-site-packages .venv
+  else
+    python3 -m venv .venv
+  fi
 fi
 yaz "Kutuphaneler kuruluyor (ilk seferde birkac dakika surer)"
 .venv/bin/python -m pip install --upgrade pip -q
@@ -97,7 +108,27 @@ Terminal=true
 Categories=Utility;
 EOF
 
-for f in tmot.desktop tmot-guncelle.desktop; do
+KISAYOLLAR="tmot.desktop tmot-guncelle.desktop"
+
+# ------------------------------------------------------------- 5b. LinuxCNC simulasyonu
+if command -v linuxcnc >/dev/null 2>&1; then
+  yaz "LinuxCNC simulasyon yapilandirmasi hazirlaniyor"
+  LCFG="$HOME/linuxcnc/configs/tmot_sim"
+  .venv/bin/python -m dentalcnc.lcnc_config "$LCFG" || echo "UYARI: LinuxCNC yapilandirmasi olusturulamadi"
+  cat > "$UYG/tmot-linuxcnc-sim.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TMOT LinuxCNC Sim
+Comment=TMOT makinesinin LinuxCNC simulasyonu
+Exec=linuxcnc "$LCFG/tmot_sim.ini"
+Icon=$HEDEF/dentalcnc/gui/icon.png
+Terminal=false
+Categories=Utility;
+EOF
+  KISAYOLLAR="$KISAYOLLAR tmot-linuxcnc-sim.desktop"
+fi
+
+for f in $KISAYOLLAR; do
   cp "$UYG/$f" "$MASA/$f"
   chmod +x "$MASA/$f" "$UYG/$f"
   # Xfce: kisayolu "guvenilir" isaretle (ilk tiklamada uyari cikmasin)
