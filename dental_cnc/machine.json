@@ -60,6 +60,22 @@
     "pick_feed": 800.0
   },
 
+  "_ethercat": "EtherCAT servo suruculer (GMT SD1EC, CiA402 CSP). vendor_id/product_code 'ethercat slaves -v' ile otomatik doldurulur (tmot-ethercat-tara). pulses_per_rev = surucunun motor turu basina komut darbesi (6092-01, >= 1049). scale = darbe / birim (mm ya da derece); yon ters ise eksi. abs_offset = mutlak enkoder sifiri (birim), devreye almada olculur.",
+  "ethercat": {
+    "vendor_id": "",
+    "product_code": "",
+    "cycle_ns": 1000000,
+    "pulses_per_rev": 10000,
+    "order": ["X", "Y", "Z", "A", "B"],
+    "drives": {
+      "X": {"scale": 1000.0, "abs_offset": 0.0},
+      "Y": {"scale": 1000.0, "abs_offset": 0.0},
+      "Z": {"scale": 1000.0, "abs_offset": 0.0},
+      "A": {"scale": 1388.8889, "abs_offset": 0.0},
+      "B": {"scale": 277.7378, "abs_offset": 0.0}
+    }
+  },
+
   "simulation": {
     "_probe_touch_z": "Simulasyonda takim sensorunun degdigi varsayilan makine Z'si (gercek G92 degerinden hesaplandi).",
     "probe_touch_z": -6.988

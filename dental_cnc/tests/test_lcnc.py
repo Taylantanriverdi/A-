@@ -177,3 +177,92 @@ def test_ecat_sim_config(cfg, tmp_path, monkeypatch):
     assert f"PARAMETER_FILE = {ECAT_NAME}.var" in ini
     written = write_config(tmp_path / "ec", cfg, ROOT, ecat=True)
     assert {f"{ECAT_NAME}.ini", f"{ECAT_NAME}.hal", "ecat_panel.xml", "ecat_postgui.hal"} <= set(written)
+
+
+SLAVES_V = """=== Master 0, Slave 0 ===
+Device: Main
+State: PREOP
+Flag: +
+Identity:
+  Vendor Id:       0x00000a88
+  Product code:    0x0a880002
+  Revision number: 0x00000001
+General:
+  Device name: SD1EC
+=== Master 0, Slave 1 ===
+Identity:
+  Vendor Id:       0x00000a88
+  Product code:    0x0a880002
+"""
+
+
+def test_ethercat_xml_and_hal(cfg, tmp_path, monkeypatch):
+    import xml.dom.minidom
+    from dentalcnc import lcnc_ethercat as le
+    monkeypatch.setenv("HOME", str(tmp_path))
+    xml_text = le.ethercat_xml(cfg)
+    doc = xml.dom.minidom.parseString(xml_text)
+    slaves = doc.getElementsByTagName("slave")
+    assert [s.getAttribute("name") for s in slaves] == ["x", "y", "z", "a", "b"]
+    s0 = slaves[0]
+    assert s0.getAttribute("type") == "generic" and s0.getAttribute("configPdos") == "true"
+    assert s0.getElementsByTagName("dcConf")[0].getAttribute("assignActivate") == "300"
+    sdos = {(e.getAttribute("idx"), e.getAttribute("subIdx")): e.getElementsByTagName("sdoDataRaw")[0].getAttribute("data")
+            for e in s0.getElementsByTagName("sdoConfig")}
+    assert sdos[("6060", "0")] == "08"                       # CSP
+    assert sdos[("6092", "1")] == "10 27 00 00"              # 10000 darbe/tur
+    pins = {e.getAttribute("halPin") for e in s0.getElementsByTagName("pdoEntry")}
+    assert {"controlword", "target-position", "statusword", "actual-position",
+            "torque-actual", "following-error"} <= pins
+    tx = [e for e in s0.getElementsByTagName("pdo") if e.getAttribute("idx") == "1A00"][0]
+    entries = tx.getElementsByTagName("pdoEntry")
+    assert len(entries) <= 10 and sum(int(e.getAttribute("bitLen")) for e in entries) <= 320
+    hal = le.hal_text(cfg)
+    assert "loadusr -W lcec_conf ethercat-conf.xml" in hal and "loadrt lcec" in hal
+    assert hal.index("addf lcec.read-all") < hal.index("addf cia-x.read") < hal.index("addf motion-controller") \
+        < hal.index("addf cia-x.write") < hal.index("addf lcec.write-all")
+    for a in "xyzab":
+        assert f"net {a}-pos-fb cia-{a}.pos-fb => joint." in hal
+        assert f"net {a}-fault cia-{a}.fault => joint." in hal
+    assert "setp cia-b.scale 277.7378" in hal
+    ini = le.ini_ecat(cfg, ROOT, tmp_path)
+    assert ini.count("HOME_ABSOLUTE_ENCODER = 2") == 5 and "PARAMETER_FILE = tmot_ecat.var" in ini
+    written = le.write_config(tmp_path / "ecat", cfg, ROOT)
+    assert "ethercat-conf.xml" in written and "tmot_ecat.hal" in written
+
+
+def test_ethercat_partial_order_and_ppr(cfg):
+    from dentalcnc import lcnc_ethercat as le
+    cfg.ethercat = {"order": ["X"], "pulses_per_rev": 20000, "vendor_id": "0xa88", "product_code": "0x0a880002"}
+    hal = le.hal_text(cfg)
+    assert "names=cia-x\n" in hal
+    assert "net y-pos joint.1.motor-pos-cmd => joint.1.motor-pos-fb" in hal   # Y simulasyonda
+    xml_text = le.ethercat_xml(cfg)
+    assert xml_text.count("<slave ") == 1 and 'vid="0x00000A88"' in xml_text
+    assert 'data="20 4E 00 00"' in xml_text
+    cfg.ethercat = {"pulses_per_rev": 500}
+    with pytest.raises(ValueError):
+        le.ethercat_xml(cfg)
+
+
+def test_parse_and_scan_slaves(cfg):
+    from dentalcnc import lcnc_ethercat as le
+    sl = le.parse_slaves(SLAVES_V)
+    assert len(sl) == 2 and sl[0]["vendor_id"] == "0x00000a88" and sl[1]["product_code"] == "0x0a880002"
+    le.scan_into_config(cfg, SLAVES_V)
+    assert cfg.ethercat["vendor_id"] == "0x00000a88"
+    with pytest.raises(RuntimeError):
+        le.scan_into_config(cfg, "")
+
+
+def test_air_cut_mode(cfg):
+    lines, srcmap = render_ngc(Translator(cfg, 0).translate(JOB.splitlines()), cfg, air_lift=20)
+    check_ngc(lines)
+    text = "\n".join(lines)
+    assert "G38" not in text and "M64" not in text and "M66" not in text and "#5070" not in text
+    assert "G43.1 Z20" in text
+    # her G49'dan sonra kaldirma yeniden uygulanir
+    for i, ln in enumerate(lines):
+        if "G49" in ln and i > 2:
+            assert lines[i + 1] == "G43.1 Z20"
+    assert len(lines) == len(srcmap)

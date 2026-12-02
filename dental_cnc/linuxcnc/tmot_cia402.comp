@@ -1,0 +1,87 @@
+component tmot_cia402 "TMOT: CiA402 servo surucu durum makinesi ve konum olcekleme (EtherCAT CSP)";
+
+description """
+Her eksenin EtherCAT surucusu (GMT SD1EC vb.) icin bir ornek yuklenir:
+  loadrt tmot_cia402 names=cia-x,cia-y,cia-z,cia-a,cia-b
+  addf cia-x.read  servo-thread   (lcec.read-all'dan sonra, motion'dan once)
+  addf cia-x.write servo-thread   (motion'dan sonra, lcec.write-all'dan once)
+
+Durum makinesi (6040h kontrol kelimesi / 6041h durum kelimesi):
+  Switch on disabled -> 0x06 -> Ready to switch on -> 0x07 -> Switched on -> 0x0F -> Operation enabled
+  Alarm (bit3) varken enable yukselen kenarinda 0x80 (alarm sil) gonderilir.
+Konum: makine konumu = sayim / scale + offset ; hedef sayim = (komut - offset) * scale.
+Surucu etkin degilken hedef = gercek konum (etkinlesmede sicrama olmaz).
+""";
+
+pin in  bit   enable          "LinuxCNC'den: surucuyu etkinlestir (joint.N.amp-enable-out)";
+pin in  float pos_cmd         "joint.N.motor-pos-cmd (mm ya da derece)";
+pin out float pos_fb          "joint.N.motor-pos-fb (mm ya da derece)";
+pin in  u32   statusword      "6041h durum kelimesi";
+pin out u32   controlword     "6040h kontrol kelimesi";
+pin in  s32   actual_counts   "6064h gercek konum (komut birimi)";
+pin out s32   target_counts   "607Ah hedef konum (komut birimi)";
+pin in  s32   ferror_counts   "60F4h takip hatasi (komut birimi)";
+pin out float ferror_um       "takip hatasi (mm ya da derece x 1000)";
+pin in  s32   torque_raw      "6077h gercek tork (0.1 % nominal)";
+pin out float torque_pct      "gercek tork (% nominal)";
+pin out bit   fault           "surucu alarmda (joint.N.amp-fault-in)";
+pin out bit   op_enabled      "surucu Operation Enabled durumunda";
+pin out u32   state           "0 kapali, 1 hazir, 2 acik, 3 calisiyor, 9 alarm";
+
+param rw float scale = 1.0    "komut birimi / (mm ya da derece); yon ters ise eksi";
+param rw float offset = 0.0   "mutlak enkoder sifiri (mm ya da derece)";
+
+variable int last_enable;
+
+function read  fp "surucuden okunanlari isle (motion'dan once)";
+function write fp "surucuye gidecekleri hazirla (motion'dan sonra)";
+
+license "GPL";
+author "TMOT";
+;;
+
+static double safe_scale(double s) { return s == 0.0 ? 1.0 : s; }
+
+FUNCTION(read) {
+    hal_u32_t sw = statusword;
+    double sc = safe_scale(scale);
+    int is_fault = (sw & 0x0008) != 0;
+
+    fault = is_fault;
+    op_enabled = ((sw & 0x006F) == 0x0027);
+    if (is_fault)                          state = 9;
+    else if ((sw & 0x006F) == 0x0027)      state = 3;
+    else if ((sw & 0x006F) == 0x0023)      state = 2;
+    else if ((sw & 0x006F) == 0x0021)      state = 1;
+    else                                   state = 0;
+
+    pos_fb = (double)actual_counts / sc + offset;
+    ferror_um = (double)ferror_counts / sc * 1000.0;
+    torque_pct = (double)torque_raw * 0.1;
+}
+
+FUNCTION(write) {
+    hal_u32_t sw = statusword;
+    double sc = safe_scale(scale);
+
+    if (sw & 0x0008) {
+        /* alarm: enable'in yukselen kenarinda bir dongu alarm sil */
+        controlword = (enable && !last_enable) ? 0x0080 : 0x0000;
+    } else if (!enable) {
+        controlword = 0x0006;                       /* hazir bekle (guc kapali) */
+    } else if ((sw & 0x004F) == 0x0040) {
+        controlword = 0x0006;                       /* switch on disabled -> shutdown */
+    } else if ((sw & 0x006F) == 0x0021) {
+        controlword = 0x0007;                       /* ready to switch on -> switch on */
+    } else {
+        controlword = 0x000F;                       /* switched on -> enable operation */
+    }
+    last_enable = enable;
+
+    if (enable && op_enabled) {
+        double t = (pos_cmd - offset) * sc;
+        target_counts = (hal_s32_t)(t >= 0.0 ? t + 0.5 : t - 0.5);
+    } else {
+        target_counts = actual_counts;
+    }
+}

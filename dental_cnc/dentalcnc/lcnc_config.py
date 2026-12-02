@@ -234,7 +234,7 @@ def drive_model_lines(sensor_pin: dict) -> list[str]:
       <e>-pos-fb    surucunun gercek konumu    <- EtherCAT: 6064h gercek konum
       <e>-ferror-um takip hatasi (um)          <- EtherCAT: 60F4h
       <e>-torque    motor torku (% nominal)    <- EtherCAT: 6077h
-      <e>-enable    surucu etkin (Operation Enabled, 6041h)
+      <e>-op        surucu etkin (Operation Enabled, 6041h)
     """
     ax = [a.lower() for a in AXES]
     out = [
@@ -263,7 +263,7 @@ def drive_model_lines(sensor_pin: dict) -> list[str]:
             f"setp trq-{a}.gain1 {TORQUE_PER_VEL}",
             f"net {a}-torque-raw trq-{a}.out => trqabs-{a}.in",
             f"net {a}-torque trqabs-{a}.out",
-            f"net {a}-enable joint.{j}.amp-enable-out",
+            f"net {a}-op joint.{j}.amp-enable-out",
         ]
     out.append("")
     return out
@@ -316,7 +316,7 @@ def postgui_text() -> str:
         lines += [
             f"net {a}-torque => pyvcp.{a}-torque",
             f"net {a}-ferror-um => pyvcp.{a}-ferror",
-            f"net {a}-enable => pyvcp.{a}-op",
+            f"net {a}-op => pyvcp.{a}-op",
         ]
     lines += ["net spindle-rpm spindle.0.speed-out => pyvcp.spindle-rpm", ""]
     return "\n".join(lines)

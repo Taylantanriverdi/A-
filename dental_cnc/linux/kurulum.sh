@@ -51,7 +51,7 @@ if [ -f "$HEDEF/machine.json" ]; then
   cp "$HEDEF/machine.json" "$TMP/machine.json.bak"
 fi
 # eski kodu temizle (.venv ve kullanici dosyalari kalir)
-rm -rf "$HEDEF/dentalcnc" "$HEDEF/tests" "$HEDEF/docs" "$HEDEF/firmware" "$HEDEF/linux"
+rm -rf "$HEDEF/dentalcnc" "$HEDEF/tests" "$HEDEF/docs" "$HEDEF/firmware" "$HEDEF/linux" "$HEDEF/linuxcnc"
 cp -a "$SRC"/. "$HEDEF"/
 if [ -f "$TMP/machine.json.bak" ]; then
   cp "$TMP/machine.json.bak" "$HEDEF/machine.json"
@@ -140,6 +140,22 @@ Terminal=false
 Categories=Utility;
 EOF
   KISAYOLLAR="$KISAYOLLAR tmot-ethercat-sim.desktop"
+  # gercek EtherCAT kurulumu (bir kez; suruculer baglaninca tekrar)
+  cat > "$UYG/tmot-ethercat-kur.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TMOT EtherCAT Kur
+Comment=EtherCAT master ve servo surucu yapilandirmasini kurar
+Exec=bash -c 'bash "$HEDEF/linux/ethercat_kur.sh"; echo; read -p "Kapatmak icin Enter..." x'
+Icon=system-software-install
+Terminal=true
+Categories=Utility;
+EOF
+  KISAYOLLAR="$KISAYOLLAR tmot-ethercat-kur.desktop"
+  # gercek EtherCAT yapilandirmasi kuruluysa guncelle (machine.json degismis olabilir)
+  if [ -d "$HOME/linuxcnc/configs/tmot_ecat" ]; then
+    .venv/bin/python -m dentalcnc.lcnc_ethercat >/dev/null || true
+  fi
 fi
 
 for f in $KISAYOLLAR; do

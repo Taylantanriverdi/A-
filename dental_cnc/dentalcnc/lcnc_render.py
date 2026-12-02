@@ -134,14 +134,29 @@ class NgcRenderer:
         self.emit(f"{TOUCH} = [#5063 + #[5203 + 20 * #5220] + #5213 * #5210]", s)
 
 
-def render_ngc(ops: Iterable[Op], cfg: MachineConfig) -> tuple[list[str], list[int | None]]:
+SKIP_IN_AIR = (Probe, SetToolLength, LengthCheck, WaitInput, Output, AssertTool)
+_G49_RE = re.compile(r"G\s*49(?![0-9.])")
+
+
+def render_ngc(ops: Iterable[Op], cfg: MachineConfig,
+               air_lift: float | None = None) -> tuple[list[str], list[int | None]]:
+    """air_lift (mm): HAVADA KESIM. Sensor/hava/pens adimlari atlanir; is koordinatli butun hareketler
+    G43.1 Z<air_lift> ile yukarida yapilir (G53 makine hareketleri etkilenmez)."""
     r = NgcRenderer(cfg)
     for h in HEADER:
         r.emit(h, None)
     r.emit(f"{TOUCH} = 0", None)
+    lift = f"G43.1 Z{fmt(air_lift)}" if air_lift else None
+    if lift:
+        r.emit(f"(MSG, HAVADA KESIM: is {fmt(air_lift)} mm yukarida, prob/hava/pens adimlari atlandi)", None)
+        r.emit(lift, None)
     ended = False
     for op in ops:
+        if lift and isinstance(op, SKIP_IN_AIR):
+            continue
         r.op(op)
+        if lift and isinstance(op, Gcode) and _G49_RE.search(re.sub(r"\([^)]*\)", "", op.text.upper())):
+            r.emit(lift, op.src)
         if isinstance(op, Gcode) and _is_end(op.text):
             ended = True
     if not ended:
@@ -184,6 +199,8 @@ def main(argv=None) -> int:
     ap.add_argument("cikti", nargs="?")
     ap.add_argument("--filter", action="store_true", help="LinuxCNC filtresi olarak stdout'a yaz")
     ap.add_argument("--tool", type=int, default=None, help="milde baslangicta takim (varsayilan: LinuxCNC'den)")
+    ap.add_argument("--havada", type=float, default=None, metavar="MM",
+                    help="havada kesim: is MM kadar yukarida, sensor/hava/pens adimlari atlanir")
     ap.add_argument("--config", default=None, help="machine.json yolu")
     a = ap.parse_args(argv)
     cfg = MachineConfig.load(a.config)
@@ -191,11 +208,11 @@ def main(argv=None) -> int:
     tr = Translator(cfg, tool)
     try:
         with open(a.girdi, encoding="utf-8", errors="replace") as f:
-            lines, srcmap = render_ngc(tr.translate(f), cfg)
+            lines, srcmap = render_ngc(tr.translate(f), cfg, a.havada)
     except TranslationError as e:
         print(f"TMOT ceviri hatasi: {e}", file=sys.stderr)
         return 1
-    if a.filter or not a.cikti:
+    if a.filter or not a.cikti or a.cikti == "-":
         sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("ascii", "replace"))
         return 0
     out = Path(a.cikti)
