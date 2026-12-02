@@ -36,12 +36,16 @@ fi
 yaz "EtherCAT master, linuxcnc-ethercat ve derleme araclari kuruluyor"
 sudo apt-get install -y "linux-headers-$(uname -r)" ethercat-master linuxcnc-ethercat linuxcnc-uspace-dev
 
-# cekirdek modulu calisan cekirdek icin derlendi mi?
-if ! modinfo ec_master >/dev/null 2>&1; then
+# cekirdek modulu calisan cekirdek icin derlendi mi? (modinfo/dkms normal kullanicinin PATH'inde yok:
+# dosyaya dogrudan bakilir, dkms sudo ile calisir)
+modul_var() { find "/lib/modules/$(uname -r)" -name 'ec_master.ko*' 2>/dev/null | grep -q .; }
+if ! modul_var; then
   yaz "EtherCAT cekirdek modulu calisan cekirdek icin derleniyor (DKMS)"
+  sudo apt-get install -y ethercat-dkms || true
   sudo dkms autoinstall || true
-  modinfo ec_master >/dev/null 2>&1 || hata "ec_master modulu derlenemedi. Cekirdek basliklari: linux-headers-$(uname -r)"
+  modul_var || hata "ec_master modulu derlenemedi. Cekirdek basliklari: linux-headers-$(uname -r)"
 fi
+echo "EtherCAT modulu: $(find "/lib/modules/$(uname -r)" -name 'ec_master.ko*' | head -n1)"
 
 # ------------------------------------------------------------- 2. Ethernet portu
 if [ -z "$ARAYUZ" ]; then
