@@ -266,3 +266,18 @@ def test_air_cut_mode(cfg):
         if "G49" in ln and i > 2:
             assert lines[i + 1] == "G43.1 Z20"
     assert len(lines) == len(srcmap)
+
+
+def test_runtime_checks_only_in_task(cfg):
+    """AXIS onizlemesi programi #<_task> = 0 ile kuru calistirir: calisma anindaki hicbir kontrol
+    onizlemede ABORT'a dusmemeli."""
+    lines, _ = ngc_for(cfg, JOB)
+    for i, ln in enumerate(lines):
+        if ln.startswith("(ABORT,") and i > 0 and lines[i - 1].lstrip().startswith("o"):
+            # bir o-if icindeki her ABORT, #<_task> kosuluna bagli olmali
+            j = i - 1
+            while not re.match(r"o\d+ if", lines[j]):
+                j -= 1
+            block = "\n".join(lines[max(0, j - 6):i])
+            assert "#<_task>" in block, f"satir {i}: onizlemede tetiklenebilir: {lines[j]}"
+    assert any("#<_task>" in ln for ln in lines)

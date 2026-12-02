@@ -25,6 +25,9 @@ from .translator import fmt
 
 REF_BASE = 3100          # #3101 = T1 referans temas Z'si (makine)
 TOUCH = "#<_tmot_touch>"  # son prob temasinin makine Z'si
+# Calisma anindaki kontroller yalniz gercek calistirmada (#<_task> = 1); AXIS/TMOT onizlemesinde
+# (#<_task> = 0) prob/M66 sonuclari bos oldugu icin kontrol edilmez.
+TASK = "[#<_task> EQ 1]"
 
 HEADER = [
     "(TMOT: hyperDENT/Eding -> LinuxCNC)",
@@ -62,7 +65,7 @@ class NgcRenderer:
 
     def _abort_if(self, cond: str, msg: str, src, retract: bool = False) -> None:
         n = self._label()
-        self.emit(f"o{n} if [{cond}]", src)
+        self.emit(f"o{n} if [{TASK} AND [{cond}]]", src)
         if retract:
             self._retract(src)
         self.emit(f"(ABORT, {_txt(msg)})", src)
@@ -98,11 +101,13 @@ class NgcRenderer:
             self.emit(f"G92 Z{fmt(op.work_z)}", s)
             n = self._label()
             # referans: bu takimin olcum temas Z'si (boy kontrolu bununla karsilastirir)
-            self.emit(f"o{n} if [#5400 GT 0]", s)
+            self.emit(f"o{n} if [{TASK} AND [#5400 GT 0]]", s)
             self.emit(f"#[{REF_BASE} + #5400] = {TOUCH}", s)
             self.emit(f"o{n} endif", s)
         elif isinstance(op, LengthCheck):
             ref = f"#{REF_BASE + op.tool}"
+            t = self._label()
+            self.emit(f"o{t} if [{TASK}]", s)
             n = self._label()
             self.emit(f"o{n} if [{ref} EQ 0]", s)
             self.emit(f"(MSG, UYARI: T{op.tool} icin referans olcum yok, boy kontrolu atlandi)", s)
@@ -111,6 +116,7 @@ class NgcRenderer:
                            f"T{op.tool} boyu {fmt(op.tolerance)} mm'den fazla degismis: frezi kontrol edin",
                            s, retract=True)
             self.emit(f"o{n} endif", s)
+            self.emit(f"o{t} endif", s)
         elif isinstance(op, SetTool):
             self.emit(f"M61 Q{op.tool}", s)
         elif isinstance(op, AssertTool):
