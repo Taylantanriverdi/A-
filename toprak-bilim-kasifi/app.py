@@ -303,7 +303,7 @@ def create_app(db_path=None):
 
 # ----------------------------------------------------------------- yedek
 BACKUP_FORMAT = "toprak-bilim-kasifi-yedek"
-SETTINGS_IN_BACKUP = ("parent_hash",)
+SETTINGS_IN_BACKUP = ("parent_hash",) + tuple("level:" + c for c in ("mantik_oruntu", "gorsel_algi", "hafiza_dikkat", "problem_cozme", "muzik_ritim", "isitsel_hafiza"))
 QSTAT_COLS = ("times_shown", "times_correct", "times_wrong", "last_shown", "next_due", "last_correct", "streak")
 
 

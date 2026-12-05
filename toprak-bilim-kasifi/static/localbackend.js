@@ -45,11 +45,25 @@
   const sessionOf = sid => S.sessions.find(s => s.id === sid);
 
   /* ------------------------------------------------ seçim */
-  function targetDiff(cat) {
-    const rows = S.answers.filter(a => a.category === cat && a.is_correct !== null).slice(-8);
-    if (rows.length < 3) return [1, 1, 2][Math.floor(rnd() * 3)];
-    const acc = rows.reduce((x, r) => x + r.is_correct, 0) / rows.length;
-    return acc >= 0.85 ? 3 : (acc >= 0.55 ? 2 : 1);
+  const CATS = Object.keys(CATN);
+  function getLevel(cat) { const v = parseFloat(S.settings['level:' + cat]); return Number.isFinite(v) ? Math.max(1, Math.min(5, v)) : 1.5; }
+  function updLevel(cat, ok, qd) {
+    let lv = getLevel(cat);
+    if (ok) lv += qd >= lv - 0.5 ? 0.25 : 0.08;
+    else {
+      lv -= qd <= lv + 1 ? 0.3 : 0.1;
+      const last = S.answers.filter(a => a.category === cat && a.is_correct !== null).slice(-2);
+      if (last.length === 2 && last.every(r => r.is_correct === 0)) lv -= 0.2;  // üst üste yanlış: moral koruması
+    }
+    S.settings['level:' + cat] = Math.max(1, Math.min(5, lv)).toFixed(2);
+  }
+  const ramp = k => k <= 1 ? [0] : Array.from({ length: k }, (_, i) => -0.8 + 1.3 * i / (k - 1));
+  const FIXED = new Set(['aynı', 'farklı', 'evet', 'hayır', 'doğru', 'yanlış', 'yukarı', 'aşağı', 'birinci', 'ikinci', 'üçüncü', 'kalın', 'ince', 'hızlı', 'yavaş', 'yüksek', 'alçak', 'ilk', 'son', 'kısa', 'uzun', 'yok']);
+  function serveOpts(q) {
+    const o = q.options || [];
+    if (q.qtype !== 'mcq' || o.length < 3) return o;
+    if (o.some(x => { const w = String(x).trim().toLowerCase(); return w && (FIXED.has(w.split(' ')[0].replace(/[.,]+$/, '')) || /^[123]\./.test(w)); })) return o;
+    return shuffle(o);
   }
   function tier(q, t) {
     if (!q.times_shown) return 1;
@@ -59,20 +73,20 @@
   }
   function pickCat(cat, k, used, st, t) {
     if (k <= 0) return [];
-    const target = targetDiff(cat);
-    const c = QUESTIONS.filter(q => q.category === cat && !used.has(q.id)).map(q => {
-      const m = Qm(q.id); return { q: m, key: [tier(m, t), 0, m.last_shown || '', rnd()] };
-    });
-    c.forEach(x => { if (x.key[0] < 3) x.key[1] = Math.abs(x.q.difficulty - target); });
-    c.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || (a.key[2] < b.key[2] ? -1 : a.key[2] > b.key[2] ? 1 : 0) || a.key[3] - b.key[3]);
-    const out = [], deferred = []; const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
+    const level = getLevel(cat);
+    const cands = QUESTIONS.filter(q => q.category === cat && !used.has(q.id)).map(q => { const m = Qm(q.id); return { q: m, tr: tier(m, t) }; });
+    const out = [], deferred = new Set(); const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
     const take = q => { if (q.qtype === 'parent_task') { if (st.parent >= MAX_PARENT) return false; st.parent++; } out.push(q); used.add(q.id); return true; };
-    for (const x of c) {
-      if (out.length >= k) break;
-      if (x.key[0] === 0) { if (wr >= cap) { deferred.push(x.q); continue; } if (take(x.q)) wr++; }
-      else take(x.q);
+    for (const off of ramp(k)) {
+      const tgt = level + off;
+      const ord = cands.filter(c => !used.has(c.q.id)).map(c => ({ c, key: c.tr < 3 ? Math.abs(c.q.difficulty - tgt) + rnd() * 0.6 : 0 }))
+        .sort((a, b) => a.c.tr - b.c.tr || a.key - b.key || ((a.c.q.last_shown || '') < (b.c.q.last_shown || '') ? -1 : 1));
+      for (const { c } of ord) {
+        if (c.tr === 0 && wr >= cap) { deferred.add(c.q.id); continue; }
+        if (take(c.q)) { if (c.tr === 0) wr++; break; }
+      }
     }
-    for (const q of deferred) { if (out.length >= k) break; take(q); }  // soru sayısı eksik kalmasın
+    for (const c of cands) { if (out.length >= k) break; if (deferred.has(c.q.id) && !used.has(c.q.id)) take(c.q); }  // soru sayısı eksik kalmasın
     return out;
   }
   function pickGroup(cats, k, used, st, t) {
@@ -91,7 +105,7 @@
     if (out.length < 15) pickGroup(Object.keys(CATN), 15 - out.length, used, st, t).forEach(q => out.push(q));
     return out;
   }
-  const pub = q => ({ id: q.id, category: q.category, category_name: CATN[q.category], subskill: q.subskill, difficulty: q.difficulty, text: q.text, visual: q.visual, media: q.media || {}, options: q.options || [], qtype: q.qtype, world: q.world });
+  const pub = q => ({ id: q.id, category: q.category, category_name: CATN[q.category], subskill: q.subskill, difficulty: q.difficulty, text: q.text, visual: q.visual, media: q.media || {}, options: serveOpts(q), qtype: q.qtype, world: q.world });
 
   /* ------------------------------------------------ değerlendirme */
   function gradeRhythm(correct, taps) {
@@ -140,7 +154,7 @@
     }
     const ok = grade(q, ans), given = (typeof ans === 'object') ? JSON.stringify(ans) : String(ans);
     if (first) {
-      const s = stat(qid); s.times_shown++; s.last_shown = t; updStats(qid, ok);
+      const s = stat(qid); s.times_shown++; s.last_shown = t; updStats(qid, ok); updLevel(q.category, ok, q.difficulty);
       const can = !ok && RETRY.includes(q.qtype);
       Object.assign(a, { status: 'auto', given, is_correct: ok ? 1 : 0, attempts: 1, final: can ? 0 : 1, time_ms: a.time_ms + ms, answered_at: t });
       refresh(sid); return can ? { final: false, retry: true, correct: false } : Object.assign({ final: true, correct: ok, first_try: ok }, rev());
@@ -222,6 +236,7 @@
       const co = rs.reduce((x, r) => x + r.is_correct, 0);
       cats.push({ category: c, name: CATN[c], answered: rs.length, correct: co, pct: Math.round(1000 * co / rs.length) / 10, avg_time_s: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / rs.length / 100) / 10, retried: rs.filter(r => r.attempts > 1).length, fixed_on_retry: rs.filter(r => r.solved_on_retry).length });
     });
+    cats.forEach(c => { c.level = Math.round(getLevel(c.category) * 10) / 10; });
     const grp = (keyf) => { const m = {}; gr.forEach(a => { const k = keyf(a); (m[k] = m[k] || []).push(a); }); return m; };
     const subs = []; Object.entries(grp(a => BASE[a.question_id].subskill + '|' + a.category)).forEach(([k, rs]) => { if (rs.length >= 3) { const [sk, c] = k.split('|'); subs.push({ subskill: sk, name: CATN[c], answered: rs.length, pct: Math.round(1000 * rs.reduce((x, r) => x + r.is_correct, 0) / rs.length) / 10 }); } });
     const types = Object.entries(grp(a => BASE[a.question_id].qtype)).map(([k, rs]) => ({ qtype: k, answered: rs.length, pct: Math.round(1000 * rs.reduce((x, r) => x + r.is_correct, 0) / rs.length) / 10, avg_time_s: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / rs.length / 100) / 10 }));
@@ -238,7 +253,7 @@
   }
   function backup() {
     return { format: 'toprak-bilim-kasifi-yedek', version: 1, app_version: window.__VERSION__ || '1.0.0', created_at: now(), sessions: S.sessions, answers: S.answers,
-      question_stats: Object.entries(S.qs).map(([id, s]) => Object.assign({ id }, s)), settings: S.settings.parent_hash ? { parent_hash: S.settings.parent_hash } : {} };
+      question_stats: Object.entries(S.qs).map(([id, s]) => Object.assign({ id }, s)), settings: Object.fromEntries(Object.entries(S.settings).filter(([k, v]) => (k === 'parent_hash' || /^level:/.test(k)) && typeof v === 'string')) };
   }
   function restore(d) {
     if (!d || d.format !== 'toprak-bilim-kasifi-yedek') throw err('Bu dosya geçerli bir Toprak Bilim Kaşifi yedeği değil');
@@ -254,6 +269,7 @@
     S.sessions = sess; S.answers = clean; S.qs = qs;  // her şey doğrulandı: şimdi uygula
     S.sid = sess.reduce((m, s) => Math.max(m, s.id), 0) + 1; S.aid = clean.reduce((m, a) => Math.max(m, a.id), 0) + 1;
     if (d.settings && typeof d.settings.parent_hash === 'string') S.settings.parent_hash = d.settings.parent_hash;
+    CATS.forEach(c => { const v = d.settings && parseFloat(d.settings['level:' + c]); if (Number.isFinite(v)) S.settings['level:' + c] = Math.max(1, Math.min(5, v)).toFixed(2); });
     save(); return S.sessions.length;
   }
 

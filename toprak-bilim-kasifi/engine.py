@@ -38,13 +38,37 @@ def jload(s, default):
 
 
 # --------------------------------------------------------------------- seçim
-def _target_difficulty(conn, cat, rng):
-    rows = conn.execute("""SELECT is_correct FROM answers WHERE category=? AND is_correct IS NOT NULL
-                           ORDER BY id DESC LIMIT 8""", (cat,)).fetchall()
-    if len(rows) < 3:
-        return rng.choice([1, 1, 2])
-    acc = sum(r["is_correct"] for r in rows) / len(rows)
-    return 3 if acc >= 0.85 else (2 if acc >= 0.55 else 1)
+LEVEL_MIN, LEVEL_MAX, LEVEL_START = 1.0, 5.0, 1.5
+
+
+def get_level(conn, cat):
+    from db import get_setting
+    try:
+        return max(LEVEL_MIN, min(LEVEL_MAX, float(get_setting(conn, "level:" + cat) or LEVEL_START)))
+    except Exception:
+        return LEVEL_START
+
+
+def update_level(conn, cat, correct, qdiff):
+    """Kademeli seviye: doğruda yavaş yükselir, yanlışta daha çok iner (çocuk sıkılmasın)."""
+    from db import set_setting
+    lv = get_level(conn, cat)
+    if correct:
+        lv += 0.25 if qdiff >= lv - 0.5 else 0.08
+    else:
+        lv -= 0.3 if qdiff <= lv + 1 else 0.1
+        last = conn.execute("""SELECT is_correct FROM answers WHERE category=? AND is_correct IS NOT NULL
+                               ORDER BY id DESC LIMIT 2""", (cat,)).fetchall()
+        if len(last) == 2 and all(r["is_correct"] == 0 for r in last):
+            lv -= 0.2  # üst üste yanlış: moral koruması
+    set_setting(conn, "level:" + cat, "%.2f" % max(LEVEL_MIN, min(LEVEL_MAX, lv)))
+
+
+def _ramp(k):
+    """Test içi eğri: kolay ısınma, orta, sonda hafif zorlayıcı."""
+    if k <= 1:
+        return [0.0]
+    return [-0.8 + 1.3 * i / (k - 1) for i in range(k)]
 
 
 def _tier(q, t):
@@ -59,12 +83,10 @@ def _tier(q, t):
 def _pick_category(conn, cat, k, used, state, rng, t):
     if k <= 0:
         return []
-    target = _target_difficulty(conn, cat, rng)
+    level = get_level(conn, cat)
     rows = conn.execute("SELECT * FROM questions WHERE category=?", (cat,)).fetchall()
-    cands = [r for r in rows if r["id"] not in used]
-    cands.sort(key=lambda q: (_tier(q, t), abs(q["difficulty"] - target) if _tier(q, t) < 3 else 0,
-                              q["last_shown"] or "", rng.random()))
-    picked, deferred, wrong_cap = [], [], max(1, math.ceil(k * 0.4))
+    cands = [(r, _tier(r, t)) for r in rows if r["id"] not in used]
+    picked, deferred, wrong_cap = [], set(), max(1, math.ceil(k * 0.4))
     wrong_used = 0
 
     def take(q):
@@ -76,21 +98,24 @@ def _pick_category(conn, cat, k, used, state, rng, t):
         used.add(q["id"])
         return True
 
-    for q in cands:
-        if len(picked) >= k:
-            break
-        if _tier(q, t) == 0:
-            if wrong_used >= wrong_cap:
-                deferred.append(q)  # kota doldu: şimdilik ertele, yer kalırsa sonda kullan
+    for off in _ramp(k):
+        tgt = level + off
+        ordered = sorted((c for c in cands if c[0]["id"] not in used),
+                         key=lambda c: (c[1], abs(c[0]["difficulty"] - tgt) + rng.random() * 0.6 if c[1] < 3 else 0,
+                                        c[0]["last_shown"] or ""))
+        for q, tr in ordered:
+            if tr == 0 and wrong_used >= wrong_cap:
+                deferred.add(q["id"])
                 continue
             if take(q):
-                wrong_used += 1
-        else:
-            take(q)
-    for q in deferred:  # soru sayısı eksik kalmasın
+                if tr == 0:
+                    wrong_used += 1
+                break
+    for q, tr in cands:  # soru sayısı eksik kalmasın
         if len(picked) >= k:
             break
-        take(q)
+        if q["id"] in deferred and q["id"] not in used:
+            take(q)
     return picked
 
 
@@ -134,11 +159,28 @@ def pick_questions(conn, mode, world=None, rng=None):
     return out
 
 
+FIXED_ORDER_WORDS = {"aynı", "farklı", "evet", "hayır", "doğru", "yanlış", "yukarı", "aşağı", "birinci", "ikinci", "üçüncü",
+                     "kalın", "ince", "hızlı", "yavaş", "yüksek", "alçak", "ilk", "son", "kısa", "uzun", "yok"}
+
+
+def _serve_options(q, rng=None):
+    """Seçenek sırası her gösterimde karışır; Aynı/Farklı gibi sabit sıralı kümeler korunur."""
+    opts = jload(q["options"], [])
+    if q["qtype"] != "mcq" or len(opts) < 3:
+        return opts
+    low = [str(o).strip().lower() for o in opts]
+    if any(w.split()[0].rstrip(".,") in FIXED_ORDER_WORDS or w[:2] in ("1.", "2.", "3.") for w in low if w):
+        return opts
+    out = list(opts)
+    (rng or random).shuffle(out)
+    return out
+
+
 def public_question(q):
     """İstemciye giden soru: doğru cevap ve çözüm gizlidir."""
     return {"id": q["id"], "category": q["category"], "category_name": CATEGORY_NAMES[q["category"]],
             "subskill": q["subskill"], "difficulty": q["difficulty"], "text": q["text"], "visual": q["visual"],
-            "media": jload(q["media"], {}), "options": jload(q["options"], []), "qtype": q["qtype"], "world": q["world"]}
+            "media": jload(q["media"], {}), "options": _serve_options(q), "qtype": q["qtype"], "world": q["world"]}
 
 
 def create_session(conn, mode, world=None, rng=None):
@@ -243,6 +285,8 @@ def answer_question(conn, sid, qid, answer=None, time_ms=0, parent=None):
     if first:
         conn.execute("UPDATE questions SET times_shown=times_shown+1,last_shown=? WHERE id=?", (t, qid))
         update_question_stats(conn, qid, ok)
+        if ok is not None:
+            update_level(conn, q["category"], ok, q["difficulty"])
         can_retry = (not ok) and q["qtype"] in RETRY_TYPES
         conn.execute("""UPDATE answers SET status='auto',given=?,is_correct=?,attempts=1,final=?,time_ms=time_ms+?,answered_at=? WHERE id=?""",
                      (given, 1 if ok else 0, 0 if can_retry else 1, time_ms, t, a["id"]))
@@ -449,10 +493,13 @@ def parent_report(conn):
         cats.append({"category": r["category"], "name": CATEGORY_NAMES[r["category"]], "answered": r["n"], "correct": r["c"] or 0,
                      "pct": round(100.0 * (r["c"] or 0) / r["n"], 1), "avg_time_s": round((r["t"] or 0) / 1000, 1),
                      "retried": r["retried"] or 0, "fixed_on_retry": r["fixed"] or 0})
+    for c in cats:
+        c["level"] = round(get_level(conn, c["category"]), 1)
     known = {c["category"] for c in cats}
     for c, n in CATEGORY_NAMES.items():
         if c not in known:
-            cats.append({"category": c, "name": n, "answered": 0, "correct": 0, "pct": None, "avg_time_s": 0, "retried": 0, "fixed_on_retry": 0})
+            cats.append({"category": c, "name": n, "answered": 0, "correct": 0, "pct": None, "avg_time_s": 0, "retried": 0, "fixed_on_retry": 0,
+                         "level": round(get_level(conn, c), 1)})
     sub_rows = conn.execute("""SELECT q.subskill sk, a.category cat, COUNT(*) n, SUM(a.is_correct) c FROM answers a JOIN questions q ON q.id=a.question_id
         WHERE a.is_correct IS NOT NULL GROUP BY q.subskill, a.category""").fetchall()
     subs = [{"subskill": r["sk"], "name": CATEGORY_NAMES[r["cat"]], "answered": r["n"], "pct": round(100.0 * (r["c"] or 0) / r["n"], 1)} for r in sub_rows if r["n"] >= 3]

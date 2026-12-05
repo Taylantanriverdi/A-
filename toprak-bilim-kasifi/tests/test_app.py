@@ -63,7 +63,7 @@ class QuestionBank(Base):
         for q in QUESTIONS:
             for f in ("category", "subskill", "grade", "difficulty", "text", "explanation", "qtype"):
                 self.assertTrue(q[f] not in (None, ""), (q["id"], f))
-            self.assertIn(q["difficulty"], (1, 2, 3))
+            self.assertIn(q["difficulty"], (1, 2, 3, 4, 5))
             if q["qtype"] == "mcq":
                 self.assertIn(q["correct"], q["options"], q["id"])
                 self.assertEqual(len(set(q["options"])), len(q["options"]), q["id"])

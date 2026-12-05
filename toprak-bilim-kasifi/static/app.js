@@ -113,7 +113,7 @@ const Snd = {
       if (my !== this.token) return false;
       onClip && onClip(i);
       const c = list[i];
-      const ok = c.type === 'rhythm' ? await this.rhythm(c.beats) : await this.melody(c.notes, c.dur || .6);
+      const ok = c.type === 'rhythm' ? await this.rhythm(c.beats, c.beat || .55) : await this.melody(c.notes, c.dur || .6);
       if (!ok) return false;
       if (i < list.length - 1) await sleep(700);
     }
@@ -482,9 +482,9 @@ async function pOzet(el) {
       <div class="kpi"><b>${o.answered}</b><small>Cevaplanan soru</small></div><div class="kpi"><b>${Math.round(o.total_minutes)}</b><small>Toplam dakika</small></div>
       <div class="kpi"><b>${o.pending}</b><small>Bekleyen ebeveyn değerlendirmesi</small></div></div></div>
     <div class="pcard"><h3>Güçlü ve gelişime açık alanlar</h3>${tips.map(t => `<p>${t}</p>`).join('')}</div>
-    <div class="pcard"><h3>Kategori bazında performans</h3><table><tr><th>Alan</th><th>Başarı</th><th>Cevap</th><th>Ort. süre</th><th>2. deneme</th></tr>
+    <div class="pcard"><h3>Kategori bazında performans</h3><table><tr><th>Alan</th><th>Başarı</th><th>Seviye (1–5)</th><th>Cevap</th><th>Ort. süre</th><th>2. deneme</th></tr>
       ${r.categories.map(c => `<tr><td>${esc(c.name)}</td><td style="min-width:130px">${c.pct === null ? '—' : `%${Math.round(c.pct)}<div class="bar ${pctColor(c.pct)}"><i style="width:${c.pct}%"></i></div>`}</td>
-      <td>${c.correct}/${c.answered}</td><td>${c.avg_time_s} sn</td><td>${c.retried ? c.fixed_on_retry + '/' + c.retried + ' düzeltti' : '—'}</td></tr>`).join('')}</table></div>
+      <td>${(c.level || 1.5).toFixed(1)}</td><td>${c.correct}/${c.answered}</td><td>${c.avg_time_s} sn</td><td>${c.retried ? c.fixed_on_retry + '/' + c.retried + ' düzeltti' : '—'}</td></tr>`).join('')}</table></div>
     <div class="pcard"><h3>Soru türüne göre</h3>${r.types.length ? `<table><tr><th>Tür</th><th>Başarı</th><th>Cevap</th><th>Ort. süre</th></tr>${r.types.map(t => `<tr><td>${QT[t.qtype] || t.qtype}</td><td>%${Math.round(t.pct)}</td><td>${t.answered}</td><td>${t.avg_time_s} sn</td></tr>`).join('')}</table>` : '<p class="note">Henüz veri yok.</p>'}</div>
     ${r.subskills.length ? `<div class="pcard"><h3>Alt becerilere göre (en az 3 cevap)</h3><table><tr><th>Alt beceri</th><th>Alan</th><th>Başarı</th><th>Cevap</th></tr>${r.subskills.map(s => `<tr><td>${esc(s.subskill)}</td><td>${esc(s.name)}</td><td><span class="tag ${s.pct >= 75 ? 'g' : s.pct >= 50 ? 'b' : 'o'}">%${Math.round(s.pct)}</span></td><td>${s.answered}</td></tr>`).join('')}</table></div>` : ''}
     <div class="pcard"><h3>Gelişim grafiği (son testler)</h3>${lineChart(r.growth.map(g => ({ label: shortDate(g.date), value: g.pct })))}</div>
