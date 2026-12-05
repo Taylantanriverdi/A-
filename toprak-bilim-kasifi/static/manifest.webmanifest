@@ -1,0 +1,17 @@
+{
+  "name": "Toprak Bilim Kaşifi",
+  "short_name": "Bilim Kaşifi",
+  "description": "Toprak için eğlenceli zekâ, müzik ve hafıza macerası",
+  "lang": "tr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#2b1b6b",
+  "theme_color": "#2b1b6b",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
