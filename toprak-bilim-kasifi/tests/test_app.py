@@ -430,3 +430,69 @@ class Static(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Progression(Base):
+    """V1.2: kademeli seviye, çeşitlilik, seçenek karıştırma."""
+
+    def test_bank_size_and_levels(self):
+        self.assertGreaterEqual(len(QUESTIONS), 1300)
+        ds = {q["difficulty"] for q in QUESTIONS}
+        self.assertTrue({1, 2, 3, 4, 5} <= ds)
+        for q in QUESTIONS:
+            if q["qtype"] == "mcq":
+                self.assertIn(q["correct"], q["options"], q["id"])
+                self.assertEqual(len(set(q["options"])), len(q["options"]), q["id"])
+
+    def test_level_rises_and_falls_gently(self):
+        conn = db.connect(self.path)
+        self.assertEqual(engine.get_level(conn, "mantik_oruntu"), 1.5)
+        for _ in range(4):
+            engine.update_level(conn, "mantik_oruntu", True, 2)
+        up = engine.get_level(conn, "mantik_oruntu")
+        self.assertGreater(up, 2.2)
+        engine.update_level(conn, "mantik_oruntu", False, 2)
+        self.assertLess(engine.get_level(conn, "mantik_oruntu"), up)
+        for _ in range(30):
+            engine.update_level(conn, "mantik_oruntu", True, 5)
+        self.assertLessEqual(engine.get_level(conn, "mantik_oruntu"), 5.0)
+
+    def test_new_sessions_differ(self):
+        import random
+        conn = db.connect(self.path)
+        sets = []
+        for i in range(5):
+            sid, qs = engine.create_session(conn, "daily", rng=random.Random(i))
+            sets.append({q["id"] for q in qs})
+            for q in qs:  # cevaplanmış say: tekrar seçilmesin
+                conn.execute("UPDATE questions SET times_shown=1,last_shown=?,next_due='2999-01-01T00:00:00',last_correct=1 WHERE id=?", (engine.now(), q["id"]))
+            conn.commit()
+        for i in range(5):
+            for j in range(i + 1, 5):
+                self.assertEqual(len(sets[i] & sets[j]), 0)
+
+    def test_first_questions_are_easier_than_last(self):
+        import random
+        conn = db.connect(self.path)
+        gaps = []
+        for i in range(10):
+            _, qs = engine.create_session(conn, "daily", rng=random.Random(100 + i))
+            d = [q["difficulty"] for q in qs]
+            gaps.append(sum(d[-5:]) / 5 - sum(d[:5]) / 5)
+        self.assertGreater(sum(gaps) / len(gaps), 0)
+
+    def test_options_shuffled_but_fixed_sets_kept(self):
+        row = next(q for q in QUESTIONS if q["qtype"] == "mcq" and len(q["options"]) == 4
+                   and not any(o.lower() in engine.FIXED_ORDER_WORDS for o in q["options"]))
+        orders = {tuple(engine._serve_options({"options": __import__("json").dumps(row["options"]), "qtype": "mcq"})) for _ in range(40)}
+        self.assertGreater(len(orders), 3)
+        fixed = ["Aynı", "Farklı", "Bilinemez"]
+        self.assertEqual(engine._serve_options({"options": __import__("json").dumps(fixed), "qtype": "mcq"}), fixed)
+
+    def test_level_in_report_and_backup(self):
+        conn = db.connect(self.path)
+        engine.update_level(conn, "gorsel_algi", True, 3)
+        conn.close()
+        rep = self.c.get("/api/parent/report")
+        self.play()
+        self.assertIn("level", engine.parent_report(db.connect(self.path))["categories"][0])

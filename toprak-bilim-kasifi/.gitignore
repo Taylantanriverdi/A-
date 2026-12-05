@@ -3,4 +3,5 @@ __pycache__/
 *.pyc
 data/backups/
 dist/ToprakBilimKasifi_V1.0.0.zip
+dist/ToprakBilimKasifi_V1.1.0.zip
 data/*.db-journal

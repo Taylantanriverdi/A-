@@ -1,7 +1,7 @@
-# Test Senaryoları — V1.1.0
+# Test Senaryoları — V1.2.0
 
 ## A. Otomatik testler
-`python -m unittest discover -s tests -v` → 38 test: soru havuzu bütünlüğü (≥100 soru, benzersiz ID, seçenek/doğru cevap tutarlılığı), seçim (15 soru, 5-5-5 dağılım, tekrar yok, ebeveyn görevi sınırı, gezegen görevleri), puanlama (%100 / %0, ikinci deneme, ritim değerlendirme, karşılaştırma), ebeveyn (parola, çocuğun kendini değerlendirememesi, bekleyen görev raporu), kalıcılık (yeniden başlatma, yedek-geri yükleme, otomatik yedek), statik dosyalar/PWA.
+`python -m unittest discover -s tests -v` → 44 test: soru havuzu bütünlüğü (≥100 soru, benzersiz ID, seçenek/doğru cevap tutarlılığı), seçim (15 soru, 5-5-5 dağılım, tekrar yok, ebeveyn görevi sınırı, gezegen görevleri), puanlama (%100 / %0, ikinci deneme, ritim değerlendirme, karşılaştırma), ebeveyn (parola, çocuğun kendini değerlendirememesi, bekleyen görev raporu), kalıcılık (yeniden başlatma, yedek-geri yükleme, otomatik yedek), statik dosyalar/PWA.
 
 Tarayıcı testi (Node + Playwright, sunucu açıkken): `node tests/e2e_playwright.js http://localhost:8765 iPad` ve `... Windows`
 (iPad = 1024×768 dokunmatik, Windows = 1366×768). 15 soruyu tamamlar, sonuç ekranını ve ebeveyn panelini gezer; JS hatası olursa başarısız olur.
@@ -18,7 +18,8 @@ Tarayıcı testi (Node + Playwright, sunucu açıkken): `node tests/e2e_playwrig
 | W7 | Pencereyi kapat, tekrar başlat | Yıldızlar, geçmiş, grafik yerinde |
 | W8 | 👪 → parola belirle → paneli gez | Özet, Testler, Sorular, Değerlendirme, Ayarlar çalışır |
 | W9 | Ayarlar → Yedek indir; sonra Geri yükle | JSON iner; geri yükleme sonrası testler aynı |
-| W10 | Yeni test başlat | Önceki testteki sorular tekrar gelmez |
+| W10 | Yeni test başlat | Önceki testteki sorular tekrar gelmez; uygulamayı kapatıp açınca da farklı sorular gelir |
+| W11 | 2-3 test çöz, ebeveyn paneli → Özet | Kategori başına “Seviye” sütunu doğrulara göre yükselir |
 
 ## C. Elle test — iPad (Safari)
 | # | Adım | Beklenen |

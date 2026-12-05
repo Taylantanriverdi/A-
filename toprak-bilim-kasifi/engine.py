@@ -64,6 +64,10 @@ def update_level(conn, cat, correct, qdiff):
     set_setting(conn, "level:" + cat, "%.2f" % max(LEVEL_MIN, min(LEVEL_MAX, lv)))
 
 
+# yenilik/tekrar tercihi ile zorluk uyumunu birlikte tartar (düşük puan = önce)
+TIER_PENALTY = {0: -0.6, 1: 0.0, 2: 0.8, 3: 1.8}
+
+
 def _ramp(k):
     """Test içi eğri: kolay ısınma, orta, sonda hafif zorlayıcı."""
     if k <= 1:
@@ -85,7 +89,8 @@ def _pick_category(conn, cat, k, used, state, rng, t):
         return []
     level = get_level(conn, cat)
     rows = conn.execute("SELECT * FROM questions WHERE category=?", (cat,)).fetchall()
-    cands = [(r, _tier(r, t)) for r in rows if r["id"] not in used]
+    # yanlış yapılan soru seviyeden çok zorsa hemen geri getirilmez (moral koruması); normal tekrar sırasına girer
+    cands = [(r, 2 if (_tier(r, t) == 0 and r["difficulty"] > level + 0.7) else _tier(r, t)) for r in rows if r["id"] not in used]
     picked, deferred, wrong_cap = [], set(), max(1, math.ceil(k * 0.4))
     wrong_used = 0
 
@@ -101,7 +106,7 @@ def _pick_category(conn, cat, k, used, state, rng, t):
     for off in _ramp(k):
         tgt = level + off
         ordered = sorted((c for c in cands if c[0]["id"] not in used),
-                         key=lambda c: (c[1], abs(c[0]["difficulty"] - tgt) + rng.random() * 0.6 if c[1] < 3 else 0,
+                         key=lambda c: (abs(c[0]["difficulty"] - tgt) + TIER_PENALTY[c[1]] + rng.random() * 0.6,
                                         c[0]["last_shown"] or ""))
         for q, tr in ordered:
             if tr == 0 and wrong_used >= wrong_cap:

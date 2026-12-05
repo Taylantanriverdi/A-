@@ -12,7 +12,7 @@ sys.path.insert(0, ROOT)
 import db  # noqa: E402
 from version import VERSION  # noqa: E402
 
-INCLUDE_FILES = ["app.py", "engine.py", "db.py", "questions_seed.py", "version.py", "requirements.txt", "README.md",
+INCLUDE_FILES = ["app.py", "engine.py", "db.py", "questions_seed.py", "gen_logic.py", "gen_visual.py", "gen_memory.py", "gen_problem.py", "gen_music.py", "version.py", "requirements.txt", "README.md",
                  "CHANGELOG.md", "BASLAT_WINDOWS.bat", "baslat_mac_linux.sh", ".gitignore"]
 INCLUDE_DIRS = ["static", "tests", "docs", "tools"]
 

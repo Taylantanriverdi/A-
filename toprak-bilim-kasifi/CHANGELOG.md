@@ -1,5 +1,26 @@
 # Değişiklik Günlüğü
 
+## V1.2.0 — 2026-12-05 (daha zor, kademeli ve her açılışta farklı sorular)
+
+**Soru havuzu (200 → 1.360)**
+- 5 parametrik üreteç (`gen_*.py`) 1.160 yeni soru ekler: mantık-örüntü 250, görsel algı 220, hafıza-dikkat 175, problem çözme 220, müzik-ritim 165, işitsel hafıza 130. Cevaplar kodla hesaplanır; çoğu tür bağımsız kontrolden geçer (sıralama bulmacaları, doğruluk tablosu, BFS, simülasyon).
+- Zorluk ölçeği 1–3 yerine 1–5. Yeni sorular zorluk 2–5 (kolay %15, orta %30, zor %35, çok zor %20). Eski ID'ler değişmedi, geçmiş korunur.
+- Yeni içerik: kalanlı paylaştırma, para üstü, zaman, ölçme, kesir hazırlığı, kombinasyon, terazi/emoji denklemleri, mantık bulmacaları, kod çözme, Stroop ve gürültülü ızgarada dikkat, ters/sıralı hafıza, çift görev, simetri/katlama/küp yığını, uzamsal yol bulma, tempo, aralık, transpoze ve melodi kalıpları.
+
+**Kademeli zorluk (sıkmadan)**
+- Her kategori için 1–5 seviye (1,5'ten başlar): doğruda yavaş yükselir, yanlışta düşer, üst üste yanlışta ekstra düşer.
+- Test içi eğri: kolay ısınma → seviyede orta → sonda hafif zorlayıcı.
+- Çok zor sorular yanlış yapıldığında hemen geri getirilmez; seviye düşükken zor tekrar yığılmaz.
+- Seviyeler ebeveyn panelinde (Seviye sütunu) görünür ve yedeğe dahildir.
+
+**Her açılışta farklı sorular**
+- Yenilik, tekrar zamanı ve zorluk uyumu birlikte tartılır; rastgele sapma eklenir. Simülasyonda 60 günde 800+ farklı soru, ardışık testlerde ortak soru ≈ 0.
+- Çoktan seçmeli seçeneklerin sırası her gösterimde karışır (Aynı/Farklı, 1./2. ses gibi sabit sıralılar hariç).
+
+**Diğer**
+- Ritim kliplerinde `beat` (tempo) desteği.
+- `tools/simulate.py` simülasyon aracı, 6 yeni test (toplam 44).
+
 ## V1.1.0 — 2026-12-05 (alt ajan denetimi ve simülasyonu sonrası iyileştirmeler)
 
 **Soru havuzu (170 → 200)**

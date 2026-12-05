@@ -49,6 +49,7 @@ async function main() {
         if (await page.$('[data-act="next"]')) break;
       }
     } else if (kind === 'rhythm') {
+      await page.waitForFunction(() => !Q.cur.listening, null, { timeout: 40000 });
       const box = await page.locator('#pad').boundingBox();
       for (let k = 0; k < 4; k++) { await page.mouse.click(box.x + 100, box.y + 100); await page.waitForTimeout(450); }
       await page.click('#send');

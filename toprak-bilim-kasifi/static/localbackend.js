@@ -57,6 +57,7 @@
     }
     S.settings['level:' + cat] = Math.max(1, Math.min(5, lv)).toFixed(2);
   }
+  const TIERP = { 0: -0.6, 1: 0, 2: 0.8, 3: 1.8 };
   const ramp = k => k <= 1 ? [0] : Array.from({ length: k }, (_, i) => -0.8 + 1.3 * i / (k - 1));
   const FIXED = new Set(['aynı', 'farklı', 'evet', 'hayır', 'doğru', 'yanlış', 'yukarı', 'aşağı', 'birinci', 'ikinci', 'üçüncü', 'kalın', 'ince', 'hızlı', 'yavaş', 'yüksek', 'alçak', 'ilk', 'son', 'kısa', 'uzun', 'yok']);
   function serveOpts(q) {
@@ -74,13 +75,13 @@
   function pickCat(cat, k, used, st, t) {
     if (k <= 0) return [];
     const level = getLevel(cat);
-    const cands = QUESTIONS.filter(q => q.category === cat && !used.has(q.id)).map(q => { const m = Qm(q.id); return { q: m, tr: tier(m, t) }; });
+    const cands = QUESTIONS.filter(q => q.category === cat && !used.has(q.id)).map(q => { const m = Qm(q.id); let tr = tier(m, t); if (tr === 0 && m.difficulty > level + 0.7) tr = 2; return { q: m, tr }; });
     const out = [], deferred = new Set(); const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
     const take = q => { if (q.qtype === 'parent_task') { if (st.parent >= MAX_PARENT) return false; st.parent++; } out.push(q); used.add(q.id); return true; };
     for (const off of ramp(k)) {
       const tgt = level + off;
-      const ord = cands.filter(c => !used.has(c.q.id)).map(c => ({ c, key: c.tr < 3 ? Math.abs(c.q.difficulty - tgt) + rnd() * 0.6 : 0 }))
-        .sort((a, b) => a.c.tr - b.c.tr || a.key - b.key || ((a.c.q.last_shown || '') < (b.c.q.last_shown || '') ? -1 : 1));
+      const ord = cands.filter(c => !used.has(c.q.id)).map(c => ({ c, key: Math.abs(c.q.difficulty - tgt) + TIERP[c.tr] + rnd() * 0.6 }))
+        .sort((a, b) => a.key - b.key || ((a.c.q.last_shown || '') < (b.c.q.last_shown || '') ? -1 : 1));
       for (const { c } of ord) {
         if (c.tr === 0 && wr >= cap) { deferred.add(c.q.id); continue; }
         if (take(c.q)) { if (c.tr === 0) wr++; break; }
