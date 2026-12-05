@@ -400,15 +400,15 @@ function lineChart(pts, { w = 560, h = 210, ymax = 100 } = {}) {
 function fmtGiven(it) {
   if (it.qtype === 'parent_task' || it.given === '(ebeveyn)') return it.parent_text ? 'Söylediği: ' + esc(it.parent_text) : '';
   if (!it.given) return '';
-  if (it.qtype === 'melody_repeat') try { return 'Çaldığın: ' + JSON.parse(it.given).map(trNote).join(' – '); } catch (e) { }
-  if (it.qtype === 'find_note') return 'Seçtiğin: ' + trNote(it.given);
+  if (it.qtype === 'melody_repeat') try { return 'Çaldığın: ' + JSON.parse(it.given).map(x => esc(trNote(String(x)))).join(' – '); } catch (e) { }
+  if (it.qtype === 'find_note') return 'Seçtiğin: ' + esc(trNote(String(it.given)));
   if (it.qtype === 'rhythm_echo') return 'Ritim denemen kaydedildi.';
   return 'Senin cevabın: ' + esc(it.given);
 }
 function fmtCorrect(it) {
   if (!it.correct_answer) return '';
-  if (it.qtype === 'find_note') return trNote(it.correct_answer);
-  if (it.qtype === 'melody_repeat') return it.correct_answer.split(',').map(trNote).join(' – ');
+  if (it.qtype === 'find_note') return esc(trNote(it.correct_answer));
+  if (it.qtype === 'melody_repeat') return it.correct_answer.split(',').map(x => esc(trNote(x))).join(' – ');
   if (it.qtype === 'rhythm_echo') return '';
   return esc(it.correct_answer);
 }

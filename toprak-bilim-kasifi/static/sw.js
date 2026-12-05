@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma: uygulama kabuğu önbelleğe alınır. Veriler (API) her zaman yerel sunucudan gelir.
-const CACHE = 'toprak-v1.0.0';
+const CACHE = 'toprak-v1.1.0';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

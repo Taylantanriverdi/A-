@@ -1,4 +1,4 @@
-# 🦊 Toprak Bilim Kaşifi — V1.0.0
+# 🦊 Toprak Bilim Kaşifi — V1.1.0
 
 2. sınıf öğrencisi Toprak için BİLSEM hazırlığı ve yetenek gelişimi amaçlı, oyunlaştırılmış Türkçe eğitim yazılımı.
 Zekâ, müzik ve hafıza dünyalarında günlük 15 soruluk maceralar; ebeveyn için gelişim takibi.
@@ -54,7 +54,7 @@ Veriler **bilgisayardaki** veritabanında tutulur; iPad’den yapılan testler d
 app.py              Flask sunucusu ve API
 engine.py           Soru seçimi, değerlendirme, rozetler, raporlar
 db.py               SQLite şeması ve soru yükleme
-questions_seed.py   Özgün soru havuzu (170 soru)
+questions_seed.py   Özgün soru havuzu (200 soru)
 static/             Arayüz (index.html, app.js, style.css, PWA dosyaları)
 data/toprak.db      Hazır SQLite veritabanı (sorular yüklü, geçmiş boş)
 tests/              Otomatik testler (unittest) + tarayıcı testi (Playwright)
@@ -69,7 +69,7 @@ Port değiştirmek için: `TOPRAK_PORT=9000` ortam değişkeni.
 
 Her soru: ID, kategori, alt beceri, sınıf seviyesi, zorluk (1–3), soru metni, görsel/ses bilgisi (`media`), seçenekler, doğru cevap, açıklamalı çözüm, soru türü, kullanım ve çözülme geçmişi (gösterim, doğru/yanlış sayısı, son gösterim, sonraki tekrar). Yeni soruları `questions_seed.py` dosyasının sonuna ekleyip uygulamayı yeniden başlatmak yeterlidir; geçmiş korunur.
 
-Mevcut havuz: Mantık-Örüntü 43 · Görsel Algı 30 · Müzik-Ritim 30 · Problem Çözme 28 · Hafıza-Dikkat 21 · İşitsel Hafıza 18 = **170**. (V2 hedefi: 1.350.)
+Mevcut havuz: Mantık-Örüntü 50 · Görsel Algı 35 · Problem Çözme 35 · Müzik-Ritim 33 · Hafıza-Dikkat 26 · İşitsel Hafıza 21 = **200**. (V2 hedefi: 1.350.)
 
 ## 7. Bilinen sınırlar (V1)
 

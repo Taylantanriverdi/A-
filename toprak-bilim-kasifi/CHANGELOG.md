@@ -1,5 +1,28 @@
 # Değişiklik Günlüğü
 
+## V1.1.0 — 2026-12-05 (alt ajan denetimi ve simülasyonu sonrası iyileştirmeler)
+
+**Soru havuzu (170 → 200)**
+- Tüm sorular tek tek denetlendi: bozuk karakter ("i̇nce"), sayı ekleri (16'nın, 24'ün), belirsiz analoji ve kafa karıştıran açıklamalar düzeltildi; nota adları Türkçeleştirildi.
+- Zorluk ve alt beceri etiketleri düzeltildi; 30 yeni soru (2B örüntü, uzamsal, sıra hafızası, üç sesli karşılaştırma, yaratıcılık vb.).
+
+**Oyun deneyimi (çocuk simülasyonu bulguları)**
+- Ritim toleransı çocuğa uygun hale getirildi ve ritme de ikinci deneme hakkı verildi; ses çalarken davula dokunuşlar sayılmıyor.
+- Ebeveyn görevlerinde parolasız "Sonra değerlendirilsin"; test sırasında çocuk ebeveyn parolası kuramaz.
+- Siyah tuşa basınca yönlendirme, konfeti temizliği, "Devam" çift dokunma kilidi, 44 px dokunma hedefleri, iOS arka plan düzeltmesi.
+- Hiç cevap verilmeden çıkılan boş oturumlar silinir.
+
+**Veri ve güvenlik (denetim bulguları)**
+- Her testte 15 soru garanti (yanlış-kota nedeniyle 14'e düşme giderildi).
+- Değerlendirme bekleyen ebeveyn görevleri 7 gün tekrar seçilmez; yanlışlar ertesi güne gün bazlı döner.
+- Yedek geri yükleme doğrulaması (Python ve tek dosya sürümü): bozuk yedek uygulamayı bozmaz.
+- Cevaplanmamış sorunun cevabı sonuç ekranında sızmaz; XSS (nota/melodi cevabı) kapatıldı.
+- Ebeveyn girişi: 5 hatalı denemeden sonra 30 sn kilit, tip kontrolleri, JSON hata yanıtları.
+- Raporlar: ortalama başarı birleşik doğruluk; son/en iyi test yalnızca günlük testlerden; oturum özeti her cevapta güncel.
+- 38 otomatik test (12 yeni regresyon testi).
+
+**Bilinen sınırlar:** soru ortasında sayfa yenilenirse oturum devam ettirilemez; tek dosya sürümünde ebeveyn paneli kozmetik korumadır; kullanım süresi cevap sürelerinden hesaplanır (hafıza gösterimi ve gezinme dahil değil).
+
 ## V1.0.0 — 2026-12-05 (ilk çalışan sürüm)
 
 **Yeni**

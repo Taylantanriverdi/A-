@@ -349,6 +349,79 @@ class Persistence(Base):
             self.assertEqual(len(json.load(f)["sessions"]), 1)
 
 
+class Hardening(Base):
+    """Alt ajan denetiminden çıkan düzeltmelerin regresyon testleri."""
+
+    def test_always_15_even_if_all_due_wrong(self):
+        conn = db.connect(self.path)
+        conn.execute("UPDATE questions SET times_shown=1,last_correct=0,next_due='2000-01-01T00:00:00',times_wrong=1")
+        conn.commit()
+        for _ in range(3):
+            r = self.c.post("/api/sessions", json={"mode": "daily"}).get_json()
+            self.assertEqual(len(r["questions"]), 15)
+        r = self.c.post("/api/sessions", json={"mode": "world", "world": "kesif"}).get_json()
+        self.assertEqual(len(r["questions"]), 5)
+
+    def test_pending_task_not_reselected_immediately(self):
+        conn = db.connect(self.path)
+        sid = engine.create_session(conn, "daily")[0]
+        conn.execute("UPDATE answers SET question_id='PC-026' WHERE session_id=? AND position=0", (sid,))
+        conn.commit()
+        self.c.post("/api/sessions/%d/answer" % sid, json={"question_id": "PC-026", "time_ms": 1000})
+        due = conn.execute("SELECT next_due FROM questions WHERE id='PC-026'").fetchone()[0]
+        self.assertGreater(due, db.now())
+
+    def test_wrong_due_is_day_based(self):
+        conn = db.connect(self.path)
+        engine.update_question_stats(conn, "MO-001", False)
+        due = conn.execute("SELECT next_due FROM questions WHERE id='MO-001'").fetchone()[0]
+        self.assertTrue(due.endswith("T00:00:00"))
+
+    def test_open_question_answer_not_leaked(self):
+        r = self.c.post("/api/sessions", json={"mode": "daily"}).get_json()
+        res = self.c.post("/api/sessions/%d/finish" % r["session_id"], json={}).get_json()
+        self.assertEqual(len(res["skipped"]), 15)
+        for it in res["skipped"]:
+            self.assertIsNone(it["correct_answer"])
+            self.assertIsNone(it["explanation"])
+
+    def test_restore_validation(self):
+        h = {"X-Parent-Token": self.c.post("/api/parent/setup", json={"password": "abcd"}).get_json()["token"]}
+        bad = {"format": "toprak-bilim-kasifi-yedek", "version": 1, "sessions": [{"id": 1, "started_at": "2026-01-01T10:00:00", "mode": "daily", "pct": "abc"}], "answers": []}
+        self.assertEqual(self.c.post("/api/parent/restore", json=bad, headers=h).status_code, 400)
+        self.assertEqual(self.c.get("/api/home").status_code, 200)  # uygulama bozulmadı
+        ok = {"format": "toprak-bilim-kasifi-yedek", "version": 1, "sessions": [], "answers": [], "question_stats": [{"id": "MO-001"}]}
+        self.assertEqual(self.c.post("/api/parent/restore", json=ok, headers=h).status_code, 200)
+        self.assertEqual(self.c.get("/api/home").status_code, 200)
+
+    def test_login_throttle_and_bad_types(self):
+        self.c.post("/api/parent/setup", json={"password": "abcd"})
+        self.assertEqual(self.c.post("/api/parent/login", json={"password": 1234}).status_code, 401)
+        codes = [self.c.post("/api/parent/login", json={"password": "x"}).status_code for _ in range(6)]
+        self.assertIn(429, codes)
+        self.assertEqual(self.c.post("/api/parent/login", json={"password": "abcd"}).status_code, 429)  # kilit sürüyor
+
+    def test_session_detail_unknown_is_404(self):
+        h = {"X-Parent-Token": self.c.post("/api/parent/setup", json={"password": "abcd"}).get_json()["token"]}
+        self.assertEqual(self.c.get("/api/parent/sessions/999", headers=h).status_code, 404)
+
+    def test_partial_session_stats_stay_consistent(self):
+        sid, qs, out = self.play()
+        s = self.c.get("/api/sessions/%d/result" % sid).get_json()["session"]
+        self.assertEqual(s["correct"], len(out))  # cevap sonrası oturum özeti güncel
+
+    def test_overview_avg_is_pooled(self):
+        h = {"X-Parent-Token": self.c.post("/api/parent/setup", json={"password": "abcd"}).get_json()["token"]}
+        conn = db.connect(self.path)
+        for mode, c, w in (("daily", 15, 0), ("world", 0, 5)):
+            conn.execute("INSERT INTO sessions(started_at,finished_at,mode,total,correct,wrong,pct) VALUES(?,?,?,?,?,?,?)",
+                         (db.now(), db.now(), mode, c + w, c, w, 100.0 * c / (c + w)))
+        conn.commit()
+        o = self.c.get("/api/parent/report", headers=h).get_json()["overview"]
+        self.assertEqual(o["avg_pct"], 75.0)  # 15/20 birleşik (oturum ortalaması 50 olurdu)
+        self.assertEqual(o["last_pct"], 100.0)  # yalnızca günlük test
+
+
 class Static(Base):
     def test_pages_and_pwa_files(self):
         for p in ("/", "/app.js", "/style.css", "/manifest.webmanifest", "/sw.js", "/icons/icon-192.png"):

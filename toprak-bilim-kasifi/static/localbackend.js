@@ -31,7 +31,8 @@
   const pad = n => String(n).padStart(2, '0');
   const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   const now = () => iso(new Date());
-  const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+  const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(0, 0, 0, 0); return iso(d); };
+  const plusDaysExact = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
   const day = s => (s || '').slice(0, 10);
   const err = (m, status) => Object.assign(new Error(m), { status: status || 400 });
   const rnd = () => Math.random();
@@ -64,14 +65,14 @@
     });
     c.forEach(x => { if (x.key[0] < 3) x.key[1] = Math.abs(x.q.difficulty - target); });
     c.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || (a.key[2] < b.key[2] ? -1 : a.key[2] > b.key[2] ? 1 : 0) || a.key[3] - b.key[3]);
-    const out = []; const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
+    const out = [], deferred = []; const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
+    const take = q => { if (q.qtype === 'parent_task') { if (st.parent >= MAX_PARENT) return false; st.parent++; } out.push(q); used.add(q.id); return true; };
     for (const x of c) {
       if (out.length >= k) break;
-      if (x.q.qtype === 'parent_task' && st.parent >= MAX_PARENT) continue;
-      if (x.key[0] === 0) { if (wr >= cap) continue; wr++; }
-      if (x.q.qtype === 'parent_task') st.parent++;
-      out.push(x.q); used.add(x.q.id);
+      if (x.key[0] === 0) { if (wr >= cap) { deferred.push(x.q); continue; } if (take(x.q)) wr++; }
+      else take(x.q);
     }
+    for (const q of deferred) { if (out.length >= k) break; take(q); }  // soru sayısı eksik kalmasın
     return out;
   }
   function pickGroup(cats, k, used, st, t) {
@@ -87,6 +88,7 @@
     if (mode === 'world') return pickGroup(WORLDS[world].cats, 5, used, st, t);
     const groups = DAILY.map(([cats, k]) => pickGroup(cats, k, used, st, t).sort((a, b) => a.difficulty - b.difficulty));
     const out = []; for (let i = 0; i < 6; i++) groups.forEach(g => { if (i < g.length) out.push(g[i]); });
+    if (out.length < 15) pickGroup(Object.keys(CATN), 15 - out.length, used, st, t).forEach(q => out.push(q));
     return out;
   }
   const pub = q => ({ id: q.id, category: q.category, category_name: CATN[q.category], subskill: q.subskill, difficulty: q.difficulty, text: q.text, visual: q.visual, media: q.media || {}, options: q.options || [], qtype: q.qtype, world: q.world });
@@ -133,21 +135,21 @@
       const status = ic !== null ? 'parent_graded' : 'pending_parent';
       Object.assign(a, { status, given: '(ebeveyn)', parent_text: (parent.text || '').trim(), is_correct: ic, attempts: a.attempts + 1, final: 1, time_ms: a.time_ms + ms, answered_at: t });
       if (first) { const s = stat(qid); s.times_shown++; s.last_shown = t; }
-      if (ic !== null) updStats(qid, !!ic);
-      save(); return Object.assign({ final: true, status, correct: ic === null ? null : !!ic }, rev());
+      if (ic !== null) updStats(qid, !!ic); else stat(qid).next_due = plusDaysExact(7);
+      refresh(sid); return Object.assign({ final: true, status, correct: ic === null ? null : !!ic }, rev());
     }
     const ok = grade(q, ans), given = (typeof ans === 'object') ? JSON.stringify(ans) : String(ans);
     if (first) {
       const s = stat(qid); s.times_shown++; s.last_shown = t; updStats(qid, ok);
       const can = !ok && RETRY.includes(q.qtype);
       Object.assign(a, { status: 'auto', given, is_correct: ok ? 1 : 0, attempts: 1, final: can ? 0 : 1, time_ms: a.time_ms + ms, answered_at: t });
-      save(); return can ? { final: false, retry: true, correct: false } : Object.assign({ final: true, correct: ok, first_try: ok }, rev());
+      refresh(sid); return can ? { final: false, retry: true, correct: false } : Object.assign({ final: true, correct: ok, first_try: ok }, rev());
     }
     Object.assign(a, { attempts: a.attempts + 1, final: 1, solved_on_retry: ok ? 1 : 0, time_ms: a.time_ms + ms, answered_at: t });
-    save(); return Object.assign({ final: true, correct: ok, first_try: false, solved_on_retry: ok }, rev());
+    refresh(sid); return Object.assign({ final: true, correct: ok, first_try: false, solved_on_retry: ok }, rev());
   }
   function gradePending(aid, verdict, text) {
-    const a = S.answers.find(x => x.id === aid); if (!a) throw err('Cevap bulunamadı', 404);
+    const a = S.answers.find(x => x.id === aid); if (!a || !['pending_parent', 'parent_graded'].includes(a.status)) throw err('Cevap bulunamadı', 404);
     const ic = verdict === 'correct' ? 1 : 0, s = stat(a.question_id);
     if (a.is_correct !== null && a.is_correct !== ic) { if (a.is_correct === 1) s.times_correct--; else s.times_wrong--; updStats(a.question_id, !!ic); }
     else if (a.is_correct === null) updStats(a.question_id, !!ic);
@@ -201,7 +203,7 @@
     const cats = {};
     rows.forEach(r => { const c = cats[r.category] || (cats[r.category] = { category: r.category, name: CATN[r.category], correct: 0, total: 0, pending: 0 }); if (r.is_correct !== null) { c.total++; c.correct += r.is_correct; } else if (r.status === 'pending_parent') c.pending++; });
     Object.values(cats).forEach(c => { c.pct = c.total ? Math.round(1000 * c.correct / c.total) / 10 : null; });
-    const item = r => ({ answer_id: r.id, question_id: r.question_id, text: r.q.text, visual: r.q.visual, qtype: r.q.qtype, category_name: CATN[r.category], given: r.given, parent_text: r.parent_text, correct_answer: r.q.correct, explanation: r.q.explanation, time_s: Math.round((r.time_ms || 0) / 100) / 10, attempts: r.attempts, options: r.q.options });
+    const item = r => ({ answer_id: r.id, question_id: r.question_id, text: r.q.text, visual: r.q.visual, qtype: r.q.qtype, category_name: CATN[r.category], given: r.given, parent_text: r.parent_text, correct_answer: r.status === 'open' ? null : r.q.correct, explanation: r.status === 'open' ? null : r.q.explanation, time_s: Math.round((r.time_ms || 0) / 100) / 10, attempts: r.attempts, options: r.q.options });
     const prev = S.sessions.filter(p => p.id < sid && p.finished_at && p.pct !== null).reverse();
     const lastP = prev.length ? prev[0].pct : null, avgP = prev.length ? Math.round(10 * prev.reduce((x, p) => x + p.pct, 0) / prev.length) / 10 : null;
     const hist = S.sessions.filter(p => p.finished_at && p.pct !== null && p.id <= sid).slice(-10);
@@ -212,6 +214,7 @@
   }
   function report() {
     const fin = S.sessions.filter(s => s.finished_at), graded = fin.filter(s => s.pct !== null);
+    const dgd = graded.filter(s => s.mode === 'daily'), dg = dgd.length ? dgd : graded;  // son/en iyi: günlük testler
     const gr = S.answers.filter(a => a.is_correct !== null), cats = [];
     Object.keys(CATN).forEach(c => {
       const rs = gr.filter(a => a.category === c);
@@ -229,7 +232,7 @@
       weeks.push({ from: bk, to: ek, minutes: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, active_days: new Set(rs.map(r => day(r.answered_at))).size });
     }
     const ans = S.answers.filter(a => a.answered_at);
-    return { overview: { sessions: fin.length, avg_pct: graded.length ? Math.round(10 * graded.reduce((x, s) => x + s.pct, 0) / graded.length) / 10 : null, last_pct: graded.length ? graded[graded.length - 1].pct : null, best_pct: graded.length ? Math.max(...graded.map(s => s.pct)) : null, answered: ans.length, total_minutes: Math.round(ans.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, pending: S.answers.filter(a => a.status === 'pending_parent').length },
+    return { overview: { sessions: fin.length, avg_pct: graded.length ? Math.round(1000 * graded.reduce((x, s) => x + s.correct, 0) / graded.reduce((x, s) => x + s.correct + s.wrong, 0)) / 10 : null, last_pct: dg.length ? dg[dg.length - 1].pct : null, best_pct: dg.length ? Math.max(...dg.map(s => s.pct)) : null, answered: ans.length, total_minutes: Math.round(ans.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, pending: S.answers.filter(a => a.status === 'pending_parent').length },
       categories: cats, subskills: subs.sort((a, b) => a.pct - b.pct), types, strong: ranked.filter(c => c.pct >= 75).sort((a, b) => b.pct - a.pct), weak: ranked.filter(c => c.pct < 60).sort((a, b) => a.pct - b.pct),
       daily: dailyMinutes(7), weekly: weeks, growth: graded.slice(-20).map(s => ({ id: s.id, pct: s.pct, date: day(s.started_at), mode: s.mode })) };
   }
@@ -239,11 +242,18 @@
   }
   function restore(d) {
     if (!d || d.format !== 'toprak-bilim-kasifi-yedek') throw err('Bu dosya geçerli bir Toprak Bilim Kaşifi yedeği değil');
-    const ans = (d.answers || []).filter(a => BASE[a.question_id]);
-    S.sessions = d.sessions || []; S.answers = ans; S.qs = {};
-    (d.question_stats || []).forEach(q => { if (BASE[q.id]) { const { id, ...rest } = q; S.qs[id] = rest; } });
-    S.sid = S.sessions.reduce((m, s) => Math.max(m, s.id), 0) + 1; S.aid = ans.reduce((m, a) => Math.max(m, a.id), 0) + 1;
-    if (d.settings && d.settings.parent_hash) S.settings.parent_hash = d.settings.parent_hash;
+    if (!Array.isArray(d.sessions) || !Array.isArray(d.answers)) throw err('Yedek geçersiz: oturum/cevap listesi yok');
+    const ids = new Set();
+    d.sessions.forEach(s => { if (!s || !Number.isInteger(s.id) || typeof s.started_at !== 'string' || ids.has(s.id)) throw err('Yedek geçersiz: oturum kayıtları bozuk'); ids.add(s.id); });
+    const ans = d.answers.filter(a => a && BASE[a.question_id] && ids.has(a.session_id));
+    const num = v => Number.isFinite(+v) ? +v : 0;
+    const sess = d.sessions.map(s => Object.assign({}, s, { total: num(s.total), correct: num(s.correct), wrong: num(s.wrong), pending: num(s.pending), skipped: num(s.skipped), stars: num(s.stars), duration_s: num(s.duration_s), pct: s.pct === null || s.pct === undefined ? null : num(s.pct) }));
+    const clean = ans.map(a => Object.assign({}, a, { id: num(a.id), session_id: num(a.session_id), attempts: num(a.attempts), solved_on_retry: num(a.solved_on_retry), final: num(a.final), time_ms: num(a.time_ms), is_correct: a.is_correct === null || a.is_correct === undefined ? null : num(a.is_correct) }));
+    const qs = {};
+    (Array.isArray(d.question_stats) ? d.question_stats : []).forEach(q => { if (q && BASE[q.id]) qs[q.id] = { times_shown: num(q.times_shown), times_correct: num(q.times_correct), times_wrong: num(q.times_wrong), last_shown: q.last_shown || null, next_due: q.next_due || null, last_correct: q.last_correct === undefined ? null : q.last_correct, streak: num(q.streak) }; });
+    S.sessions = sess; S.answers = clean; S.qs = qs;  // her şey doğrulandı: şimdi uygula
+    S.sid = sess.reduce((m, s) => Math.max(m, s.id), 0) + 1; S.aid = clean.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+    if (d.settings && typeof d.settings.parent_hash === 'string') S.settings.parent_hash = d.settings.parent_hash;
     save(); return S.sessions.length;
   }
 

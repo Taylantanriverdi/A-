@@ -64,21 +64,33 @@ def _pick_category(conn, cat, k, used, state, rng, t):
     cands = [r for r in rows if r["id"] not in used]
     cands.sort(key=lambda q: (_tier(q, t), abs(q["difficulty"] - target) if _tier(q, t) < 3 else 0,
                               q["last_shown"] or "", rng.random()))
-    picked, wrong_cap = [], max(1, math.ceil(k * 0.4))
+    picked, deferred, wrong_cap = [], [], max(1, math.ceil(k * 0.4))
     wrong_used = 0
-    for q in cands:
-        if len(picked) >= k:
-            break
-        if q["qtype"] == "parent_task" and state["parent"] >= MAX_PARENT_TASKS:
-            continue
-        if _tier(q, t) == 0:
-            if wrong_used >= wrong_cap:
-                continue
-            wrong_used += 1
+
+    def take(q):
         if q["qtype"] == "parent_task":
+            if state["parent"] >= MAX_PARENT_TASKS:
+                return False
             state["parent"] += 1
         picked.append(q)
         used.add(q["id"])
+        return True
+
+    for q in cands:
+        if len(picked) >= k:
+            break
+        if _tier(q, t) == 0:
+            if wrong_used >= wrong_cap:
+                deferred.append(q)  # kota doldu: şimdilik ertele, yer kalırsa sonda kullan
+                continue
+            if take(q):
+                wrong_used += 1
+        else:
+            take(q)
+    for q in deferred:  # soru sayısı eksik kalmasın
+        if len(picked) >= k:
+            break
+        take(q)
     return picked
 
 
@@ -117,6 +129,8 @@ def pick_questions(conn, mode, world=None, rng=None):
         for g in groups:
             if i < len(g):
                 out.append(g[i])
+    if len(out) < 15:  # bir grup yetmediyse tüm havuzdan tamamla
+        out += _pick_group(conn, list(CATEGORY_NAMES), 15 - len(out), used, state, rng, t)
     return out
 
 
@@ -177,13 +191,14 @@ def _review_interval_days(streak):
 def update_question_stats(conn, qid, correct):
     q = conn.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
     t = datetime.now()
+    midnight = lambda days: datetime.combine((t + timedelta(days=days)).date(), datetime.min.time())  # gün bazlı vade
     if correct:
         streak = (q["streak"] or 0) + 1
-        due = t + timedelta(days=_review_interval_days(streak))
+        due = midnight(_review_interval_days(streak))
         conn.execute("UPDATE questions SET times_correct=times_correct+1,streak=?,last_correct=1,next_due=? WHERE id=?",
                      (streak, due.isoformat(timespec="seconds"), qid))
     else:
-        due = t + timedelta(days=1)
+        due = midnight(1)
         conn.execute("UPDATE questions SET times_wrong=times_wrong+1,streak=0,last_correct=0,next_due=? WHERE id=?",
                      (due.isoformat(timespec="seconds"), qid))
 
@@ -217,7 +232,10 @@ def answer_question(conn, sid, qid, answer=None, time_ms=0, parent=None):
             conn.execute("UPDATE questions SET times_shown=times_shown+1,last_shown=? WHERE id=?", (t, qid))
         if is_c is not None:
             update_question_stats(conn, qid, bool(is_c))
+        else:  # değerlendirme bekleyen görev günlerce tekrar seçilmesin
+            conn.execute("UPDATE questions SET next_due=? WHERE id=?", ((datetime.now() + timedelta(days=7)).isoformat(timespec="seconds"), qid))
         conn.commit()
+        refresh_session(conn, sid)
         return {"final": True, "status": status, "correct": None if is_c is None else bool(is_c), **reveal()}
 
     ok = grade(q, answer)
@@ -229,6 +247,7 @@ def answer_question(conn, sid, qid, answer=None, time_ms=0, parent=None):
         conn.execute("""UPDATE answers SET status='auto',given=?,is_correct=?,attempts=1,final=?,time_ms=time_ms+?,answered_at=? WHERE id=?""",
                      (given, 1 if ok else 0, 0 if can_retry else 1, time_ms, t, a["id"]))
         conn.commit()
+        refresh_session(conn, sid)
         if can_retry:
             return {"final": False, "retry": True, "correct": False}
         return {"final": True, "correct": ok, "first_try": ok, **reveal()}
@@ -236,13 +255,14 @@ def answer_question(conn, sid, qid, answer=None, time_ms=0, parent=None):
     conn.execute("""UPDATE answers SET attempts=attempts+1,final=1,solved_on_retry=?,time_ms=time_ms+?,answered_at=? WHERE id=?""",
                  (1 if ok else 0, time_ms, t, a["id"]))
     conn.commit()
+    refresh_session(conn, sid)
     return {"final": True, "correct": ok, "first_try": False, "solved_on_retry": ok, **reveal()}
 
 
 def grade_pending(conn, answer_id, verdict, text=None):
     """Ebeveyn paneli: bekleyen ses/yaratıcılık görevini sonradan değerlendirir."""
     a = conn.execute("SELECT * FROM answers WHERE id=?", (answer_id,)).fetchone()
-    if a is None:
+    if a is None or a["status"] not in ("pending_parent", "parent_graded"):
         raise KeyError("Cevap bulunamadı")
     is_c = {"correct": 1, "wrong": 0}[verdict]
     was_graded = a["is_correct"] is not None
@@ -313,9 +333,10 @@ def session_result(conn, sid):
         c["pct"] = round(100.0 * c["correct"] / c["total"], 1) if c["total"] else None
 
     def item(r):
+        hide = r["status"] == "open"  # cevaplanmamış sorunun cevabı sızmasın
         return {"answer_id": r["id"], "question_id": r["question_id"], "text": r["text"], "visual": r["visual"], "qtype": r["qtype"],
                 "category_name": CATEGORY_NAMES[r["category"]], "given": r["given"], "parent_text": r["parent_text"],
-                "correct_answer": r["qcorrect"], "explanation": r["explanation"], "time_s": round((r["time_ms"] or 0) / 1000, 1),
+                "correct_answer": None if hide else r["qcorrect"], "explanation": None if hide else r["explanation"], "time_s": round((r["time_ms"] or 0) / 1000, 1),
                 "attempts": r["attempts"], "options": jload(r["options"], [])}
 
     prev = conn.execute("""SELECT pct, finished_at FROM sessions WHERE id<? AND finished_at IS NOT NULL AND pct IS NOT NULL
@@ -419,6 +440,7 @@ def home_summary(conn):
 def parent_report(conn):
     fin = conn.execute("SELECT * FROM sessions WHERE finished_at IS NOT NULL ORDER BY id").fetchall()
     graded = [s for s in fin if s["pct"] is not None]
+    daily_g = [s for s in graded if s["mode"] == "daily"]
     cat_rows = conn.execute("""SELECT category, COUNT(*) n, SUM(is_correct) c, AVG(time_ms) t,
         SUM(CASE WHEN attempts>1 THEN 1 ELSE 0 END) retried, SUM(CASE WHEN solved_on_retry=1 THEN 1 ELSE 0 END) fixed
         FROM answers WHERE is_correct IS NOT NULL GROUP BY category""").fetchall()
@@ -451,8 +473,12 @@ def parent_report(conn):
     pending = conn.execute("SELECT COUNT(*) n FROM answers WHERE status='pending_parent'").fetchone()["n"]
     tot = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(time_ms),0) ms FROM answers WHERE answered_at IS NOT NULL").fetchone()
     return {
-        "overview": {"sessions": len(fin), "avg_pct": round(sum(s["pct"] for s in graded) / len(graded), 1) if graded else None,
-                     "last_pct": graded[-1]["pct"] if graded else None, "best_pct": max((s["pct"] for s in graded), default=None),
+        # ortalama: tüm cevapların birleşik doğruluğu (5 soruluk görev 15 soruluk ile eşit ağırlıkta sayılmaz);
+        # son/en iyi: yalnızca günlük 15 soruluk testler (gezegen görevi yüzdeleri 20'şer sıçrar)
+        "overview": {"sessions": len(fin),
+                     "avg_pct": round(100.0 * sum(s["correct"] for s in graded) / sum(s["correct"] + s["wrong"] for s in graded), 1) if graded else None,
+                     "last_pct": (daily_g or graded)[-1]["pct"] if graded else None,
+                     "best_pct": max((s["pct"] for s in (daily_g or graded)), default=None),
                      "answered": tot["n"], "total_minutes": round(tot["ms"] / 60000.0, 1), "pending": pending},
         "categories": cats, "subskills": sorted(subs, key=lambda s: s["pct"]), "types": types, "strong": strong, "weak": weak,
         "daily": daily, "weekly": weeks,

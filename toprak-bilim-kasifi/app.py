@@ -6,6 +6,7 @@ import os
 import secrets
 import socket
 import sys
+import time
 from functools import wraps
 
 from flask import Flask, g, jsonify, request, send_from_directory, Response
@@ -32,6 +33,15 @@ def create_app(db_path=None):
     app.config["SECRET"] = db.get_setting(boot, "secret_key")
     boot.close()
     ser = URLSafeTimedSerializer(app.config["SECRET"])
+    fails = {"n": 0, "until": 0.0}
+
+    @app.errorhandler(Exception)
+    def on_error(e):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):
+            return jsonify({"error": e.description}), e.code
+        app.logger.exception(e)
+        return jsonify({"error": "Beklenmeyen bir hata oluştu"}), 500
 
     def conn():
         if "conn" not in g:
@@ -141,7 +151,7 @@ def create_app(db_path=None):
         if db.get_setting(c, "parent_hash"):
             return err("Parola zaten belirlenmiş", 409)
         pw = (request.get_json(silent=True) or {}).get("password", "")
-        if len(pw) < 4:
+        if not isinstance(pw, str) or len(pw) < 4:
             return err("Parola en az 4 karakter olmalı")
         db.set_setting(c, "parent_hash", generate_password_hash(pw))
         c.commit()
@@ -150,9 +160,17 @@ def create_app(db_path=None):
     @app.post("/api/parent/login")
     def p_login():
         pw = (request.get_json(silent=True) or {}).get("password", "")
+        t = time.time()
+        if t < fails["until"]:  # kaba kuvvet denemelerini yavaşlat: 5 hatadan sonra 30 sn kilit
+            return err("Çok fazla hatalı deneme. %d saniye sonra tekrar deneyin." % int(fails["until"] - t + 1), 429)
         h = db.get_setting(conn(), "parent_hash")
-        if not h or not check_password_hash(h, pw):
+        if not isinstance(pw, str) or not h or not check_password_hash(h, pw):
+            fails["n"] += 1
+            if fails["n"] >= 5:
+                fails["until"] = t + 30
+                fails["n"] = 0
             return err("Parola yanlış", 401)
+        fails["n"] = 0
         return jsonify({"token": ser.dumps("parent")})
 
     @app.post("/api/parent/password")
@@ -183,7 +201,10 @@ def create_app(db_path=None):
     @parent_required
     def p_session_detail(sid):
         c = conn()
-        res = engine.session_result(c, sid)
+        try:
+            res = engine.session_result(c, sid)
+        except KeyError as e:
+            return err(str(e), 404)
         rows = c.execute("""SELECT a.id, a.question_id, a.category, a.status, a.given, a.is_correct, a.attempts, a.solved_on_retry,
                             a.time_ms, a.parent_text, q.text, q.visual, q.correct FROM answers a JOIN questions q ON q.id=a.question_id
                             WHERE a.session_id=? ORDER BY a.position""", (sid,)).fetchall()
@@ -308,17 +329,36 @@ def restore_backup(c, data):
         c.execute("DELETE FROM answers")
         c.execute("DELETE FROM sessions")
         c.execute("UPDATE questions SET %s" % ",".join("%s=%s" % (k, "0" if k in ("times_shown", "times_correct", "times_wrong", "streak") else "NULL") for k in QSTAT_COLS))
+        num_s = ("id", "total", "correct", "wrong", "pending", "skipped", "stars", "duration_s")
         for s in sessions:
+            s = dict(s)
+            for k in num_s:
+                if k in s:
+                    s[k] = int(s[k] or 0)
+            if s.get("pct") is not None:
+                s["pct"] = float(s["pct"])
             cols = [k for k in s if k in scols]
             c.execute("INSERT INTO sessions(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols))), [s[k] for k in cols])
+        num_a = ("id", "session_id", "position", "attempts", "solved_on_retry", "final", "time_ms")
         for a in answers:
             if a.get("question_id") not in qids:
                 continue
+            a = dict(a)
+            for k in num_a:
+                if k in a:
+                    a[k] = int(a[k] or 0)
+            if a.get("is_correct") is not None:
+                a["is_correct"] = int(a["is_correct"])
             cols = [k for k in a if k in acols]
             c.execute("INSERT INTO answers(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols))), [a[k] for k in cols])
+        defaults = {"times_shown": 0, "times_correct": 0, "times_wrong": 0, "streak": 0, "last_shown": None, "next_due": None, "last_correct": None}
         for qs in data.get("question_stats", []):
             if qs.get("id") in qids:
-                c.execute("UPDATE questions SET %s WHERE id=?" % ",".join("%s=?" % k for k in QSTAT_COLS), [qs.get(k) for k in QSTAT_COLS] + [qs["id"]])
+                vals = [qs.get(k, defaults[k]) for k in QSTAT_COLS]
+                for i, k in enumerate(QSTAT_COLS):
+                    if k in ("times_shown", "times_correct", "times_wrong", "streak"):
+                        vals[i] = int(vals[i] or 0)
+                c.execute("UPDATE questions SET %s WHERE id=?" % ",".join("%s=?" % k for k in QSTAT_COLS), vals + [qs["id"]])
         for k, v in (data.get("settings") or {}).items():
             if k in SETTINGS_IN_BACKUP:
                 db.set_setting(c, k, v)
