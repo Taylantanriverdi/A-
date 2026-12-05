@@ -25,7 +25,8 @@ DAILY_GROUPS = [
     (["muzik_ritim", "isitsel_hafiza", "hafiza_dikkat"], 5),
 ]
 MAX_PARENT_TASKS = 2
-RETRY_TYPES = ("mcq", "find_note", "melody_repeat")
+RETRY_TYPES = ("mcq", "find_note", "melody_repeat", "rhythm_echo")
+RHYTHM_TOLERANCE = 0.38  # vuruş cinsinden; 7-8 yaş dokunma sapmasına uygun
 REVIEW_DAYS = [1, 3, 7, 14, 30]
 
 
@@ -166,7 +167,7 @@ def grade_rhythm(correct, taps):
     if not exp or sum(got) <= 0:
         return False
     scale = sum(got) / sum(exp)
-    return all(abs(g / scale - e) <= 0.22 for g, e in zip(got, exp))
+    return all(abs(g / scale - e) <= RHYTHM_TOLERANCE for g, e in zip(got, exp))
 
 
 def _review_interval_days(streak):
@@ -255,6 +256,17 @@ def grade_pending(conn, answer_id, verdict, text=None):
                  (is_c, (text or None), answer_id))
     conn.commit()
     refresh_session(conn, a["session_id"])
+    return True
+
+
+def abandon_session(conn, sid):
+    """Hiç cevap verilmeden çıkılan oturumu siler (boş kayıt birikmesin). Cevaplı oturuma dokunmaz."""
+    n = conn.execute("SELECT COUNT(*) n FROM answers WHERE session_id=? AND answered_at IS NOT NULL", (sid,)).fetchone()["n"]
+    if n:
+        return False
+    conn.execute("DELETE FROM answers WHERE session_id=?", (sid,))
+    conn.execute("DELETE FROM sessions WHERE id=?", (sid,))
+    conn.commit()
     return True
 
 

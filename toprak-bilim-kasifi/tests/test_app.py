@@ -174,8 +174,42 @@ class Scoring(Base):
     def test_rhythm_grading(self):
         self.assertTrue(engine.grade_rhythm("1,1,1,1", [0, 600, 1200, 1800]))
         self.assertTrue(engine.grade_rhythm("1,1,1,1", [0, 900, 1800, 2700]))  # farklı tempo
-        self.assertFalse(engine.grade_rhythm("1,0.5,0.5,1,1", [0, 600, 1200, 1800, 2400]))
-        self.assertFalse(engine.grade_rhythm("1,1,1,1", [0, 600, 1200]))
+        self.assertFalse(engine.grade_rhythm("1,1,1,1", [0, 300, 1200, 1500]))  # belirgin biçimde farklı ritim
+        self.assertFalse(engine.grade_rhythm("1,1,1,1", [0, 600, 1200]))  # vuruş sayısı tutmuyor
+        # çocuk sapması: 600 ms aralık, ±100 ms sapma kabul edilmeli
+        self.assertTrue(engine.grade_rhythm("1,0.5,0.5,1,1", [0, 700, 950, 1300, 1950]))
+
+    def test_rhythm_gets_second_chance(self):
+        conn = db.connect(self.path)
+        sid = engine.create_session(conn, "world", "muzik")[0]
+        qid = None
+        for r in conn.execute("SELECT question_id FROM answers WHERE session_id=?", (sid,)):
+            if conn.execute("SELECT qtype FROM questions WHERE id=?", (r["question_id"],)).fetchone()["qtype"] == "rhythm_echo":
+                qid = r["question_id"]
+        if qid is None:  # bu çekilişte ritim yok: doğrudan motorla dene
+            sid = engine.create_session(conn, "daily")[0]
+            conn.execute("UPDATE answers SET question_id='MR-017' WHERE session_id=? AND position=0", (sid,))
+            conn.commit()
+            qid = "MR-017"
+        r1 = engine.answer_question(conn, sid, qid, [0, 50], 1000)
+        self.assertTrue(r1["retry"] and not r1["final"])
+
+    def test_abandon_empty_session_only(self):
+        conn = db.connect(self.path)
+        sid = engine.create_session(conn, "daily")[0]
+        self.assertTrue(self.c.post("/api/sessions/%d/abandon" % sid, json={}).get_json()["deleted"])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM answers").fetchone()[0], 0)
+        sid2, qs, out = self.play()
+        self.assertFalse(self.c.post("/api/sessions/%d/abandon" % sid2, json={}).get_json()["deleted"])  # cevaplı oturum silinmez
+
+    def test_parent_task_can_be_deferred_without_password(self):
+        conn = db.connect(self.path)
+        sid = engine.create_session(conn, "daily")[0]
+        conn.execute("UPDATE answers SET question_id='PC-026' WHERE session_id=? AND position=0", (sid,))
+        conn.commit()
+        res = self.c.post("/api/sessions/%d/answer" % sid, json={"question_id": "PC-026", "time_ms": 2000}).get_json()
+        self.assertEqual(res["status"], "pending_parent")
 
     def test_unknown_question_404(self):
         sid = self.c.post("/api/sessions", json={"mode": "daily"}).get_json()["session_id"]

@@ -4,10 +4,11 @@
   --r:26px; --shadow:0 10px 0 rgba(0,0,0,.18);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#3b2a98}
 html,body{margin:0;min-height:100%;}
 body{
   font-family:"Trebuchet MS","Segoe UI","Nunito",system-ui,-apple-system,sans-serif;font-size:20px;color:var(--ink);
-  background:linear-gradient(160deg,var(--bg1),var(--bg2) 60%,#6a3fc9);background-attachment:fixed;
+  background:linear-gradient(160deg,var(--bg1),var(--bg2) 60%,#6a3fc9) no-repeat;background-color:#3b2a98;min-height:100vh;
   touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow-x:hidden;
 }
 input,textarea{-webkit-user-select:text;user-select:text}
@@ -24,7 +25,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulat
 .btn.blue{background:var(--blue);color:#fff;box-shadow:0 7px 0 #2377c4}.btn.blue:active{box-shadow:0 2px 0 #2377c4}
 .btn.gray{background:#e6e3f7;color:var(--ink);box-shadow:0 7px 0 #b8b2dc}.btn.gray:active{box-shadow:0 2px 0 #b8b2dc}
 .btn.red{background:var(--red);color:#fff;box-shadow:0 7px 0 #c24444}
-.btn.small{font-size:17px;padding:10px 16px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.btn.small{font-size:17px;padding:10px 16px;min-height:44px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .card{background:var(--card);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
 .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -58,7 +59,7 @@ h1,h2,h3{margin:.2em 0}
 .badge{width:84px;text-align:center;font-size:13px;font-weight:700;color:#fff;opacity:.45;filter:grayscale(1)}
 .badge.on{opacity:1;filter:none}.badge span{display:block;font-size:42px}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:24px;color:rgba(255,255,255,.75);font-size:15px}
-.linkbtn{background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 14px;font-size:16px;font-weight:700}
+.linkbtn{background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 14px;font-size:16px;font-weight:700;min-height:44px}
 
 /* ---------- test ekranı ---------- */
 .qtop{display:flex;align-items:center;gap:12px;color:#fff;margin-bottom:12px}
@@ -91,7 +92,7 @@ h1,h2,h3{margin:.2em 0}
 .feedback.ok{background:#d9f9e8;color:#0f5c38}.feedback.no{background:#fff1dc;color:#7a4300}.feedback.neutral{background:#e8f1ff;color:#16417a}
 .feedback h3{font-size:28px;margin:0 0 4px}.feedback p{margin:6px 0;font-size:20px;line-height:1.4}
 .assist{margin-top:14px;text-align:center}
-.assist button{background:none;color:var(--muted);font-size:16px;text-decoration:underline;padding:6px}
+.assist button{background:none;color:var(--muted);font-size:16px;text-decoration:underline;padding:6px 12px;min-height:44px}
 .floatstar{position:fixed;font-size:44px;pointer-events:none;z-index:50;animation:fly 1.2s ease-out forwards}
 @keyframes fly{from{transform:translateY(0) scale(.6);opacity:1}to{transform:translateY(-180px) scale(1.6);opacity:0}}
 .confetti{position:fixed;top:-50px;font-size:34px;pointer-events:none;z-index:60;animation:fall linear forwards}

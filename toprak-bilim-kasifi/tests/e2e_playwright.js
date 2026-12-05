@@ -60,6 +60,7 @@ async function main() {
     }
     await page.waitForSelector('[data-act="next"]', { timeout: 10000 });
     if (i === 3) await page.screenshot({ path: `${OUT}/${PROFILE}_02_feedback.png` });
+    await page.waitForTimeout(650);  // "Devam" tuşunun çift dokunma kilidi (500 ms)
     await page.click('[data-act="next"]');
   }
   await page.waitForSelector('.ring', { timeout: 15000 });

@@ -14,7 +14,7 @@
     kesif: { name: 'Keşif Gezegeni', emoji: '🔭', cats: ['problem_cozme'], desc: 'Problem çöz, yaratıcı ol' },
   };
   const DAILY = [[['mantik_oruntu'], 5], [['gorsel_algi', 'problem_cozme'], 5], [['muzik_ritim', 'isitsel_hafiza', 'hafiza_dikkat'], 5]];
-  const MAX_PARENT = 2, RETRY = ['mcq', 'find_note', 'melody_repeat'], REVIEW = [1, 3, 7, 14, 30];
+  const MAX_PARENT = 2, RETRY = ['mcq', 'find_note', 'melody_repeat', 'rhythm_echo'], REVIEW = [1, 3, 7, 14, 30];
   const BADGES = [['ilk_gorev', '🚀', 'İlk Görev'], ['yildiz_10', '⭐', 'Yıldız Avcısı'], ['yildiz_50', '🌟', 'Yıldız Ustası'], ['yildiz_150', '💫', 'Yıldız Kralı'],
     ['mukemmel', '🏆', 'Mükemmel Test'], ['muzik_kasifi', '🎵', 'Müzik Kaşifi'], ['mantik_dehasi', '🧩', 'Mantık Dehası'], ['gorsel_kartal', '🦅', 'Görsel Kartal'],
     ['hafiza_ustasi', '🧠', 'Hafıza Ustası'], ['kesif_kaptani', '🔭', 'Keşif Kaptanı'], ['uc_gun', '🔥', 'Ateşli Kaşif']];
@@ -98,7 +98,7 @@
     const exp = beats.slice(0, -1), got = taps.slice(1).map((b, i) => b - taps[i]);
     const sg = got.reduce((a, b) => a + b, 0); if (!exp.length || sg <= 0) return false;
     const scale = sg / exp.reduce((a, b) => a + b, 0);
-    return got.every((g, i) => Math.abs(g / scale - exp[i]) <= 0.22);
+    return got.every((g, i) => Math.abs(g / scale - exp[i]) <= 0.38);
   }
   function grade(q, ans) {
     const t = q.qtype;
@@ -257,6 +257,7 @@
     if (p === '/api/sessions' && method === 'POST') { if (!['daily', 'world'].includes(body.mode || 'daily') || (body.mode === 'world' && !WORLDS[body.world])) throw err('Geçersiz görev'); return createSession(body.mode || 'daily', body.world); }
     if ((m = /^\/api\/sessions\/(\d+)\/answer$/.exec(p))) { if (body.parent) need(); return answer(+m[1], body.question_id, body.answer, body.time_ms, body.parent); }
     if ((m = /^\/api\/sessions\/(\d+)\/finish$/.exec(p))) { if (!sessionOf(+m[1])) throw err('Test bulunamadı', 404); refresh(+m[1], true); return result(+m[1]); }
+    if ((m = /^\/api\/sessions\/(\d+)\/abandon$/.exec(p))) { const id = +m[1]; if (answersOf(id).some(a => a.answered_at)) return { deleted: false }; S.answers = S.answers.filter(a => a.session_id !== id); S.sessions = S.sessions.filter(x => x.id !== id); save(); return { deleted: true }; }
     if ((m = /^\/api\/sessions\/(\d+)\/result$/.exec(p))) return result(+m[1]);
     if (p === '/api/parent/status') return { password_set: !!S.settings.parent_hash, logged_in: authed() };
     if (p === '/api/parent/setup') { if (S.settings.parent_hash) throw err('Parola zaten belirlenmiş', 409); if ((body.password || '').length < 4) throw err('Parola en az 4 karakter olmalı'); S.settings.parent_hash = hash(body.password); save(); return { token: 'local-ok' }; }

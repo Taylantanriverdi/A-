@@ -16,10 +16,11 @@
   --r:26px; --shadow:0 10px 0 rgba(0,0,0,.18);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#3b2a98}
 html,body{margin:0;min-height:100%;}
 body{
   font-family:"Trebuchet MS","Segoe UI","Nunito",system-ui,-apple-system,sans-serif;font-size:20px;color:var(--ink);
-  background:linear-gradient(160deg,var(--bg1),var(--bg2) 60%,#6a3fc9);background-attachment:fixed;
+  background:linear-gradient(160deg,var(--bg1),var(--bg2) 60%,#6a3fc9) no-repeat;background-color:#3b2a98;min-height:100vh;
   touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow-x:hidden;
 }
 input,textarea{-webkit-user-select:text;user-select:text}
@@ -36,7 +37,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulat
 .btn.blue{background:var(--blue);color:#fff;box-shadow:0 7px 0 #2377c4}.btn.blue:active{box-shadow:0 2px 0 #2377c4}
 .btn.gray{background:#e6e3f7;color:var(--ink);box-shadow:0 7px 0 #b8b2dc}.btn.gray:active{box-shadow:0 2px 0 #b8b2dc}
 .btn.red{background:var(--red);color:#fff;box-shadow:0 7px 0 #c24444}
-.btn.small{font-size:17px;padding:10px 16px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.btn.small{font-size:17px;padding:10px 16px;min-height:44px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .card{background:var(--card);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
 .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -70,7 +71,7 @@ h1,h2,h3{margin:.2em 0}
 .badge{width:84px;text-align:center;font-size:13px;font-weight:700;color:#fff;opacity:.45;filter:grayscale(1)}
 .badge.on{opacity:1;filter:none}.badge span{display:block;font-size:42px}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:24px;color:rgba(255,255,255,.75);font-size:15px}
-.linkbtn{background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 14px;font-size:16px;font-weight:700}
+.linkbtn{background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 14px;font-size:16px;font-weight:700;min-height:44px}
 
 /* ---------- test ekranı ---------- */
 .qtop{display:flex;align-items:center;gap:12px;color:#fff;margin-bottom:12px}
@@ -103,7 +104,7 @@ h1,h2,h3{margin:.2em 0}
 .feedback.ok{background:#d9f9e8;color:#0f5c38}.feedback.no{background:#fff1dc;color:#7a4300}.feedback.neutral{background:#e8f1ff;color:#16417a}
 .feedback h3{font-size:28px;margin:0 0 4px}.feedback p{margin:6px 0;font-size:20px;line-height:1.4}
 .assist{margin-top:14px;text-align:center}
-.assist button{background:none;color:var(--muted);font-size:16px;text-decoration:underline;padding:6px}
+.assist button{background:none;color:var(--muted);font-size:16px;text-decoration:underline;padding:6px 12px;min-height:44px}
 .floatstar{position:fixed;font-size:44px;pointer-events:none;z-index:50;animation:fly 1.2s ease-out forwards}
 @keyframes fly{from{transform:translateY(0) scale(.6);opacity:1}to{transform:translateY(-180px) scale(1.6);opacity:0}}
 .confetti{position:fixed;top:-50px;font-size:34px;pointer-events:none;z-index:60;animation:fall linear forwards}
@@ -199,7 +200,7 @@ input[type=text],input[type=password],textarea,select{font:inherit;font-size:19p
     kesif: { name: 'Keşif Gezegeni', emoji: '🔭', cats: ['problem_cozme'], desc: 'Problem çöz, yaratıcı ol' },
   };
   const DAILY = [[['mantik_oruntu'], 5], [['gorsel_algi', 'problem_cozme'], 5], [['muzik_ritim', 'isitsel_hafiza', 'hafiza_dikkat'], 5]];
-  const MAX_PARENT = 2, RETRY = ['mcq', 'find_note', 'melody_repeat'], REVIEW = [1, 3, 7, 14, 30];
+  const MAX_PARENT = 2, RETRY = ['mcq', 'find_note', 'melody_repeat', 'rhythm_echo'], REVIEW = [1, 3, 7, 14, 30];
   const BADGES = [['ilk_gorev', '🚀', 'İlk Görev'], ['yildiz_10', '⭐', 'Yıldız Avcısı'], ['yildiz_50', '🌟', 'Yıldız Ustası'], ['yildiz_150', '💫', 'Yıldız Kralı'],
     ['mukemmel', '🏆', 'Mükemmel Test'], ['muzik_kasifi', '🎵', 'Müzik Kaşifi'], ['mantik_dehasi', '🧩', 'Mantık Dehası'], ['gorsel_kartal', '🦅', 'Görsel Kartal'],
     ['hafiza_ustasi', '🧠', 'Hafıza Ustası'], ['kesif_kaptani', '🔭', 'Keşif Kaptanı'], ['uc_gun', '🔥', 'Ateşli Kaşif']];
@@ -283,7 +284,7 @@ input[type=text],input[type=password],textarea,select{font:inherit;font-size:19p
     const exp = beats.slice(0, -1), got = taps.slice(1).map((b, i) => b - taps[i]);
     const sg = got.reduce((a, b) => a + b, 0); if (!exp.length || sg <= 0) return false;
     const scale = sg / exp.reduce((a, b) => a + b, 0);
-    return got.every((g, i) => Math.abs(g / scale - exp[i]) <= 0.22);
+    return got.every((g, i) => Math.abs(g / scale - exp[i]) <= 0.38);
   }
   function grade(q, ans) {
     const t = q.qtype;
@@ -442,6 +443,7 @@ input[type=text],input[type=password],textarea,select{font:inherit;font-size:19p
     if (p === '/api/sessions' && method === 'POST') { if (!['daily', 'world'].includes(body.mode || 'daily') || (body.mode === 'world' && !WORLDS[body.world])) throw err('Geçersiz görev'); return createSession(body.mode || 'daily', body.world); }
     if ((m = /^\/api\/sessions\/(\d+)\/answer$/.exec(p))) { if (body.parent) need(); return answer(+m[1], body.question_id, body.answer, body.time_ms, body.parent); }
     if ((m = /^\/api\/sessions\/(\d+)\/finish$/.exec(p))) { if (!sessionOf(+m[1])) throw err('Test bulunamadı', 404); refresh(+m[1], true); return result(+m[1]); }
+    if ((m = /^\/api\/sessions\/(\d+)\/abandon$/.exec(p))) { const id = +m[1]; if (answersOf(id).some(a => a.answered_at)) return { deleted: false }; S.answers = S.answers.filter(a => a.session_id !== id); S.sessions = S.sessions.filter(x => x.id !== id); save(); return { deleted: true }; }
     if ((m = /^\/api\/sessions\/(\d+)\/result$/.exec(p))) return result(+m[1]);
     if (p === '/api/parent/status') return { password_set: !!S.settings.parent_hash, logged_in: authed() };
     if (p === '/api/parent/setup') { if (S.settings.parent_hash) throw err('Parola zaten belirlenmiş', 409); if ((body.password || '').length < 4) throw err('Parola en az 4 karakter olmalı'); S.settings.parent_hash = hash(body.password); save(); return { token: 'local-ok' }; }
@@ -617,7 +619,7 @@ function buildKeyboard(root, { onKey, labels = true } = {}) {
 
 /* ---------------------------------------------------------------- ana ekran */
 async function showHome() {
-  Snd.stop(); Q = null;
+  Snd.stop(); Q = null; $$('.confetti').forEach(e => e.remove());
   let h;
   try { h = await api('/api/home'); } catch (e) { setScreen(`<div class="card center"><h2>😕 ${esc(e.message)}</h2><button class="btn" data-act="home">Tekrar dene</button></div>`); return; }
   const hr = new Date().getHours();
@@ -647,7 +649,7 @@ actions.rewards = async () => {
 /* ---------------------------------------------------------------- test akışı */
 let Q = null;
 async function startSession(mode, world) {
-  Snd.init();
+  Snd.init(); $$('.confetti').forEach(e => e.remove());
   try {
     const r = await api('/api/sessions', { mode, world });
     Q = { sid: r.session_id, qs: r.questions, i: 0, stars: 0, answered: 0 };
@@ -660,7 +662,11 @@ actions['start-world'] = b => startSession('world', b.dataset.world);
 actions['quit'] = async () => {
   const v = await modal(`<h2>🚪 Görevden çıkalım mı?</h2><p>Şimdiye kadar verdiğin cevaplar kaydedilir.</p>
     <div class="row"><button class="btn green" data-m="stay">Devam et</button><button class="btn gray" data-m="quit">Çık</button></div>`);
-  if (v === 'quit') { Snd.stop(); if (Q && Q.answered > 0) { await finishSession(); } else showHome(); }
+  if (v === 'quit') {
+    Snd.stop();
+    if (Q && Q.answered > 0) await finishSession();
+    else { try { await api(`/api/sessions/${Q.sid}/abandon`, {}); } catch (e) { } showHome(); }  // boş oturum kaydı bırakma
+  }
 };
 
 function questionHtml(q) {
@@ -685,7 +691,8 @@ function questionHtml(q) {
   } else if (t === 'parent_task') {
     h += `<div class="hint">👪 Bu görevde cevabını yüksek sesle söylersin ya da yaparsın. Sonra ebeveynin değerlendirir.</div>
       ${q.media && q.media.keyboard ? '<div class="kb" id="kb"></div>' : ''}
-      <div class="center"><button class="btn green" data-act="parent-answer">🗣️ Cevabımı söyledim!</button></div>`;
+      <div class="center"><button class="btn green" data-act="parent-answer">🗣️ Cevabımı söyledim!</button>
+      <p><button class="btn gray small" data-act="parent-later">⏳ Sonra değerlendirilsin</button></p></div>`;
   }
   if (t !== 'parent_task' && MUSIC_CATS.includes(q.category)) h += `<div class="assist"><button data-act="parent-answer">👪 Ebeveyn cevabı gir (sözlü cevap)</button></div>`;
   return h;
@@ -732,17 +739,18 @@ async function runMemory(q, me) {
 function setupInteraction(q) {
   const c = Q.cur, kbEl = $('#kb');
   if (q.qtype === 'find_note') {
-    c.kb = buildKeyboard(kbEl, { onKey: n => { if (c.done || n.includes('#')) return; c.sel = n; c.kb.mark(n, 'sel'); $('#send').disabled = false; } });
+    c.kb = buildKeyboard(kbEl, { onKey: n => { if (n.includes('#')) { toast('Beyaz tuşlara bas 🎹', 1400); return; } if (c.done) return; c.sel = n; c.kb.mark(n, 'sel'); $('#send').disabled = false; } });
   } else if (q.qtype === 'melody_repeat') {
     const len = (q.media.keyboard && q.media.keyboard.length) || 4;
     c.kb = buildKeyboard(kbEl, { onKey: n => {
-      if (c.done || n.includes('#') || c.seq.length >= len) return; c.seq.push(n);
+      if (n.includes('#')) { toast('Beyaz tuşlara bas 🎹', 1400); return; }
+      if (c.done || c.seq.length >= len) return; c.seq.push(n);
       $('#entered').innerHTML = c.seq.map(x => `<b>${trNote(x)}</b>`).join(''); $('#send').disabled = c.seq.length < len;
     } });
   } else if (q.qtype === 'rhythm_echo') {
     const pad = $('#pad');
     pad.addEventListener('pointerdown', e => {
-      e.preventDefault(); if (c.done) return; Snd.init(); Snd.tick(Snd.ctx.currentTime + .005, .9);
+      e.preventDefault(); if (c.done || c.listening) return; Snd.init(); Snd.tick(Snd.ctx.currentTime + .005, .9);
       c.taps.push(performance.now()); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
       $('#dots').textContent = '●'.repeat(c.taps.length); $('#send').disabled = c.taps.length < 3;
     });
@@ -752,8 +760,11 @@ function setupInteraction(q) {
 actions.listen = async b => {
   const q = Q && Q.cur && Q.cur.q; if (!q || !q.media.audio) return;
   Snd.init(); Snd.stop();
-  const btn = $('[data-act="listen"]'); if (btn) btn.disabled = true;
+  const btn = $('[data-act="listen"]'), c = Q.cur; if (btn) btn.disabled = true;
+  c.listening = true;  // dinlerken davula dokunuşlar sayılmaz
   await Snd.clips(q.media.audio.clips, i => $$('[data-clip]').forEach(s => s.classList.toggle('on', +s.dataset.clip === i)));
+  c.listening = false;
+  if (q.qtype === 'rhythm_echo' && !c.done && $('#dots')) { c.taps = []; $('#dots').textContent = ''; $('#send').disabled = true; }
   if (btn) btn.disabled = false;
 };
 actions.opt = b => submit(b.dataset.val, b);
@@ -784,14 +795,18 @@ function askPassword(setup) {
     input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   });
 }
-async function unlockParent() {
-  try { const s = await api('/api/parent/status'); if (s.logged_in) return true; return await askPassword(!s.password_set); }
-  catch (e) { toast(e.message); return false; }
+async function unlockParent(allowSetup = true) {
+  try {
+    const s = await api('/api/parent/status'); if (s.logged_in) return true;
+    if (!s.password_set && !allowSetup) { await modal(`<h2>👪 Parola gerekli</h2><p>Ebeveyn parolası henüz belirlenmemiş. Ana ekrandaki <b>👪 Ebeveyn</b> düğmesinden parolayı belirleyin; sonra bu özellik çalışır.</p><button class="btn gray small" data-m="ok">Tamam</button>`); return false; }
+    return await askPassword(!s.password_set);
+  } catch (e) { toast(e.message); return false; }
 }
+actions['parent-later'] = () => submit(null);  // parolasız: ebeveyn sonra panelden değerlendirir
 
 actions['parent-answer'] = async () => {
   const c = Q.cur; if (c.done || c.busy) return;
-  if (!(await unlockParent())) return;
+  if (!(await unlockParent(false))) return;
   const q = c.q;
   const v = await modal(`<h2>👪 Ebeveyn değerlendirmesi</h2>
     <p class="note">Toprak'ın sözlü cevabını yazın ve değerlendirin. Cevap test kaydına eklenir.</p>
@@ -816,6 +831,7 @@ async function submit(answer, btn, parent) {
     if (btn) { btn.classList.add('soft'); btn.disabled = true; }
     if (q.qtype === 'find_note') { c.kb.clear(); c.sel = null; $('#send').disabled = true; }
     if (q.qtype === 'melody_repeat') { c.seq = []; $('#entered').innerHTML = ''; $('#send').disabled = true; }
+    if (q.qtype === 'rhythm_echo') { c.taps = []; $('#dots').textContent = ''; $('#send').disabled = true; }
     fb.innerHTML = `<div class="feedback neutral"><h3>${pick(TRY_MSG)}</h3><p>Bir tane daha şansın var.</p></div>`;
     c.t0 = Date.now(); return;
   }
@@ -833,15 +849,16 @@ async function submit(answer, btn, parent) {
   $$('.opt').forEach(o => { o.disabled = true; if (o.dataset.val === res.correct_answer) o.classList.add('right'); else if (cls !== 'ok' || o !== btn) o.classList.add('dim'); });
   if (q.qtype === 'find_note' && res.correct_answer) { c.kb.clear(); $(`[data-n="${res.correct_answer}"]`, $('#kb')).classList.add('right'); extra = `<p>Doğru nota: <b>${trNote(res.correct_answer)}</b> 🎹</p>`; }
   if (q.qtype === 'melody_repeat' && !res.correct) extra = `<p>Doğru melodi: <b>${res.correct_answer.split(',').map(trNote).join(' – ')}</b></p>`;
-  if (q.qtype === 'rhythm_echo' && !res.correct) extra = `<p>Ritmi bir daha dinleyip tekrar denemek için 🔊 tuşuna basabilirsin.</p>`;
+  if (q.qtype === 'rhythm_echo' && !res.correct) extra = `<p>Ritmi tekrar dinlemek için 🔊 tuşuna basabilirsin; sonraki sefere daha kolay gelecek!</p>`;
   if (!res.correct && q.qtype === 'mcq' && res.correct_answer) extra = `<p>Doğru cevap: <b>${esc(res.correct_answer)}</b></p>`;
   if (res.correct === true && !res.first_try && !parent) extra += '<p>İkinci denemede buldun, pes etmedin! 💪</p>';
   const last = Q.i === Q.qs.length - 1;
+  c.nextAt = Date.now() + 500;  // hızlı çift dokunmada yanlışlıkla atlamayı önler
   $('#fb').innerHTML = `<div class="feedback ${cls}"><h3>${title}</h3>${extra}${res.explanation ? `<p>💡 ${esc(res.explanation)}</p>` : ''}
     <div class="center" style="margin-top:12px"><button class="btn ${last ? 'green' : 'blue'}" data-act="next">${last ? '🏁 Bitir' : 'Devam ➡️'}</button></div></div>`;
   $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-actions.next = async () => { if (Q.i >= Q.qs.length - 1) await finishSession(); else { Q.i++; showQuestion(); } };
+actions.next = async () => { if (Date.now() < (Q.cur.nextAt || 0)) return; if (Q.i >= Q.qs.length - 1) await finishSession(); else { Q.i++; showQuestion(); } };
 
 /* ---------------------------------------------------------------- sonuç ekranı */
 function lineChart(pts, { w = 560, h = 210, ymax = 100 } = {}) {

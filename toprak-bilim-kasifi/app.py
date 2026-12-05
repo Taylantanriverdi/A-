@@ -119,6 +119,10 @@ def create_app(db_path=None):
         auto_backup(c)
         return jsonify(engine.session_result(c, sid))
 
+    @app.post("/api/sessions/<int:sid>/abandon")
+    def api_abandon(sid):
+        return jsonify({"deleted": engine.abandon_session(conn(), sid)})
+
     @app.get("/api/sessions/<int:sid>/result")
     def api_result(sid):
         try:
