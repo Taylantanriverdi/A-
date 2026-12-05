@@ -475,6 +475,22 @@ add(IH, "melodi_tekrari", 1, "Melodiyi dinle ve klavyede aynı sırayla çal!", 
 add(IH, "melodi_yonu", 2, "Melodi nasıl hareket ediyor?", ["Önce yukarı sonra aşağı", "Yukarı", "Aşağı"], "Önce yukarı sonra aşağı", "Sol'dan La'ya yükseliyor, sonra Sol ve Mi'ye iniyor: Sol-La-Sol-Mi.", media={"audio": {"clips": [{"type": "melody", "notes": ["G4", "A4", "G4", "E4"], "dur": 0.6}]}})
 add(IH, "melodi_karsilastirma", 2, "İki melodi dinleyeceksin. Aynı mı, farklı mı?", ["Aynı", "Farklı"], "Farklı", "Melodilerin son notası farklı: Do-Re-Mi-Do ile Do-Re-Mi-Re.", media={"audio": {"clips": [{"type": "melody", "notes": ["C4", "D4", "E4", "C4"], "dur": 0.55}, {"type": "melody", "notes": ["C4", "D4", "E4", "D4"], "dur": 0.55}]}})
 
+# ---- V1.2: parametrik üreteçler (zorluk 2-5, deterministik; yeni sorular sona eklenir, ID'ler sabit kalır)
+import importlib
+_seen = set()
+for _name, _seed in (("gen_logic", 101), ("gen_visual", 102), ("gen_memory", 103), ("gen_problem", 104), ("gen_music", 105)):
+    try:
+        _mod = importlib.import_module(_name)
+    except ImportError:
+        continue
+    for _d in _mod.generate(random.Random(_seed)):
+        _key = (_d["category"], _d["text"], _d.get("visual"), repr(_d.get("media")))
+        if _key in _seen:
+            continue
+        _seen.add(_key)
+        add(_d["category"], _d["subskill"], _d["difficulty"], _d["text"], _d.get("options", []), _d["correct"],
+            _d["explanation"], qtype=_d.get("qtype", "mcq"), visual=_d.get("visual"), media=_d.get("media"), shuffle=False)
+
 _DIFF = {"GA-013": 2, "GA-015": 2, "GA-014": 1, "GA-029": 2, "GA-030": 1, "GA-024": 1, "GA-011": 2, "HD-020": 2, "HD-021": 2,
          "IH-011": 2, "IH-012": 2, "PC-005": 2}
 _SUB = {"MO-041": "sekil_bilgisi", "MO-042": "mantiksal_cikarim", "MO-043": "mantiksal_cikarim", "PC-025": "toplama_cikarma"}

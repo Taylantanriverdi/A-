@@ -242,7 +242,7 @@ def t3_mult2(r):
     o, p = r.choice(OBJ)
     return mk("carpma_hazirlik", 3,
               "Her kutuda %d %s var. %s %d kutu aldı, sonra yerde %d %s daha buldu. %s toplam kaç %s oldu?" % (
-                  k, o, A, m, e, o, A, o),
+                  k, o, A, m, e, o, sfx(A, "gen"), p),
               k * m + e, [k * m, k + m + e, k * (m + e), k * m - e],
               "%d × %d = %d, sonra + %d = %d." % (m, k, k * m, e, k * m + e))
 
@@ -434,6 +434,11 @@ def logic(r, nkids, diff, sub="mantik_bulmacasi"):
             cur = nxt
     if len(cur) != 1:
         return logic(r, nkids, diff, sub)
+    limit = 3 if nkids == 3 else 5
+    posk = [c[0] for c in clues if c[2]]
+    cand = [k for k in kids if k not in posk]
+    if len(clues) > limit or not cand:
+        return logic(r, nkids, diff, sub)
     r.shuffle(clues)
     cl = []
     for kd, it, pos in clues:
@@ -441,9 +446,9 @@ def logic(r, nkids, diff, sub="mantik_bulmacasi"):
             cl.append("%s %s %s." % (sfx(kd, "gen"), poss, it))
         else:
             cl.append("%s %s %s değil." % (sfx(kd, "gen"), poss, it))
-    q = r.choice(kids)
-    text = "%s çocuğun her birinin farklı bir %s var: %s. İpuçları: %s %s %s hangisidir?" % (
-        {3: "Üç", 4: "Dört"}[nkids], poss, ", ".join(items), " ".join(cl), sfx(q, "gen"), poss)
+    q = r.choice(cand)
+    text = "%s çocuk var: %s. Her birinin farklı bir %s var: %s. İpuçları: %s %s %s hangisidir?" % (
+        {3: "Üç", 4: "Dört"}[nkids], ", ".join(kids), poss, ", ".join(items), " ".join(cl), sfx(q, "gen"), poss)
     expl = "Eleme yöntemiyle: " + ", ".join("%s → %s" % (k, sol[k]) for k in kids) + "."
     wr = [x for x in items if x != sol[q]]
     if nkids == 3:
@@ -463,8 +468,8 @@ def t3_multi(r):
     a = r.randint(3, 10)
     ans = S - g + a
     return mk("coklu_adim", 3,
-              "%s %d %s vardı. Arkadaşına %d tane verdi, sonra %d tane daha aldı. Şimdi kaç %s var?" % (
-                  sfx(A, "gen"), S, p, g, a, o),
+              "%s %d %s vardı. Arkadaşına %d tane verdi, sonra %d tane daha aldı. %s şimdi kaç %s var?" % (
+                  sfx(A, "gen"), S, p, g, a, sfx(A, "gen"), p),
               ans, [S - g - a, S + g + a, S - g, ans + 1], "%d − %d = %d, sonra + %d = %d." % (S, g, S - g, a, ans))
 
 
@@ -478,8 +483,8 @@ def t4_multi(r):
     h = r.randint(4, 12)
     ans = S - g + a - h
     return mk("coklu_adim", 4,
-              "%s %d %s vardı. %s %d tane verdi. Annesi ona %d tane daha aldı. Sonra %s da %d tane hediye etti. %s şimdi kaç %s var?" % (
-                  sfx(A, "gen"), S, p, sfx(B, "dat"), g, a, C, h, A, p),
+              "%s %d %s vardı. %s %d tane verdi. Annesi ona %d tane daha aldı. Sonra %d tanesini de %s hediye etti. %s şimdi kaç %s var?" % (
+                  sfx(A, "gen"), S, p, sfx(B, "dat"), g, a, h, sfx(C, "dat"), sfx(A, "gen"), p),
               ans, [S - g - a - h, S + g + a - h, S - g + a + h, ans + 1, ans - 1],
               "%d − %d = %d, + %d = %d, − %d = %d." % (S, g, S - g, a, S - g + a, h, ans))
 
@@ -492,7 +497,7 @@ def t4_mult(r):
     A = names(r, 1)[0]
     ans = m * k - x
     return mk("carpma_hazirlik", 4,
-              "Bir panoda %d sıra var ve her sırada %d %s asılı. %s panodan %d tane aldı. Panoda kaç %s kaldı?" % (m, k, o, A, x, o),
+              "Bir rafta %d sıra var ve her sırada %d %s duruyor. %s raftan %d tane aldı. Rafta kaç %s kaldı?" % (m, k, o, A, x, o),
               ans, [m * k, m * k + x, m + k - x, ans + k],
               "%d × %d = %d, sonra %d − %d = %d." % (m, k, m * k, m * k, x, ans))
 
@@ -736,7 +741,7 @@ def t5_frac(r):
     o, p = r.choice(OBJ)
     n = 4 * r.randint(2, 12)
     return mk("kesir_hazirlik", 5,
-              "%s %d %s var. Yarısını kırmızı, kalanın yarısını mavi boyadı; geri kalanları boyamadı. Boyanan toplam kaç %s olur?" % (sfx(A, "gen"), n, p, o),
+              "%s %d %s var. Yarısını sepete, kalanın yarısını çantaya koydu; geri kalanları evde bıraktı. Sepet ve çantadaki toplam kaç %s olur?" % (sfx(A, "gen"), n, p, o),
               3 * n // 4, [n // 4, n // 2, n, 3 * n // 4 + 1],
               "Kırmızı %d, mavi %d, toplam %d." % (n // 2, n // 4, 3 * n // 4))
 
@@ -811,12 +816,12 @@ def t5_age(r):
     T = 2 * bb + x
     if r.random() < 0.5:
         return mk("coklu_adim", 5,
-                  "%s, %s %d yaş büyüktür. İkisinin yaşları toplamı %d'dir. %s kaç yaşındadır?" % (A, sfx(B, "abl"), x, T, B),
+                  "%s, %s %d yaş büyüktür. İkisinin yaşları toplamı %d. %s kaç yaşındadır?" % (A, sfx(B, "abl"), x, T, B),
                   bb, [T - x, bb + x, T // 2 if T % 2 == 0 else bb + 1, bb + 1, bb - 1],
                   "Eşit yaparsak %d − %d = %d; yarısı %d, %s %d yaşındadır." % (T, x, T - x, bb, B, bb))
     y = r.randint(2, 6)
     return mk("coklu_adim", 5,
-              "%s ile %s'nin yaşları toplamı %d'dir. %d yıl sonra ikisinin yaşları toplamı kaç olur?" % (A, B, T, y),
+              "%s ile %s kardeştir. İkisinin yaşları toplamı %d. %d yıl sonra ikisinin yaşları toplamı kaç olur?" % (A, B, T, y),
               T + 2 * y, [T + y, T + 2 * y + 1, T + 2 * y - 2, 2 * y],
               "Her biri %d yaş büyür: %d + %d + %d = %d." % (y, T, y, y, T + 2 * y))
 
@@ -894,7 +899,7 @@ def t5_place(r):
         n = 10 * t + u
         s = t + u
         return mk("basamak_degeri", 5,
-                  "İki basamaklı bir sayının rakamları toplamı %d'dur ve onlar basamağındaki rakam, birler basamağındaki rakamın %s katıdır. Bu sayı kaçtır?" % (s, {2: "iki", 3: "üç"}[k]),
+                  "İki basamaklı bir sayının rakamları toplamı %d. Onlar basamağındaki rakam, birler basamağındakinin %s katıdır. Bu sayı kaçtır?" % (s, {2: "iki", 3: "üç"}[k]),
                   n, [10 * u + t, s, n + 10, n - 10, 10 * t + (s - t) + 1],
                   "Birler u ise onlar %d×u; toplam %d: u = %d, onlar = %d. Sayı %d." % (k, s, u, t, n))
     t = r.randint(4, 9)
@@ -919,8 +924,8 @@ def t5_equal(r):
     d2 = r.randint(1, 6)
     a, b, c = avg - d1, avg + d1 + d2, avg - d2
     return mk("coklu_adim", 5,
-              "%s, %s ve %s sırasıyla %d, %d ve %d %s topladı. Hepsini bir araya getirip üçü eşit paylaşırsa her birinin kaç %s olur?" % (
-                  A, B, C, a, b, c, o, o),
+              "%s, %s ve %s sırasıyla %d, %d ve %d %s var. Hepsini bir araya getirip üçü eşit paylaşırlarsa her birinin kaç %s olur?" % (
+                  A, B, sfx(C, "gen"), a, b, c, o, p),
               avg, [a + b + c, b, avg + 1, avg - 1, (a + b) // 2],
               "%d + %d + %d = %d; %d ÷ 3 = %d." % (a, b, c, a + b + c, a + b + c, avg))
 

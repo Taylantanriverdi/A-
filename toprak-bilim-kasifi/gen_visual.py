@@ -39,6 +39,16 @@ def num_opts(rng, ans, lo=0, spread=3):
     return [str(x) for x in o], str(ans)
 
 
+def pos_opts(rng, ans, n, lo=1):
+    c = [x for x in range(lo, n + 1) if x != ans and abs(x - ans) <= 3]
+    if len(c) < 3:
+        c = [x for x in range(lo, n + 1) if x != ans]
+    if len(c) < 3:
+        raise Retry
+    rng.shuffle(c)
+    return [str(ans)] + [str(x) for x in c[:3]], str(ans)
+
+
 def Q(sub, d, text, options, correct, expl, visual=None):
     options = list(options)
     assert correct in options and len(set(options)) == len(options), (text, options, correct)
@@ -81,8 +91,7 @@ def odd_row(rng, d):
     row[pos - 1] = odd
     side = rng.choice(["soldan", "sağdan"])
     ans = pos if side == "soldan" else n - pos + 1
-    o, c = num_opts(rng, ans, 1, 3)
-    o = [x for x in o if int(x) <= n] if False else o
+    o, c = pos_opts(rng, ans, n)
     return Q("farkli_olani_bul", d, "Sırada yalnızca bir simge diğerlerinden farklı. %s sayınca farklı olan kaçıncı sıradadır?" % side.capitalize(),
              [x + ". sıra" for x in o], c + ". sıra",
              "Simgelerin hepsi %s, yalnızca biri %s. %s birer birer sayınca farklı olanı %d. sırada buluruz." % (base, odd, side.capitalize(), ans),
@@ -117,7 +126,7 @@ def odd_grid(rng, d):
     if len(ops) < 4:
         raise Retry
     fmt = lambda p: "%d. satır, %d. sütun" % p
-    return Q("farkli_olani_bul", d, "Izgarada farklı olan tek simge %s, diğerleri %s. Farklı olan simge %s" % (odd, base, t),
+    return Q("farkli_olani_bul", d, "Izgarada farklı olan tek simge %s, diğerleri %s. Farklı olan simge %s" % (odd, base, t[0].lower() + t[1:]),
              shuf(rng, [fmt(p) for p in ops]), fmt((ar, ac)),
              "Farklı simgeyi bulduk. " + ex + " Satır ve sütunu karıştırmamaya dikkat: satır yatay, sütun dikeydir.", g2s(g))
 
@@ -174,7 +183,7 @@ def odd_two_attr(rng, d):
     names = {"k": "kırmızı", "m": "mavi", "y": "yeşil", "s": "sarı"}
     shape_name = lambda t: "yuvarlak" if t is circ else "kare"
     ans = pos + 1
-    o, c = num_opts(rng, ans, 1, 3)
+    o, c = pos_opts(rng, ans, n)
     return Q("farkli_olani_bul", d,
              "Çoğu simge %s %s. Hem rengi hem şekli ana gruptan farklı olan simge soldan kaçıncı sıradadır?" % (names[c_main], shape_name(shape_main)),
              [x + ". sıra" for x in o], c + ". sıra",
@@ -278,7 +287,7 @@ def count_both(rng, d):
     """Her ikisi de: renk ve şekil içeren simgeler."""
     circ = ["🔴", "🔵", "🟢"]
     sq = ["🟥", "🟦", "🟩"]
-    h, w = (5, 6) if d <= 4 else (6, 7)
+    h, w = {3: (4, 5), 4: (5, 5), 5: (5, 6)}[d]
     g = rand_grid(rng, h, w, circ + sq)
     col = rng.randrange(3)
     shape = rng.choice(["yuvarlak", "kare"])
@@ -326,11 +335,17 @@ def pos_neighbor(rng, d):
     else:
         raise Retry
     ans = g[rr][cc]
+    trace = []
+    tr_, tc_ = r, c
+    for dr, k in cmds:
+        tr_ += VEC4[dr][0] * k
+        tc_ += VEC4[dr][1] * k
+        trace.append("%d kare %s → %s" % (k, DIRTR[dr], g[tr_][tc_]))
     others = [x for x in items if x != ans and x != g[r][c]]
     rng.shuffle(others)
     txt = "%s simgesinden başla. %s. Hangi simgeye ulaşırsın?" % (g[r][c], ", ".join("%d kare %s" % (k, DIRTR[dr]) for dr, k in cmds))
     return Q("uzamsal_dusunme", d, txt, shuf(rng, [ans] + others[:3]), ans,
-             "Başlangıç %s. Adımları sırayla uygularız (yukarı: bir satır yukarı, sağa: bir sütun sağa gibi). Sonunda %s simgesindeyiz." % (g[r][c], ans), g2s(g, " "))
+             "Başlangıç %s. Adımları sırayla uygularız: %s. Sonunda %s simgesindeyiz." % (g[r][c], "; ".join(trace), ans), g2s(g, " "))
 
 
 def pos_coord(rng, d):
@@ -413,7 +428,7 @@ def turtle(rng, d):
         text_parts.append("%s, %d adım git" % (turn, k))
     final = DIRS4[f]
     mode = rng.choice(["yon", "konum"]) if d >= 4 else "yon"
-    start = "Bir tavşan %s yönüne (ekranda %s) bakıyor. " % (DIRTR[face], face)
+    start = "Bir tavşan %s yönüne (ekranda %s) bakıyor. Sağa dön ve sola dön, tavşanın kendi sağı ve solu demektir. " % (DIRTR[face], face)
     if mode == "yon":
         txt = start + "Sırayla: " + "; ".join(text_parts) + ". Tavşan şimdi hangi yöne bakıyor?"
         ans = final
@@ -461,15 +476,13 @@ def map_path(rng, d):
                 if 0 <= nx[0] < h and 0 <= nx[1] < w and g[nx[0]][nx[1]] != "⬛" and nx not in dist:
                     dist[nx] = dist[cur] + 1
                     dq.append(nx)
-        if e in dist and dist[e] >= w - 1 + (1 if d >= 4 else 0) + (1 if d == 5 else 0) and dist[e] > abs(s[0] - e[0]) + w - 1 - 0 + 0 - 0 or (e in dist and d == 3 and dist[e] >= w):
+        manh = abs(s[0] - e[0]) + (w - 1)
+        if e in dist and dist[e] >= manh + {3: 0, 4: 2, 5: 4}[d]:
             n = dist[e]
-            manh = abs(s[0] - e[0]) + (w - 1)
-            if d >= 4 and n == manh:
-                continue
             o, c = num_opts(rng, n, 1, 3)
             return Q("uzamsal_dusunme", d,
                      "🐱 kedi 🏠 eve gitmek istiyor. ⬛ engeldir, geçilemez. Kedi yalnızca yukarı, aşağı, sağa, sola birer kare gidebilir. En az kaç adımda eve varır?",
-                     o, c, "Engellerin etrafından dolaşarak adım adım sayarız. Engelsiz kısa yollar kapalıysa yol uzar. En kısa yol %d adımdır." % n, g2s(g))
+                     o, c, "Kediden başlayıp kare kare ilerleriz; ⬛ engellerin etrafından dolaşırız. Düz yol engellerle kapalıysa yol uzar. En kısa yol %d adımdır." % n, g2s(g))
     raise Retry
 
 
@@ -477,12 +490,11 @@ def facing_concept(rng, d):
     """Sağ-sol karışıklığı: karşındaki kişi, el, harita yönleri."""
     k = rng.randint(0, 3)
     if k == 0:
-        who = rng.choice(["Ali", "Zeynep", "Elif", "Can", "Deniz", "Mert"])
+        who = rng.choice(["Karşındaki çocuk", "Karşındaki öğretmen", "Karşındaki kız", "Karşındaki ağabey"])
         side = rng.choice(["sağ", "sol"])
         ans = "sol" if side == "sağ" else "sağ"
-        txt = "%s sana doğru, yüzüne bakarak duruyor. %s elini kaldırıyor. Bu el, senin bakışınla sana göre hangi tarafta görünür?" % (who, "Sağ" if side == "sağ" else "Sol")
-        txt = txt
-        ex = "Karşılıklı durunca sağ ve sol yer değiştirir. %s kişinin %s eli, senin bakışınla %s tarafta görünür." % (who, side, ans)
+        txt = "%s sana doğru, yüzüne bakarak duruyor ve kendi %s elini kaldırıyor. Bu el senin gözünden hangi tarafta görünür?" % (who, side)
+        ex = "Karşılıklı durunca sağ ve sol yer değiştirir. Onun %s eli, senin gözünden %s tarafta görünür." % (side, ans)
         return Q("uzamsal_dusunme", d, txt, shuf(rng, ["sağ", "sol", "yukarı", "aşağı"]), ans, ex, None)
     if k == 1:
         a, b, c = rng.sample(POOL[:24], 3)
@@ -492,7 +504,7 @@ def facing_concept(rng, d):
         q = rng.choice([0, 1, 2])
         side = rng.choice(["soldan", "sağdan"])
         ans = order[q] if side == "soldan" else order[2 - q]
-        txt = "Sıra soldan sağa: %s. %s %d. simge hangisidir? (Önce kendi sağını soluna karıştırma: sıra ekrandaki gibi okunur.)" % (" ".join(order), side.capitalize(), q + 1)
+        txt = "Sıra, ekranda soldan sağa şöyle: %s. %s sayınca %d. simge hangisidir?" % (" ".join(order), side.capitalize(), q + 1)
         ex = "%s saymaya başlarız. Sıra: %s. %d. simge %s." % (side.capitalize(), " ".join(order if side == "soldan" else order[::-1]), q + 1, ans)
         o = shuf(rng, order + [x for x in POOL if x not in order][:1])
         return Q("uzamsal_dusunme", d, txt, o, ans, ex, None)
@@ -501,10 +513,8 @@ def facing_concept(rng, d):
         f = DIRS4.index(face)
         t = rng.choice(["sağına", "soluna"])
         ans = DIRS4[(f + (1 if t == "sağına" else 3)) % 4]
-        txt = "Bir kuş %s yönüne bakıyor. Kuşun %s bakan taraf ekranda hangi yöndür?" % (DIRTR[face], t)
-        txt = txt.replace("sağına bakan taraf", "sağ eli tarafı").replace("soluna bakan taraf", "sol tarafı")
         ex = "Kuş %s bakıyor. Sağı, saat yönünde çeyrek tur ilerisidir; solu ise saat yönünün tersindedir. Cevap %s." % (face, ans)
-        return Q("uzamsal_dusunme", d, "Bir kuş %s yönüne (ekranda %s) bakıyor. Kuşun %s olan taraf ekranda hangi yönde?" % (DIRTR[face], face, "sağ tarafı" if t == "sağına" else "sol tarafı"),
+        return Q("uzamsal_dusunme", d, "Bir kuş %s yönüne (ekranda %s) bakıyor. Kuşun kendi %s ekranda hangi yönde kalır?" % (DIRTR[face], face, "sağ yanı" if t == "sağına" else "sol yanı"),
                  shuf(rng, DIRS4), ans, ex, None)
     # k==3 : iki yön
     a = rng.choice(DIRS4)
@@ -554,11 +564,11 @@ def cubes(rng, d):
     kind = rng.choice(["toplam", "gorunen", "esitle"]) if d == 5 else rng.choice(["toplam", "gorunen"]) if d == 4 else "toplam"
     if kind == "toplam":
         ans = sum(flat)
-        t = "Küpler üst üste yığılmış. Her sayı, o yığındaki küp sayısını gösterir (üstten bakış). Toplam kaç küp var?"
+        t = "Küpler üst üste yığılmış. Her sayı, o yığındaki küp sayısını gösterir (0 = küp yok). Toplam kaç küp var?"
         ex = "Sayıları toplarız: " + " + ".join(str(x) for x in flat if x) + " = %d." % ans
     elif kind == "gorunen":
         ans = max(max(r) for r in g) if False else sum(max(g[i][j] for i in range(h)) for j in range(w))
-        t = "Küp yığınlarına soldan bakıyoruz değil, karşıdan (alttaki satırdan) bakıyoruz: her sütunda en yüksek yığın görünür. Karşıdan bakınca görünen toplam kare sayısı kaçtır? (Yükseklikler sütun sütun en büyük sayıdır.)"
+        t = "Küp yığınlarına önden bakıyoruz (şeklin alt kenarından). Önden bakınca her sütunda yalnızca en yüksek yığın görünür. Önden bakınca toplam kaç küp karesi görünür? (0 = o yerde küp yok.)"
         ex = "Her sütundaki en büyük sayıyı alırız: " + ", ".join(str(max(g[i][j] for i in range(h))) for j in range(w)) + ". Toplam %d." % ans
     else:
         m = max(flat)
@@ -592,9 +602,10 @@ def paper_cuts(rng, d):
         txt = "Bir kâğıt ortadan %d kez katlanıyor (her katlamada üst üste ikiye). Katlı kâğıda %d delik açılıyor. Kâğıt açılınca kaç delik olur?" % (f, holes)
         ex = "%d katlama sonunda 2 üzeri %d = %d kat oluşur. Her kat delinir; %d × %d = %d delik." % (f, f, 2 ** f, holes, 2 ** f, ans)
     else:
-        n = rng.randint(2, 4)
-        ans = n * (n + 1) // 2 + 1 if False else 2 ** n - 1 + n  # yer tutucu, kullanılmaz
-        raise Retry
+        a = rng.randint(2, 4)
+        ans = a + 1
+        txt = "Bir şeridi %d yerinden kesiyoruz (kesikler şeridi baştan başa ayırıyor). Kaç parça olur?" % a
+        ex = "Her kesik bir parça ekler: ilk parça + %d kesik = %d parça." % (a, ans)
     o, c = num_opts(rng, ans, 1, 3)
     return Q("parca_butun", d, txt, o, c, ex, None)
 
@@ -775,7 +786,9 @@ def sym_lines(rng, d):
     if len({x for r in g for x in r}) < 2:
         raise Retry
     kinds = ["Yatay, dikey ve iki çapraz doğru"]
-    o, c = num_opts(rng, cnt, 0, 4)
+    pool_ = [x for x in range(0, 5) if x != cnt]
+    rng.shuffle(pool_)
+    o, c = [str(cnt)] + [str(x) for x in pool_[:3]], str(cnt)
     names = []
     if sym(ops_all[0]):
         names.append("dikey çizgi")
@@ -801,13 +814,13 @@ def mirror_cell(rng, d):
     vertical = rng.random() < 0.5
     if vertical:
         nr, nc = r, w - 1 - c
-        txt = "Izgaranın sağ yanına dikey ayna konulmuş gibi düşün. %s aynadaki görüntüde yukarıdan, soldan nerede olur? (Aynanın içindeki ızgarada da %d sütun var.)" % (item, w)
+        txt = "Izgaranın sağ yanına dikey bir ayna konulmuş. Aynadaki ızgarada (yukarıdan ve soldan sayarak) %s nerede görünür?" % item
         # sağ tarafta ayna görüntüsü: sütun w-1-c soldan
         ans = (nr + 1, nc + 1)
         ex = "Dikey aynada sağ-sol yer değiştirir. %d. sütun, soldan sayılınca %d. sütuna gider; satır aynı kalır." % (c + 1, nc + 1)
     else:
         nr, nc = h - 1 - r, c
-        txt = "Izgaranın altına yatay ayna konulmuş gibi düşün. %s aynadaki görüntüde yukarıdan, soldan nerede olur? (Aynanın içindeki ızgarada da %d satır var.)" % (item, h)
+        txt = "Izgaranın altına yatay bir ayna konulmuş. Aynadaki ızgarada (yukarıdan ve soldan sayarak) %s nerede görünür?" % item
         ans = (nr + 1, nc + 1)
         ex = "Yatay aynada alt-üst yer değiştirir. %d. satır, yukarıdan sayılınca %d. satıra gider; sütun aynı kalır." % (r + 1, nr + 1)
     cand = {(r + 1, c + 1), (h - r, w - c), (h - r, c + 1), (r + 1, w - c)}
@@ -834,7 +847,7 @@ def arrow_rot(rng, d):
         j = (i + (k if cw else -k) * (1 if not use8 else 2)) % n
         ans = ring[j]
         txt = "%s oku %s döndürülürse hangi yönü gösterir?" % (ring[i], "saat yönünde %s" % amount if cw else "saat yönünün tersine %s" % amount)
-        ex = "Her 90° bir çeyrek turdur. Saat yönünde: ⬆️ → ➡️ → ⬇️ → ⬅️. %d çeyrek tur sonra ok %s olur." % (k, ans)
+        ex = "Her 90° bir çeyrek turdur. Saat yönü sırası: ⬆️ → ➡️ → ⬇️ → ⬅️ (tersine gidersek bu sıra geriye okunur). %d çeyrek tur %s ok %s olur." % (k, "ileri giderek" if cw else "geri giderek", ans)
         return Q("donme_oruntusu", d, txt, shuf(rng, DIRS4), ans, ex, ring[i])
     degs = [45, 90, 135, 180, 225, 270] if d == 3 else [45, 90, 135, 180, 225, 270, 315]
     deg = rng.choice(degs)
@@ -850,7 +863,7 @@ def arrow_rot(rng, d):
         txt = "%s oku önce %s, sonra %s döndürülüyor. Son hâlde hangi yönü gösterir?" % (
             ring[i], "saat yönünde %d°" % deg if cw else "saat yönünün tersine %d°" % deg,
             "saat yönünde %d°" % deg2 if cw2 else "saat yönünün tersine %d°" % deg2)
-        ex = "Her 45° ok halkasında bir adımdır (⬆️ ↗️ ➡️ ↘️ ⬇️ ↙️ ⬅️ ↖️). Toplam dönüş saat yönünde %d° (eksiyse tersi), yani %d adım. Sonuç %s." % (tot, tot // 45, ans)
+        ex = "Her 45° ok halkasında bir adımdır (⬆️ ↗️ ➡️ ↘️ ⬇️ ↙️ ⬅️ ↖️). İki dönüşün net sonucu: %s %d° yani %d adım %s. Sonuç %s." % ("saat yönünde" if tot > 0 else "saat yönünün tersine", abs(tot), abs(tot) // 45, "ileri" if tot > 0 else "geri", ans)
         return Q("donme_oruntusu", d, txt, shuf(rng, [ans] + [x for x in DIRS8 if x != ans and x != ring[i]][:3]) if False else shuf(rng, rng.sample([x for x in DIRS8 if x != ans], 3) + [ans]), ans, ex, ring[i])
     j = (i + (deg // 45 if cw else -deg // 45)) % 8
     ans = ring[j]
@@ -950,15 +963,15 @@ def classify_count(rng, d):
         ans = abs(na - nb)
         if ans == 0:
             raise Retry
-        t = "%s grubundaki simgeler, %s grubundakilerden kaç tane fazladır? (Fark sorulur.)" % ((a, b) if na > nb else (b, a))
-        ex = "%s grubundan %d, %s grubundan %d simge var. Fark %d." % (a, na, b, nb, ans)
+        t = "%s grubundaki simgeler, %s grubundakilerden kaç tane fazladır?" % tuple(x.capitalize() for x in ((a, b) if na > nb else (b, a))[:1]) + "" if False else "%s grubundaki simgeler, %s grubundakilerden kaç tane fazladır?" % ((a.capitalize(), b) if na > nb else (b.capitalize(), a))
+        ex = "%s grubundan %d, %s grubundan %d simge var. Fark %d." % (a.capitalize(), na, b, nb, ans)
     else:
         ans = na + nb
         c = rng.choice([x for x in CATS if x not in (a, b)])
         row += [rng.choice(CATS[c]) for _ in range(rng.randint(2, 4))]
         rng.shuffle(row)
         ans = sum(1 for x in row if x in CATS[a] or x in CATS[b])
-        t = "%s ve %s gruplarından olan simgeler toplam kaç tanedir? (Başka gruptakiler sayılmaz.)" % (a, b)
+        t = "%s ve %s gruplarından olan simgeler toplam kaç tanedir? (Başka gruptakiler sayılmaz.)" % (a.capitalize(), b)
         ex = "Her simge için grubunu belirleriz ve yalnızca %s ile %s gruplarındakileri sayarız: %d." % (a, b, ans)
     o, c = num_opts(rng, ans, 0, 3)
     return Q("sekil_siniflama", d, t, o, c, ex, " ".join(row))
@@ -1007,7 +1020,7 @@ def matrix_shape_color(rng, d):
     rows = [["🔴", "🔵", "🟢"], ["🟥", "🟦", "🟩"], ["🔺", "🔷", "🔶"]] if False else [["🔴", "🔵", "🟢"], ["🟥", "🟦", "🟩"]]
     # 3x3: satır = şekil ailesi (yuvarlak/kare/yıldız-benzeri), sütun = renk
     fam = [["🔴", "🔵", "🟢"], ["🟥", "🟦", "🟩"], ["🔸", "🔹", "💚"]]
-    fam[2] = ["🟠", "🟣", "🟡"] if False else ["🔶", "🔷", "🍀"]
+    fam[2] = ["❤️", "💙", "💚"]
     perm = rng.sample(range(3), 3)
     g = [[fam[i][perm[j]] for j in range(3)] for i in range(3)]
     r, c = rng.randrange(3), rng.randrange(3)
@@ -1020,7 +1033,7 @@ def matrix_shape_color(rng, d):
     rng.shuffle(wr)
     if len(wr) < 3:
         raise Retry
-    return Q("oruntu_tamamlama", d, "Her satırdaki simgeler aynı aileden, her sütunda aynı 'sıra' (renk/tür) bulunur. ❓ yerine hangisi gelir?", shuf(rng, [ans] + wr[:3]), ans,
+    return Q("oruntu_tamamlama", d, "Her satırda aynı türden simgeler (yuvarlak, kare, kalp), her sütunda aynı renkler var. ❓ yerine hangisi gelir?", shuf(rng, [ans] + wr[:3]), ans,
              "Satırdaki diğer simgelerin ailesine ve sütundaki diğer simgelerin sırasına bakarız: ikisine de uyan simge %s." % ans, g2s(show, " "))
 
 
@@ -1131,7 +1144,7 @@ def order_query(rng, d):
         t = rng.choice(items)
         L = items.index(t) + 1
         ans = n - L + 1
-        o, c = num_opts(rng, ans, 1, 3)
+        o, c = pos_opts(rng, ans, n)
         return Q("gorsel_siralama", d, "%s simgesi soldan %d. sıradadır. Sağdan kaçıncı sıradadır?" % (t, L), [x + ". sıra" for x in o], c + ". sıra",
                  "Sırada %d simge var. Sağdan sıra = %d − %d + 1 = %d." % (n, n, L, ans), vis)
     if kind == "arasi":
