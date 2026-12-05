@@ -44,6 +44,12 @@ def add(cat, sub, diff, text, options, correct, expl, qtype="mcq",
         world=WORLD[cat]))
 
 
+def gen(n):
+    """Sayıya Türkçe tamlayan (-in) eki ekler: 8'in, 16'nın, 24'ün."""
+    suf = {0: "'ın", 1: "'in", 2: "'nin", 3: "'ün", 4: "'ün", 5: "'in", 6: "'nın", 7: "'nin", 8: "'in", 9: "'un"}
+    return "%d%s" % (n, suf[n % 10])
+
+
 def distract(ans, cands, k=3):
     out = []
     for c in cands:
@@ -84,7 +90,7 @@ def numeric_questions():
         d = distract(ans, [ans - 2, ans + 2, seq[-1] + 4, ans + 4, ans - 4])
         add("mantik_oruntu", "sayisal_oruntu", 3, "Her sayı bir öncekiyle ilişkili. Soru işareti kaçtır?",
             [str(ans)] + [str(x) for x in d], str(ans),
-            "Her sayı bir öncekinin 2 katı. %d'nin 2 katı %d eder." % (seq[-1], ans),
+            "Her sayı bir öncekinin 2 katı. %s 2 katı %d eder." % (gen(seq[-1]), ans),
             visual=", ".join(map(str, seq)) + ", ?")
     # toplayarak giden dizi
     add("mantik_oruntu", "sayisal_oruntu", 3, "Her sayı kendinden önceki iki sayının toplamıdır. Soru işareti kaçtır?",
@@ -104,7 +110,7 @@ def shape_patterns():
     # ABAB
     for a, b in pairs[:2]:
         add("mantik_oruntu", "sekil_oruntusu", 1, "Hangi şekil soru işaretinin yerine gelir?",
-            opts(b, [a, "🍀", "🚗"]), b, "Örüntü %s %s %s %s diye tekrar ediyor. Sırada %s var." % (a, b, a, b, a) + " Ondan sonra %s gelir." % b,
+            opts(b, [a, "🍀", "🚗"]), b, "Örüntü %s %s diye tekrar ediyor; en sondaki %s işaretinin ardından %s gelir." % (a, b, a, b),
             visual=" ".join([a, b, a, b, a, "❓"]))
     # AAB
     for a, b in pairs[2:4]:
@@ -147,15 +153,15 @@ def logic_questions():
         "Kuş havada uçar, balık suda yüzer.")
     add("mantik_oruntu", "analoji", 1, "Gündüz ile gece birbirinin zıttıdır. Sıcak kelimesinin zıttı nedir?",
         ["Soğuk", "Ilık", "Güneş", "Yaz"], "Soğuk", "Sıcağın zıttı soğuktur.")
-    add("mantik_oruntu", "analoji", 2, "Arı ile bal gibi, inek ile ...?", ["Süt", "Ot", "Ahır", "Çan"], "Süt",
+    add("mantik_oruntu", "analoji", 2, "Arı bal yapar. İnek ne verir?", ["Süt", "Ot", "Ahır", "Çan"], "Süt",
         "Arı bal yapar, inek de süt verir.")
-    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır?  Elma, armut, havuç, muz",
+    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır? Elma, armut, havuç, muz",
         ["Havuç", "Elma", "Armut", "Muz"], "Havuç", "Elma, armut ve muz meyvedir. Havuç ise bir sebzedir.")
-    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır?  Kedi, köpek, kuş, at",
-        ["Kuş", "Kedi", "Köpek", "At"], "Kuş", "Kedi, köpek ve at dört ayaklıdır. Kuş iki ayaklıdır ve kanatları vardır.")
-    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır?  Masa, sandalye, dolap, yağmur",
+    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır? Kedi, köpek, kuş, inek",
+        ["Kuş", "Kedi", "Köpek", "İnek"], "Kuş", "Kedi, köpek ve inek dört ayaklıdır. Kuş iki ayaklıdır ve kanatları vardır.")
+    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır? Masa, sandalye, dolap, yağmur",
         ["Yağmur", "Masa", "Sandalye", "Dolap"], "Yağmur", "Masa, sandalye ve dolap eşyadır. Yağmur ise bir hava olayıdır.")
-    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır?  Pazartesi, Salı, Mart, Cuma",
+    add("mantik_oruntu", "farkli_olani_bul", 1, "Hangisi diğerlerinden farklıdır? Pazartesi, Salı, Mart, Cuma",
         ["Mart", "Salı", "Cuma", "Pazartesi"], "Mart", "Diğerleri haftanın günü; Mart ise yılın aylarından biri.")
     add("mantik_oruntu", "farkli_olani_bul", 1, "Hangi şeklin hiç köşesi yoktur?",
         ["Daire", "Üçgen", "Kare", "Dikdörtgen"], "Daire", "Üçgenin 3, karenin ve dikdörtgenin 4 köşesi vardır. Dairenin köşesi yoktur.")
@@ -169,7 +175,7 @@ def logic_questions():
 # ======================================================= GÖRSEL ALGI
 def visual_questions():
     # farklı olanı bul (satır)
-    sets = [("🐱", "🐶"), ("🔺", "🔻"), ("🌞", "🌙"), ("⬆️", "⬇️"), ("🍎", "🍅"), ("🔵", "🟣")]
+    sets = [("🐱", "🐶"), ("🔺", "🔻"), ("🌞", "🌙"), ("⬆️", "⬇️"), ("🍎", "🍇"), ("🔵", "🟣")]
     for i, (base, odd) in enumerate(sets):
         pos = [3, 5, 2, 4, 1, 6][i]
         row = [base] * 6
@@ -178,7 +184,7 @@ def visual_questions():
         R.shuffle(wrong)
         opts = ["%d. sıra" % pos] + ["%d. sıra" % p for p in wrong[:3]]
         add("gorsel_algi", "farkli_olani_bul", 1 if i < 3 else 2, "Soldan başlayarak say. Farklı olan kaçıncı sırada?",
-            opts, "%d. sıra" % pos, "Sıradaki simgelerin hepsi %s, yalnızca %d. sıradaki %s." % (base, pos, odd), visual=" ".join(row))
+            opts, "%d. sıra" % pos, "Satırdaki simgelerin hepsi %s, yalnızca %d. sıradaki %s." % (base, pos, odd), visual=" ".join(row))
     # sayma
     counts = [("🍎", ["🍎", "🍌", "🍎", "🍇", "🍎", "🍌"], 1), ("🐟", ["🐟", "🐟", "🐙", "🐟", "🐙", "🐟", "🐟"], 2),
               ("⭐", ["⭐", "🌙", "⭐", "⭐", "🌙", "🌙", "⭐", "⭐"], 2), ("🔴", ["🔴", "🔵", "🔴", "🔵", "🔴", "🔴", "🔵", "🔴", "🔵"], 3),
@@ -219,9 +225,9 @@ def visual_questions():
     # parça-bütün
     add("gorsel_algi", "parca_butun", 1, "İki yarım daireyi birleştirirsek hangi şekil olur?", ["Daire", "Üçgen", "Kare", "Yıldız"], "Daire",
         "İki yarım daire tam bir daire yapar.")
-    add("gorsel_algi", "parca_butun", 2, "Bir kareyi köşeden köşeye ortadan kesersek ortaya hangi şekiller çıkar?",
+    add("gorsel_algi", "parca_butun", 2, "Bir kareyi köşeden köşeye keserek ikiye ayırırsak hangi şekiller çıkar?",
         ["İki üçgen", "İki daire", "İki kare", "Dört çizgi"], "İki üçgen", "Karenin köşegeni onu iki eş üçgene böler.")
-    add("gorsel_algi", "parca_butun", 2, "İki tane aynı üçgeni uzun kenarlarından birleştirirsek hangi şekil oluşabilir?",
+    add("gorsel_algi", "parca_butun", 2, "Bir kareyi köşeden köşeye kesip iki aynı üçgen yaptık. Bu üçgenleri uzun kenarlarından birleştirirsek hangi şekil oluşur?",
         ["Kare", "Daire", "Yıldız", "Kalp"], "Kare", "İki eş dik üçgen uzun kenarlarından birleşince kare olabilir.")
     add("gorsel_algi", "parca_butun", 1, "Bir pizzayı 4 eşit parçaya böldük. 1 parçayı yedik. Kaç parça kaldı?",
         ["3", "4", "2", "1"], "3", "4 parçadan 1'ini yersek 4 − 1 = 3 parça kalır.", visual="🍕")
@@ -236,7 +242,7 @@ POOLS = {
     "meyve": ["🍎", "🍌", "🍇", "🍓", "🍊", "🍉", "🍒", "🍍"],
     "hayvan": ["🐱", "🐶", "🐰", "🐸", "🐼", "🦁", "🐵", "🐧"],
     "tasit": ["🚗", "🚌", "🚲", "🚂", "✈️", "🚀", "⛵", "🚁"],
-    "uzay": ["🌙", "⭐", "🪐", "☀️", "🌍", "🚀", "☄️", "👽"],
+    "uzay": ["🌙", "⭐", "🌕", "☀️", "🌍", "🚀", "☄️", "👽"],
     "nesne": ["⚽", "🎈", "🎁", "📚", "🔑", "🎨", "🎸", "🧸"],
 }
 
@@ -291,7 +297,7 @@ def attention_questions():
     add("hafiza_dikkat", "dikkat", 2, "Kaç tane 🌙 var? (⭐'ları sayma!)", ["3", "2", "4", "5"], "3", "Ay işaretleri: 3 tane.",
         visual="⭐🌙⭐⭐🌙⭐🌙⭐")
     add("hafiza_dikkat", "dikkat", 2, "Hangi harf bu listede iki kez yazılmış?", ["M", "A", "K", "S"], "M", "M harfi iki kez geçiyor.", visual="A  M  K  S  M")
-    add("hafiza_dikkat", "dikkat", 3, "Aşağıdaki sıralamada hangi simge yok? (🐱 🐶 🐰 🐸)", ["🐼", "🐱", "🐰", "🐸"], "🐼", "Listede 🐱 🐶 🐰 🐸 var; 🐼 yok.",
+    add("hafiza_dikkat", "dikkat", 3, "Satırda hangi hayvan YOK?", ["🐼", "🐱", "🐰", "🐸"], "🐼", "Listede 🐱 🐶 🐰 🐸 var; 🐼 yok.",
         visual="🐸 🐰 🐶 🐱")
     add("hafiza_dikkat", "dikkat", 3, "Satırda yan yana iki aynı simge hangisidir?", ["🔵🔵", "🔴🔴", "🟢🟢", "🟡🟡"], "🔵🔵",
         "Yan yana duran iki mavi daire var.", visual="🔴 🔵 🔵 🟢 🔴 🟡")
@@ -322,7 +328,7 @@ def problem_questions():
     P("carpma_hazirlik", 2, "Bir örümceğin 8 bacağı var. 2 örümceğin toplam kaç bacağı vardır?", ["16", "10", "8", "18"], "16", "8 + 8 = 16 bacak.")
     P("bilinmeyen", 3, "Bir sayı düşündüm. Ona 3 ekleyip sonra 2 çıkarınca 10 buldum. Düşündüğüm sayı kaç?", ["9", "11", "10", "15"], "9",
       "+3 ve −2 yapınca sayı 1 artar. Sonuç 10 ise sayı 9'dur. Kontrol: 9 + 3 − 2 = 10.")
-    P("bilinmeyen", 2, "Bir kutu + bir kutu = 10 ve kutular aynı sayıyı gösteriyor. Kutu kaçtır?", ["5", "4", "10", "2"], "5", "5 + 5 = 10 olduğu için kutu 5'tir.", visual="⬜ + ⬜ = 10")
+    P("bilinmeyen", 2, "İki kutuda da aynı sayı var. Kutu kaçtır?", ["5", "4", "10", "2"], "5", "5 + 5 = 10 olduğu için kutu 5'tir.", visual="⬜ + ⬜ = 10")
     P("paylasim", 2, "Merdiveni her adımda 2 basamak çıkarak 10 basamaklık merdivene kaç adımda çıkarsın?", ["5", "2", "8", "10"], "5", "2 + 2 + 2 + 2 + 2 = 10. Yani 5 adım.")
     P("kombinasyon", 3, "Elinde kırmızı, mavi, yeşil 3 boya var. Aynı anda 2 farklı boya seçersen kaç farklı ikili olur?", ["3", "2", "6", "9"], "3",
       "Kırmızı-mavi, kırmızı-yeşil, mavi-yeşil olmak üzere 3 ikili var.")
@@ -347,7 +353,7 @@ def music_questions():
     # kalın - ince tek ses
     for note, ans in [("C3", "Kalın ses"), ("C6", "İnce ses"), ("G2", "Kalın ses"), ("A5", "İnce ses")]:
         M("kalin_ince", 1, "Dinle! Duyduğun ses kalın mı, ince mi?", ["Kalın ses", "İnce ses"], ans,
-          "Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses %s." % ans.lower(),
+          "Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses %s." % {"Kalın ses": "kalın ses", "İnce ses": "ince ses"}[ans],
           media={"audio": {"clips": [{"type": "melody", "notes": [note], "dur": 1.2}]}}, shuffle=False)
     # iki ses karşılaştırma
     pairs = [("C4", "G4"), ("A4", "D4"), ("E4", "C5"), ("F4", "C4"), ("B4", "E4"), ("D4", "F4")]
@@ -379,7 +385,7 @@ def music_questions():
     M("sarki_soyleme", 2, "Bildiğin bir çocuk şarkısının ilk iki cümlesini söyle ya da mırıldan. Sonra ritmini alkışla!", [], "",
       "Ebeveyn için not: Ezgi ve ritmin tutarlılığını gözlemleyin; doğru/yanlış yerine 'tuttu / çalışılabilir' bakışı yeterlidir.", qtype="parent_task",
       media={"parent_hint": "Cevabı mikrofonsuz, ebeveyn değerlendirir."})
-    M("piyano_calma", 3, "Piyanonda (veya gerçek piyanoda) Do notasından başlayarak Do-Re-Mi-Fa-Sol'u çal ve notaların adlarını söyle.", [], "",
+    M("piyano_calma", 3, "Piyanoda Do notasından başlayarak Do-Re-Mi-Fa-Sol'u çal ve notaların adlarını söyle.", [], "",
       "Ebeveyn için not: Notalar sırayla ve doğru adlarla söylenirse doğru işaretleyin.", qtype="parent_task",
       media={"keyboard": {"mode": "free"}})
 
@@ -403,10 +409,10 @@ def auditory_memory_questions():
           media={"audio": {"clips": [{"type": "melody", "notes": a, "dur": 0.55}, {"type": "melody", "notes": b, "dur": 0.55}]}}, shuffle=False)
     # hangi nota değişti
     I("degisen_nota", 3, "İki melodide bir nota değişti. Kaçıncı nota farklı?", ["1. nota", "2. nota", "3. nota", "4. nota"], "3. nota",
-      "Birinci melodide 3. nota E idi; ikinci melodide G oldu. Diğerleri aynı.",
+      "Birinci melodide 3. nota Mi idi; ikinci melodide Sol oldu. Diğer notalar aynı.",
       media={"audio": {"clips": [{"type": "melody", "notes": ["C4", "D4", "E4", "F4"], "dur": 0.55}, {"type": "melody", "notes": ["C4", "D4", "G4", "F4"], "dur": 0.55}]}}, shuffle=False)
     I("degisen_nota", 3, "İki melodide bir nota değişti. Kaçıncı nota farklı?", ["1. nota", "2. nota", "3. nota", "4. nota"], "1. nota",
-      "Birinci melodi G ile başlıyordu, ikincisi C ile başladı. Diğer notalar aynı.",
+      "Birinci melodi Sol ile başlıyordu, ikincisi Do ile başladı. Diğer notalar aynı.",
       media={"audio": {"clips": [{"type": "melody", "notes": ["G4", "E4", "F4", "D4"], "dur": 0.55}, {"type": "melody", "notes": ["C4", "E4", "F4", "D4"], "dur": 0.55}]}}, shuffle=False)
     # yön
     for notes, ans in [(["C4", "D4", "E4", "G4"], "Yukarı"), (["A4", "G4", "E4", "C4"], "Aşağı"), (["C4", "E4", "D4", "C4"], "Önce yukarı sonra aşağı")]:
@@ -415,7 +421,7 @@ def auditory_memory_questions():
           "Notalar %s gidiyor: %s." % (ans.lower(), "-".join(TR_NOTE[n[0]] for n in notes)),
           media={"audio": {"clips": [{"type": "melody", "notes": notes, "dur": 0.6}]}}, shuffle=False)
     # kaç ses
-    for notes in [["C4", "C4", "C4"], ["D4", "G4", "E4", "C4", "F4"]]:
+    for notes in [["C4", "E4", "C4"], ["D4", "G4", "E4", "C4", "F4"]]:
         n = len(notes)
         I("ses_sayma", 1 if n == 3 else 2, "Kaç ses duydun?", ["%d" % n] + ["%d" % x for x in distract(n, [n + 1, n - 1, n + 2])], "%d" % n,
           "Melodide toplam %d nota vardı." % n,
@@ -434,6 +440,50 @@ attention_questions()
 problem_questions()
 music_questions()
 auditory_memory_questions()
+
+
+# ---------------------------------------------------- V1.1 ek sorular (sona eklenir; mevcut ID'ler değişmez)
+M, G, H, P, MR, IH = ("mantik_oruntu", "gorsel_algi", "hafiza_dikkat", "problem_cozme", "muzik_ritim", "isitsel_hafiza")
+add(M, "sekil_oruntusu", 3, "Tabloda her satır ve sütunda 🔴 ile 🔵 sırayla gidiyor. ❓ yerine hangisi gelir?", ["🔴", "🔵", "🟢", "🟡"], "🔴", "Üçüncü satır 🔴 🔵 ile başlıyor, devamı 🔴 olur. Tablo dama tahtası gibi.", visual="🔴 🔵 🔴\n🔵 🔴 🔵\n🔴 🔵 ❓")
+add(M, "sayisal_oruntu", 3, "Örüntüde sıradaki sayı hangisidir?", ["10", "9", "8", "11"], "10", "Sayılar sırayla +3, −1, +3, −1 diye gidiyor. Sıradaki +3 olduğu için 7 + 3 = 10.", visual="3, 6, 5, 8, 7, ?")
+add(M, "sekil_oruntusu", 2, "Hangi şekil soru işaretinin yerine gelir?", ["🐶", "🐱", "🐰", "🐸"], "🐶", "Örüntü 🐱 🐶 🐶 diye tekrar ediyor. Son 🐱'den sonra 🐶 gelir.", visual="🐱 🐶 🐶 🐱 🐶 🐶 🐱 ❓")
+add(M, "mantiksal_siralama", 3, "Deniz, Efe'den hızlıdır. Efe, Gül'den hızlıdır. Gül, Han'dan hızlıdır. En hızlıdan başlarsak Efe kaçıncı sıradadır?", ["2.", "1.", "3.", "4."], "2.", "Hız sırası: Deniz, Efe, Gül, Han. Efe 2. sıradadır.")
+add(M, "analoji", 1, "Gözle görürüz. Kulakla ne yaparız?", ["Duyarız", "Koklarız", "Yürürüz", "Yeriz"], "Duyarız", "Göz görmek için, kulak duymak için kullanılır.")
+add(M, "farkli_olani_bul", 2, "Hangi sayı diğerlerinden farklıdır?  2, 4, 7, 8", ["7", "2", "4", "8"], "7", "2, 4 ve 8 çift sayıdır. 7 ise tek sayıdır.")
+add(M, "sayisal_mantik", 2, "Yağmur yağarsa şemsiye açarım. Bugün yağmur yağıyor. Ne yaparım?", ["Şemsiye açarım", "Yüzmeye giderim", "Güneş gözlüğü takarım", "Hiçbir şey yapmam"], "Şemsiye açarım", "Yağmur yağınca şemsiye açılacağı söylenmiş. Bugün yağmur var, o hâlde şemsiye açarım.")
+add(G, "parca_butun", 2, "Ekrandaki büyük kare kaç küçük kareden yapılmıştır?", ["4", "2", "3", "8"], "4", "2 sıra var ve her sırada 2 kare var: 2 + 2 = 4.", visual="🟦🟦\n🟦🟦")
+add(G, "parca_butun", 2, "Her şekeri ikiye böldük. 3 şekerden kaç yarım parça olur?", ["6", "3", "5", "4"], "6", "Her şeker 2 yarım olur: 2 + 2 + 2 = 6.", visual="🍬 🍬 🍬")
+add(G, "uzamsal_dusunme", 1, "🐶'nin hemen sağında hangisi var?", ["🐰", "🐱", "🐸", "🐶"], "🐰", "Soldan sağa sıra: 🐱, 🐶, 🐰, 🐸. 🐶'nin sağında 🐰 var.", visual="🐱 🐶 🐰 🐸")
+add(G, "uzamsal_dusunme", 3, "Kapıdan çıkarken ağaç sol yanında, ev sağ yanında. Arkanı dönüp kapıya bakarsan ağaç hangi yanında olur?", ["Sağ yanımda", "Sol yanımda", "Önümde", "Arkamda"], "Sağ yanımda", "Arkanı dönünce sağ ve sol yer değiştirir. Sol yandaki ağaç sağ yanına geçer.")
+add(G, "dikkatli_sayma", 2, "Aşağıda kaç tane 🐱 var?", ["4", "3", "5", "6"], "4", "🐱'ler 1., 3., 4. ve 7. sırada: toplam 4.", visual="🐱 🐶 🐱 🐱 🐶 🐰 🐱 🐶")
+add(H, "sirali_hafiza", 2, "Simgeler hangi sırayla gösterildi?", ["🐱 🌳 🚗", "🌳 🐱 🚗", "🚗 🌳 🐱", "🐱 🚗 🌳"], "🐱 🌳 🚗", "Gösterilen sıra: önce 🐱, sonra 🌳, en son 🚗.", media={"memory": {"items": "🐱 🌳 🚗", "seconds": 6}})
+add(H, "sirali_hafiza", 2, "Üçüncü sırada hangisi gösterildi?", ["🥕", "🍆", "🍋", "🍓"], "🥕", "Soldan üçüncü gösterilen 🥕 idi.", media={"memory": {"items": "🍓 🍋 🥕 🍆", "seconds": 7}})
+add(H, "gorsel_hafiza", 2, "🟢'dan hemen sonra hangisi gösterildi?", ["🔵", "🔴", "🟡", "🟣"], "🔵", "Gösterilen sıra 🔴, 🟢, 🔵. 🟢'dan sonra 🔵 geldi.", media={"memory": {"items": "🔴 🟢 🔵", "seconds": 6}})
+add(H, "gorsel_hafiza", 2, "Hangi sayı ekranda YOKTU?", ["7", "9", "4", "2"], "7", "Gösterilen sayılar 4, 9 ve 2 idi. 7 gösterilmedi.", media={"memory": {"items": "4 9 2", "seconds": 6}})
+add(H, "dikkat", 2, "5'ten büyük kaç sayı var?", ["3", "2", "4", "5"], "3", "5'ten büyük sayılar 8, 9 ve 6'dır. Toplam 3 tane.", visual="3  8  5  9  2  6")
+add(P, "para", 2, "10 TL'n var. 3 TL'lik defter ve 4 TL'lik kalem aldın. Kaç TL'n kaldı?", ["3", "7", "6", "1"], "3", "3 + 4 = 7 TL harcadın. 10 − 7 = 3 TL kaldı.")
+add(P, "farkli_yollar", 1, "7 + 5 işleminin sonucuna eşit olan işlem hangisidir?", ["6 + 6", "8 + 3", "9 + 4", "5 + 5"], "6 + 6", "7 + 5 = 12. 6 + 6 = 12, 8 + 3 = 11, 9 + 4 = 13, 5 + 5 = 10.")
+add(P, "coklu_adim", 2, "Ela'nın 6 kalemi var. Babası ona 3 kalem daha aldı. Sonra 4 kalemini arkadaşına verdi. Ela'nın kaç kalemi kaldı?", ["5", "4", "7", "9"], "5", "6 + 3 = 9, sonra 9 − 4 = 5 kalem.")
+add(P, "bilinmeyen", 3, "Bir sayının yarısı 5'tir. Bu sayı kaçtır?", ["10", "5", "2", "15"], "10", "Yarısı 5 olan sayı, 5 + 5 = 10'dur.")
+add(P, "carpma_hazirlik", 2, "Salonda 4 sıra var. Her sırada 5 koltuk var. Toplam kaç koltuk vardır?", ["20", "9", "16", "25"], "20", "5 + 5 + 5 + 5 = 20 koltuk.")
+add(P, "yaraticilik", 2, "Bir kutu ve bir ip ile yapabileceğin yeni bir oyuncak veya icat düşün. Nasıl çalışır, anlat!", [], "", "Ebeveyn için not: Doğru cevap yoktur. Özgün fikir ve nasıl çalıştığını açıklama çabasını takdir edin.", qtype="parent_task")
+add(P, "farkli_yollar", 3, "10 sayısına iki farklı yolla ulaş: biri toplama, biri çıkarma olsun. Örneğin 6 + 4 gibi.", [], "", "Ebeveyn için not: 5 + 5 ve 15 − 5 gibi iki doğru işlem yeterlidir. Farklı yolları bulma çabasını cesaretlendirin.", qtype="parent_task")
+add(MR, "ses_karsilastirma", 2, "Üç ses duyacaksın. Hangisi en İNCE (yüksek)?", ["3. ses", "1. ses", "2. ses"], "3. ses", "Sesler Mi, Do, Sol. Sol en yüksek, yani en ince sestir; üçüncü sestir.", media={"audio": {"clips": [{"type": "melody", "notes": ["E4", "C4", "G4"], "dur": 0.8}]}})
+add(MR, "ritim_ayirt", 2, "İki ritim dinleyeceksin. Aynı mı, farklı mı?", ["Aynı", "Farklı"], "Aynı", "İki ritim de aynı vuruş aralıklarına sahip.", media={"audio": {"clips": [{"type": "rhythm", "beats": [0.5, 0.5, 0.5, 0.5, 2]}, {"type": "rhythm", "beats": [0.5, 0.5, 0.5, 0.5, 2]}]}})
+add(MR, "nota_bulma", 2, "Duyduğun sesi piyano klavyesinde bul ve bas!", [], "C5", "Duyduğun ses tiz Do notasıydı. Klavyede sağdaki en son Do tuşuna basmalıydın.", qtype="find_note", media={"audio": {"clips": [{"type": "melody", "notes": ["C5"], "dur": 1.5}]}, "keyboard": {"mode": "find"}})
+add(IH, "melodi_tekrari", 1, "Melodiyi dinle ve klavyede aynı sırayla çal!", [], "C4,G4", "Melodi Do-Sol notalarından oluşuyordu.", qtype="melody_repeat", media={"audio": {"clips": [{"type": "melody", "notes": ["C4", "G4"], "dur": 0.6}]}, "keyboard": {"mode": "repeat", "length": 2}})
+add(IH, "melodi_yonu", 2, "Melodi nasıl hareket ediyor?", ["Önce yukarı sonra aşağı", "Yukarı", "Aşağı"], "Önce yukarı sonra aşağı", "Sol'dan La'ya yükseliyor, sonra Sol ve Mi'ye iniyor: Sol-La-Sol-Mi.", media={"audio": {"clips": [{"type": "melody", "notes": ["G4", "A4", "G4", "E4"], "dur": 0.6}]}})
+add(IH, "melodi_karsilastirma", 2, "İki melodi dinleyeceksin. Aynı mı, farklı mı?", ["Aynı", "Farklı"], "Farklı", "Melodilerin son notası farklı: Do-Re-Mi-Do ile Do-Re-Mi-Re.", media={"audio": {"clips": [{"type": "melody", "notes": ["C4", "D4", "E4", "C4"], "dur": 0.55}, {"type": "melody", "notes": ["C4", "D4", "E4", "D4"], "dur": 0.55}]}})
+
+_DIFF = {"GA-013": 2, "GA-015": 2, "GA-014": 1, "GA-029": 2, "GA-030": 1, "GA-024": 1, "GA-011": 2, "HD-020": 2, "HD-021": 2,
+         "IH-011": 2, "IH-012": 2, "PC-005": 2}
+_SUB = {"MO-041": "sekil_bilgisi", "MO-042": "mantiksal_cikarim", "MO-043": "mantiksal_cikarim", "PC-025": "toplama_cikarma"}
+for _q in QUESTIONS:
+    if _q["id"] in _DIFF:
+        _q["difficulty"] = _DIFF[_q["id"]]
+    if _q["id"] in _SUB:
+        _q["subskill"] = _SUB[_q["id"]]
+
 
 if __name__ == "__main__":
     from collections import Counter
