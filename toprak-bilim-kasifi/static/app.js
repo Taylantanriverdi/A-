@@ -12,6 +12,7 @@ const actions = {};
 
 /* ---------------------------------------------------------------- yardımcılar */
 async function api(path, body, method) {
+  if (window.__LOCAL_API__) return window.__LOCAL_API__(path, body, method);  // tek dosya (sunucusuz) sürüm
   const opt = { method: method || (body !== undefined ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json' } };
   const t = sessionStorage.getItem('ptoken');
   if (t) opt.headers['X-Parent-Token'] = t;
@@ -532,10 +533,10 @@ async function pAyarlar(el) {
   const info = await api('/api/parent/info');
   el.innerHTML = `
     <div class="pcard"><h3>💾 Yedekleme</h3><p class="note">Tüm test geçmişini JSON dosyası olarak indirin. Bilgisayar değiştirirken veya yedek almak için kullanın. Uygulama her test sonunda <code>data/backups</code> klasörüne de otomatik yedek yazar.</p>
-      <div class="row"><button class="btn blue small" data-act="backup">⬇️ Yedek indir</button><button class="btn gray small" data-act="restore">⬆️ Yedekten geri yükle</button></div>
+      <div class="row"><button class="btn blue small" data-act="backup">⬇️ Yedek indir</button><button class="btn gray small" data-act="restore">⬆️ Dosyadan geri yükle</button><button class="btn gray small" data-act="restore-text">📥 Yapıştırarak geri yükle</button></div>
       <input type="file" id="rfile" accept=".json,application/json" style="display:none"></div>
-    <div class="pcard"><h3>📱 iPad / telefon erişimi</h3><p class="note">iPad ve bilgisayar aynı Wi-Fi ağında olmalı. iPad'in Safari tarayıcısında şu adreslerden birini açın:</p>
-      ${info.urls.map(u => `<p style="font-size:24px"><b>${esc(u)}</b></p>`).join('')}<p class="note">Safari → Paylaş → "Ana Ekrana Ekle" ile uygulama simgesi oluşturun.</p></div>
+    ${info.standalone ? `<div class="pcard"><h3>📱 Bu sürüm</h3><p class="note">Bu tek dosyalık sürüm sunucu gerektirmez; veriler <b>yalnızca bu cihazdaki bu tarayıcıda</b> saklanır. Tarayıcı verilerini silmeden önce yedek alın. Cihazlar arası geçiş için yedek / geri yükle kullanın.</p>${info.persistent ? '' : '<p class="err">⚠️ Tarayıcı deposu kullanılamıyor; uygulamayı kapatınca veriler kaybolur. Yedek almayı unutmayın.</p>'}</div>` : `<div class="pcard"><h3>📱 iPad / telefon erişimi</h3><p class="note">iPad ve bilgisayar aynı Wi-Fi ağında olmalı. iPad'in Safari tarayıcısında şu adreslerden birini açın:</p>
+      ${info.urls.map(u => `<p style="font-size:24px"><b>${esc(u)}</b></p>`).join('')}<p class="note">Safari → Paylaş → "Ana Ekrana Ekle" ile uygulama simgesi oluşturun.</p></div>`}
     <div class="pcard"><h3>🔑 Parolayı değiştir</h3><div class="field"><label>Eski parola</label><input type="password" id="op"></div><div class="field"><label>Yeni parola</label><input type="password" id="np"></div>
       <button class="btn small" data-act="chpw">Değiştir</button></div>
     <div class="pcard"><h3>ℹ️ Hakkında</h3><p class="note">Toprak Bilim Kaşifi v${esc(info.version)}<br>Veritabanı: ${esc(info.db_path)}<br>Bu uygulama resmî BİLSEM sınavı değildir; özgün eğitim ve gözlem materyalleri içerir ve sınav başarısı garantisi vermez.</p>
@@ -543,12 +544,26 @@ async function pAyarlar(el) {
 }
 actions.backup = async () => {
   try {
-    const res = await fetch('/api/parent/backup', { headers: { 'X-Parent-Token': sessionStorage.getItem('ptoken') || '' } });
-    if (!res.ok) throw new Error('Yedek alınamadı');
-    const blob = await res.blob(), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'toprak_yedek_' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove();
-    toast('Yedek indirildi ✔');
+    const text = JSON.stringify(await api('/api/parent/backup'), null, 1);
+    try {  // indirmeyi dene (bazı ortamlarda engellenebilir)
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'toprak_yedek_' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { /* kopyala yöntemi aşağıda */ }
+    const root = $('#modal-root');
+    root.innerHTML = `<div class="ov"><div class="box"><h2>💾 Yedek hazır</h2><p class="note">Dosya inmediyse aşağıdaki metni <b>Kopyala</b> ile alıp Notlar gibi bir yere yapıştırarak saklayın. Geri yüklerken “Yapıştırarak geri yükle”yi kullanın.</p>
+      <textarea id="bk" rows="6" readonly style="font-size:13px"></textarea><div class="row" style="margin-top:12px"><button class="btn blue small" id="bkcopy">📋 Kopyala</button><button class="btn gray small" id="bkclose">Kapat</button></div></div></div>`;
+    const ta = $('#bk'); ta.value = text;
+    $('#bkcopy').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Kopyalandı ✔'); } catch (e) { ta.focus(); ta.select(); toast('Metin seçildi: Kopyala komutunu kullanın'); } };
+    $('#bkclose').onclick = () => { root.innerHTML = ''; };
   } catch (e) { toast(e.message); }
+};
+actions['restore-text'] = async () => {
+  const v = await modal(`<h2>📥 Yapıştırarak geri yükle</h2><p class="note">Daha önce kopyaladığınız yedek metnini yapıştırın. Mevcut tüm kayıtlar silinir.</p>
+    <textarea id="rt" rows="6" style="font-size:13px"></textarea><div class="row" style="margin-top:12px"><button class="btn red small" data-m="yes">Geri yükle</button><button class="btn gray small" data-m="no">Vazgeç</button></div>`);
+  if (v !== 'yes') return;
+  try { const r = await api('/api/parent/restore', JSON.parse((modal.fields || {}).rt || '')); toast(`Geri yüklendi: ${r.sessions} test ✔`); renderParent(); }
+  catch (e) { toast(e instanceof SyntaxError ? 'Metin geçerli bir yedek değil' : e.message); }
 };
 actions.restore = () => {
   const f = $('#rfile'); f.value = '';

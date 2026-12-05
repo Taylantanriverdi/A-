@@ -5,6 +5,10 @@ Zekâ, müzik ve hafıza dünyalarında günlük 15 soruluk maceralar; ebeveyn i
 
 > ⚠️ Bu uygulama **resmî BİLSEM sınavı değildir.** Tüm sorular özgündür; gerçek sınav sorularını taklit etmez ve sınav başarısı garantisi vermez. Eğitim ve gözlem amaçlıdır.
 
+## 0. Telefonda tek dosya (kurulumsuz)
+
+`dist/ToprakBilimKasifi_tek_dosya.html` sunucu, Python ve zip gerektirmez; dosyaya dokununca tarayıcıda açılır. Veriler yalnızca o cihazdaki o tarayıcıda (localStorage) saklanır; ebeveyn panelindeki yedek/geri yükle ile taşınır. Sürekli kullanım için bir web adresinde barındırıp (ör. GitHub Pages) “Ana Ekrana Ekle” yapmak, dosyayı her seferinde Dosyalar uygulamasından açmaktan daha sağlamdır. Yeniden üretmek için: `python tools/build_standalone.py`.
+
 ## 1. Kurulum (Windows)
 
 1. **Python 3.10 veya üstünü** kurun: <https://www.python.org/downloads/> — kurulumda **“Add python.exe to PATH”** kutusunu işaretleyin.

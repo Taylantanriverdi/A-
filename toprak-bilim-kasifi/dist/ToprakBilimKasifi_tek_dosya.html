@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Toprak Bilim Kaşifi</title>
+<meta name="theme-color" content="#2b1b6b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bilim Kaşifi">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  --bg1:#1d1250; --bg2:#3b2a98; --card:#ffffff; --ink:#2a2350; --muted:#6c6694;
+  --yellow:#ffd23f; --orange:#ff9f43; --pink:#ff6fa5; --green:#2ec27e; --blue:#4aa8ff; --purple:#7b5cff; --red:#ff6b6b;
+  --r:26px; --shadow:0 10px 0 rgba(0,0,0,.18);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;}
+body{
+  font-family:"Trebuchet MS","Segoe UI","Nunito",system-ui,-apple-system,sans-serif;font-size:20px;color:var(--ink);
+  background:linear-gradient(160deg,var(--bg1),var(--bg2) 60%,#6a3fc9);background-attachment:fixed;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow-x:hidden;
+}
+input,textarea{-webkit-user-select:text;user-select:text}
+#sky{position:fixed;inset:0;pointer-events:none;z-index:0}
+#sky i{position:absolute;border-radius:50%;background:#fff;animation:tw 3s infinite ease-in-out}
+@keyframes tw{0%,100%{opacity:.2;transform:scale(.7)}50%{opacity:1;transform:scale(1.2)}}
+#app{position:relative;z-index:1;max-width:1000px;margin:0 auto;padding:18px 16px 40px;padding-top:max(18px,env(safe-area-inset-top))}
+.loading{color:#fff;text-align:center;font-size:30px;margin-top:30vh}
+button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:800;font-size:24px;padding:16px 28px;border-radius:22px;
+  background:var(--yellow);color:#4a3200;box-shadow:0 7px 0 #d9a400;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(5px);box-shadow:0 2px 0 #d9a400}
+.btn.green{background:var(--green);color:#fff;box-shadow:0 7px 0 #1b8c59}.btn.green:active{box-shadow:0 2px 0 #1b8c59}
+.btn.blue{background:var(--blue);color:#fff;box-shadow:0 7px 0 #2377c4}.btn.blue:active{box-shadow:0 2px 0 #2377c4}
+.btn.gray{background:#e6e3f7;color:var(--ink);box-shadow:0 7px 0 #b8b2dc}.btn.gray:active{box-shadow:0 2px 0 #b8b2dc}
+.btn.red{background:var(--red);color:#fff;box-shadow:0 7px 0 #c24444}
+.btn.small{font-size:17px;padding:10px 16px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.card{background:var(--card);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.center{text-align:center}.grow{flex:1}
+h1,h2,h3{margin:.2em 0}
+
+/* ---------- ana ekran ---------- */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff;margin-bottom:8px}
+.pill{background:rgba(255,255,255,.18);border-radius:999px;padding:8px 18px;font-weight:800;font-size:22px;color:#fff;backdrop-filter:blur(4px)}
+.hero{display:flex;align-items:center;gap:18px;color:#fff;margin:6px 0 16px}
+.mascot{font-size:92px;line-height:1;animation:bob 2.4s infinite ease-in-out;filter:drop-shadow(0 8px 0 rgba(0,0,0,.2))}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+.bubble{background:#fff;color:var(--ink);border-radius:24px;padding:14px 20px;font-size:24px;font-weight:700;position:relative;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.bubble:before{content:"";position:absolute;left:-14px;top:30px;border:10px solid transparent;border-right-color:#fff;border-left:0}
+.bigplay{width:100%;font-size:32px;padding:24px;border-radius:30px;margin:6px 0 20px}
+.planets{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.planet{border-radius:34px;padding:20px 18px 18px;color:#fff;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25);position:relative;overflow:hidden;
+  transition:transform .1s}
+.planet:active{transform:translateY(6px);box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.planet .pe{font-size:74px;display:block;animation:bob 3.2s infinite ease-in-out}
+.planet:nth-child(2) .pe{animation-delay:-.8s}.planet:nth-child(3) .pe{animation-delay:-1.6s}.planet:nth-child(4) .pe{animation-delay:-2.4s}
+.planet b{display:block;font-size:28px;margin-top:2px}.planet small{display:block;font-size:17px;opacity:.95;margin-top:2px}
+.planet .pp{margin-top:10px;background:rgba(0,0,0,.22);border-radius:999px;height:14px;overflow:hidden}
+.planet .pp i{display:block;height:100%;background:#fff;border-radius:999px}
+.p-zeka{background:linear-gradient(145deg,#8e6bff,#5b3fd6)}.p-muzik{background:linear-gradient(145deg,#ff7aa8,#ff8a3d)}
+.p-hafiza{background:linear-gradient(145deg,#2ec27e,#0f9aa8)}.p-kesif{background:linear-gradient(145deg,#4aa8ff,#2b62d9)}
+.goal{background:rgba(255,255,255,.16);border-radius:20px;padding:12px 16px;color:#fff;margin:0 0 18px}
+.meter{height:18px;background:rgba(0,0,0,.25);border-radius:999px;overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--yellow),var(--orange));border-radius:999px;transition:width .6s}
+.badges{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.badge{width:84px;text-align:center;font-size:13px;font-weight:700;color:#fff;opacity:.45;filter:grayscale(1)}
+.badge.on{opacity:1;filter:none}.badge span{display:block;font-size:42px}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:24px;color:rgba(255,255,255,.75);font-size:15px}
+.linkbtn{background:rgba(255,255,255,.14);color:#fff;border-radius:14px;padding:8px 14px;font-size:16px;font-weight:700}
+
+/* ---------- test ekranı ---------- */
+.qtop{display:flex;align-items:center;gap:12px;color:#fff;margin-bottom:12px}
+.xbtn{background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:50px;height:50px;font-size:24px;font-weight:800}
+.prog{flex:1}.prog .meter{height:16px;margin:0}.prog small{display:block;font-size:15px;margin-bottom:2px;opacity:.9}
+.qcard{min-height:340px;padding:24px 24px 26px}
+.chip{display:inline-block;background:#efeaff;color:#5a42c4;font-weight:800;border-radius:999px;padding:6px 16px;font-size:16px;margin-bottom:12px}
+.qtext{font-size:30px;font-weight:800;line-height:1.3;margin:4px 0 14px}
+.visual{font-size:46px;line-height:1.35;text-align:center;white-space:pre-line;background:#f6f3ff;border-radius:22px;padding:14px 10px;margin:8px 0 18px;letter-spacing:.06em;font-weight:800;word-break:break-word}
+.opts{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.opt{background:#fff;border:4px solid #d9d2ff;border-radius:22px;padding:16px 12px;font-size:28px;font-weight:800;min-height:78px;box-shadow:0 6px 0 #d9d2ff;transition:transform .08s}
+.opt:active{transform:translateY(4px);box-shadow:0 2px 0 #d9d2ff}
+.opt.emoji{font-size:44px}
+.opt.right{background:#d9f9e8;border-color:var(--green);box-shadow:0 6px 0 var(--green);animation:pop .4s}
+.opt.soft{background:#fff1dc;border-color:var(--orange);box-shadow:0 6px 0 var(--orange);opacity:.75;animation:shake .4s}
+.opt.dim{opacity:.4}
+.opt[disabled]{pointer-events:none}
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.audiobar{display:flex;gap:14px;align-items:center;justify-content:center;margin:6px 0 18px;flex-wrap:wrap}
+.speaker{font-size:34px;padding:18px 34px}
+.clipdots{display:flex;gap:10px;font-size:34px}.clipdots span{opacity:.3;transition:.2s}.clipdots span.on{opacity:1;transform:scale(1.3)}
+.hint{color:var(--muted);font-size:18px;text-align:center;margin:6px 0}
+.memzone{min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.memzone .big{font-size:78px;letter-spacing:.1em;text-align:center}
+.memzone .one{font-size:120px;animation:pop .35s}
+.count{height:12px;width:80%;background:#e9e4ff;border-radius:99px;overflow:hidden}.count i{display:block;height:100%;background:var(--purple);width:100%;transition:width linear}
+.feedback{margin-top:18px;border-radius:24px;padding:16px 20px;animation:rise .35s}
+@keyframes rise{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+.feedback.ok{background:#d9f9e8;color:#0f5c38}.feedback.no{background:#fff1dc;color:#7a4300}.feedback.neutral{background:#e8f1ff;color:#16417a}
+.feedback h3{font-size:28px;margin:0 0 4px}.feedback p{margin:6px 0;font-size:20px;line-height:1.4}
+.assist{margin-top:14px;text-align:center}
+.assist button{background:none;color:var(--muted);font-size:16px;text-decoration:underline;padding:6px}
+.floatstar{position:fixed;font-size:44px;pointer-events:none;z-index:50;animation:fly 1.2s ease-out forwards}
+@keyframes fly{from{transform:translateY(0) scale(.6);opacity:1}to{transform:translateY(-180px) scale(1.6);opacity:0}}
+.confetti{position:fixed;top:-50px;font-size:34px;pointer-events:none;z-index:60;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(115vh) rotate(540deg)}}
+
+/* ---------- piyano ---------- */
+.kb{position:relative;display:flex;height:210px;margin:8px auto 14px;max-width:760px;touch-action:none}
+.wk{flex:1;background:linear-gradient(#fff,#f1eefc);border:2px solid #4b3f86;border-radius:0 0 12px 12px;display:flex;align-items:flex-end;justify-content:center;
+  padding-bottom:10px;font-size:17px;font-weight:800;color:#6c6694;margin:0 1px;transition:background .08s}
+.wk.down{background:#ffe8a3}.wk.right{background:#9be8c3}.wk.sel{background:#cfe6ff;box-shadow:inset 0 0 0 4px var(--blue)}
+.bk{position:absolute;top:0;width:7.4%;height:62%;background:linear-gradient(#3b3170,#1c1540);border-radius:0 0 10px 10px;z-index:2;border:2px solid #120d33}
+.bk.down{background:#6c58d8}
+.entered{display:flex;gap:8px;justify-content:center;min-height:54px;flex-wrap:wrap;margin:4px 0 12px}
+.entered b{background:#efeaff;border-radius:14px;padding:8px 14px;font-size:22px}
+.pad{width:230px;height:230px;border-radius:50%;margin:10px auto;background:radial-gradient(circle at 35% 30%,#ffb3d1,#ff5c9a 60%,#d63d78);color:#fff;font-size:34px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 12px 0 #a82a5c;touch-action:manipulation}
+.pad.hit{transform:scale(.94);box-shadow:0 4px 0 #a82a5c}
+.dots{min-height:34px;text-align:center;font-size:28px;letter-spacing:.2em}
+
+/* ---------- sonuç ---------- */
+.ring{width:190px;height:190px;position:relative;margin:0 auto}
+.ring svg{transform:rotate(-90deg)}.ring .t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:46px;font-weight:900}
+.ring .t small{font-size:16px;color:var(--muted);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+.stat{background:#f6f3ff;border-radius:18px;padding:12px 6px;text-align:center}.stat b{display:block;font-size:34px}.stat small{color:var(--muted);font-size:15px}
+.cat{margin:10px 0}.cat .l{display:flex;justify-content:space-between;font-weight:800;font-size:18px}
+.bar{height:16px;background:#ece8ff;border-radius:99px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--purple),var(--blue))}
+.bar.g i{background:linear-gradient(90deg,#2ec27e,#7be0a8)}.bar.o i{background:linear-gradient(90deg,#ff9f43,#ffd23f)}
+.wrongitem{border-left:8px solid var(--orange);background:#fff8ee;border-radius:16px;padding:12px 16px;margin:12px 0}
+.wrongitem .v{font-size:30px;white-space:pre-line}.wrongitem p{margin:4px 0;font-size:18px}
+h2.sec{font-size:26px;margin:22px 0 8px}
+svg.chart{width:100%;height:auto;display:block}
+
+/* ---------- ebeveyn ---------- */
+.ptabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.tab{background:rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:10px 16px;font-weight:800;font-size:17px;position:relative}
+.tab.on{background:#fff;color:var(--ink)}.tab i{position:absolute;top:-8px;right:-6px;background:var(--red);color:#fff;border-radius:99px;font-size:13px;font-style:normal;padding:2px 8px}
+.pcard{background:#fff;border-radius:22px;padding:18px 20px;margin-bottom:16px;box-shadow:0 6px 0 rgba(0,0,0,.15);font-size:17px}
+.pcard h3{margin:0 0 10px;font-size:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:#f6f3ff;border-radius:16px;padding:12px;text-align:center}.kpi b{font-size:30px;display:block}.kpi small{color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:7px 6px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{color:var(--muted);font-size:13px}
+tr.click{cursor:pointer}tr.click:hover{background:#f6f3ff}
+.tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:800}
+.tag.g{background:#d9f9e8;color:#0f5c38}.tag.r{background:#ffe1e1;color:#8a1f1f}.tag.o{background:#fff1dc;color:#7a4300}.tag.b{background:#e8f1ff;color:#16417a}
+input[type=text],input[type=password],textarea,select{font:inherit;font-size:19px;padding:12px 14px;border-radius:14px;border:3px solid #d9d2ff;width:100%;background:#fff;color:var(--ink)}
+.field{margin:10px 0}.field label{display:block;font-weight:800;margin-bottom:4px;font-size:16px}
+.err{color:#c62828;font-weight:800;margin:6px 0}
+.note{color:var(--muted);font-size:15px;margin:6px 0}
+.dayrow{display:flex;align-items:flex-end;gap:8px;height:140px;border-bottom:2px solid #ddd;position:relative;margin-top:10px}
+.dayrow .d{flex:1;text-align:center;font-size:13px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.dayrow .d i{display:block;width:70%;background:linear-gradient(var(--blue),var(--purple));border-radius:8px 8px 0 0;min-height:2px}
+.goalline{position:absolute;left:0;right:0;border-top:2px dashed var(--orange)}
+
+/* ---------- modal / toast ---------- */
+#modal-root .ov{position:fixed;inset:0;background:rgba(20,10,60,.7);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+#modal-root .box{background:#fff;border-radius:28px;padding:24px;max-width:520px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 14px 0 rgba(0,0,0,.25);animation:rise .25s}
+#modal-root h2{margin:0 0 10px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(100px);background:#2a2350;color:#fff;padding:12px 22px;border-radius:99px;z-index:90;
+  font-weight:800;transition:transform .3s;max-width:90vw;text-align:center}
+#toast{opacity:0;visibility:hidden}
+#toast.on{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible}
+
+@media (max-width:640px){
+  body{font-size:18px}.qtext{font-size:25px}.visual{font-size:36px}.mascot{font-size:70px}.bubble{font-size:19px}.planet .pe{font-size:56px}.planet b{font-size:22px}
+  .stats{grid-template-columns:repeat(2,1fr)}.opt{font-size:23px}.opt.emoji{font-size:38px}.kb{height:170px}.btn{font-size:21px}
+}
+@media (max-width:420px){.opts{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+</style>
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+<main id="app" aria-live="polite"><div class="loading">🚀 Yükleniyor…</div></main>
+<div id="toast" role="status"></div>
+<div id="modal-root"></div>
+<script>window.__QUESTIONS__=[{"id":"MO-001","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"2, 4, 6, 8, 10, ?","media":{},"options":["14","12","11","13"],"correct":"12","explanation":"Her sayı bir öncekinden 2 artıyor. 10 + 2 = 12.","qtype":"mcq","world":"zeka"},{"id":"MO-002","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"5, 10, 15, 20, 25, ?","media":{},"options":["31","35","29","30"],"correct":"30","explanation":"Her sayı bir öncekinden 5 artıyor. 25 + 5 = 30.","qtype":"mcq","world":"zeka"},{"id":"MO-003","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"10, 20, 30, 40, 50, ?","media":{},"options":["59","70","61","60"],"correct":"60","explanation":"Her sayı bir öncekinden 10 artıyor. 50 + 10 = 60.","qtype":"mcq","world":"zeka"},{"id":"MO-004","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"1, 4, 7, 10, 13, ?","media":{},"options":["19","17","16","15"],"correct":"16","explanation":"Her sayı bir öncekinden 3 artıyor. 13 + 3 = 16.","qtype":"mcq","world":"zeka"},{"id":"MO-005","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"3, 6, 9, 12, 15, ?","media":{},"options":["19","17","21","18"],"correct":"18","explanation":"Her sayı bir öncekinden 3 artıyor. 15 + 3 = 18.","qtype":"mcq","world":"zeka"},{"id":"MO-006","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"4, 8, 12, 16, 20, ?","media":{},"options":["25","28","24","23"],"correct":"24","explanation":"Her sayı bir öncekinden 4 artıyor. 20 + 4 = 24.","qtype":"mcq","world":"zeka"},{"id":"MO-007","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"20, 18, 16, 14, 12, ?","media":{},"options":["10","9","8","11"],"correct":"10","explanation":"Her sayı bir öncekinden 2 azalıyor. 12 - 2 = 10.","qtype":"mcq","world":"zeka"},{"id":"MO-008","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"50, 45, 40, 35, 30, ?","media":{},"options":["20","26","24","25"],"correct":"25","explanation":"Her sayı bir öncekinden 5 azalıyor. 30 - 5 = 25.","qtype":"mcq","world":"zeka"},{"id":"MO-009","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":1,"text":"Sayı örüntüsünde soru işaretinin yerine hangi sayı gelmelidir?","visual":"100, 90, 80, 70, 60, ?","media":{},"options":["50","49","51","40"],"correct":"50","explanation":"Her sayı bir öncekinden 10 azalıyor. 60 - 10 = 50.","qtype":"mcq","world":"zeka"},{"id":"MO-010","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":2,"text":"Örüntüde sıradaki sayı hangisidir?","visual":"1, 2, 4, 5, 7, ?","media":{},"options":["7","8","9","10"],"correct":"8","explanation":"Sayılar sırayla +1, +2, +1, +2 diye gidiyor. Sıradaki artış +1 olduğu için 7 + 1 = 8.","qtype":"mcq","world":"zeka"},{"id":"MO-011","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":2,"text":"Örüntüde sıradaki sayı hangisidir?","visual":"2, 3, 6, 7, 10, ?","media":{},"options":["13","12","11","10"],"correct":"11","explanation":"Sayılar sırayla +1, +3, +1, +3 diye gidiyor. Sıradaki artış +1 olduğu için 10 + 1 = 11.","qtype":"mcq","world":"zeka"},{"id":"MO-012","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":2,"text":"Örüntüde sıradaki sayı hangisidir?","visual":"0, 2, 3, 5, 6, ?","media":{},"options":["9","8","10","7"],"correct":"8","explanation":"Sayılar sırayla +2, +1, +2, +1 diye gidiyor. Sıradaki artış +2 olduğu için 6 + 2 = 8.","qtype":"mcq","world":"zeka"},{"id":"MO-013","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":2,"text":"Örüntüde sıradaki sayı hangisidir?","visual":"5, 7, 10, 12, 15, ?","media":{},"options":["19","18","17","16"],"correct":"17","explanation":"Sayılar sırayla +2, +3, +2, +3 diye gidiyor. Sıradaki artış +2 olduğu için 15 + 2 = 17.","qtype":"mcq","world":"zeka"},{"id":"MO-014","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Her sayı bir öncekiyle ilişkili. Soru işareti kaçtır?","visual":"1, 2, 4, 8, ?","media":{},"options":["12","14","18","16"],"correct":"16","explanation":"Her sayı bir öncekinin 2 katı. 8'nin 2 katı 16 eder.","qtype":"mcq","world":"zeka"},{"id":"MO-015","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Her sayı bir öncekiyle ilişkili. Soru işareti kaçtır?","visual":"2, 4, 8, 16, ?","media":{},"options":["30","32","20","34"],"correct":"32","explanation":"Her sayı bir öncekinin 2 katı. 16'nin 2 katı 32 eder.","qtype":"mcq","world":"zeka"},{"id":"MO-016","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Her sayı bir öncekiyle ilişkili. Soru işareti kaçtır?","visual":"3, 6, 12, 24, ?","media":{},"options":["28","50","48","46"],"correct":"48","explanation":"Her sayı bir öncekinin 2 katı. 24'nin 2 katı 48 eder.","qtype":"mcq","world":"zeka"},{"id":"MO-017","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Her sayı kendinden önceki iki sayının toplamıdır. Soru işareti kaçtır?","visual":"1, 2, 3, 5, 8, ?","media":{},"options":["13","14","11","12"],"correct":"13","explanation":"5 + 8 = 13. Her sayı, kendinden önceki iki sayının toplamı.","qtype":"mcq","world":"zeka"},{"id":"MO-018","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Örüntüde sıradaki sayı kaçtır?","visual":"1, 2, 4, 7, 11, ?","media":{},"options":["15","14","16","17"],"correct":"16","explanation":"Artışlar 1, 2, 3, 4, 5 diye büyüyor. 11 + 5 = 16.","qtype":"mcq","world":"zeka"},{"id":"MO-019","category":"mantik_oruntu","subskill":"sayisal_oruntu","grade":2,"difficulty":3,"text":"Dikkatli bak: iki örüntü iç içe. Soru işareti kaçtır?","visual":"1, 10, 2, 20, 3, ?","media":{},"options":["4","30","20","40"],"correct":"30","explanation":"Tek sıradakiler 1, 2, 3 diye; çift sıradakiler 10, 20, 30 diye gidiyor. Sıradaki 30.","qtype":"mcq","world":"zeka"},{"id":"MO-020","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":1,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🔴 🔵 🔴 🔵 🔴 ❓","media":{},"options":["🔵","🚗","🍀","🔴"],"correct":"🔵","explanation":"Örüntü 🔴 🔵 🔴 🔵 diye tekrar ediyor. Sırada 🔴 var. Ondan sonra 🔵 gelir.","qtype":"mcq","world":"zeka"},{"id":"MO-021","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":1,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🐱 🐶 🐱 🐶 🐱 ❓","media":{},"options":["🐱","🐶","🚗","🍀"],"correct":"🐶","explanation":"Örüntü 🐱 🐶 🐱 🐶 diye tekrar ediyor. Sırada 🐱 var. Ondan sonra 🐶 gelir.","qtype":"mcq","world":"zeka"},{"id":"MO-022","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":1,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🌞 🌞 🌙 🌞 🌞 ❓","media":{},"options":["🌞","🍀","🚗","🌙"],"correct":"🌙","explanation":"Örüntü iki 🌞, bir 🌙 diye tekrar ediyor. Şimdi sıra 🌙'de.","qtype":"mcq","world":"zeka"},{"id":"MO-023","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":1,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🍎 🍎 🍌 🍎 🍎 ❓","media":{},"options":["🚗","🍌","🍀","🍎"],"correct":"🍌","explanation":"Örüntü iki 🍎, bir 🍌 diye tekrar ediyor. Şimdi sıra 🍌'de.","qtype":"mcq","world":"zeka"},{"id":"MO-024","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🔴 🔵 🟢 🔴 🔵 ❓","media":{},"options":["🚗","🔵","🔴","🟢"],"correct":"🟢","explanation":"Üçlü grup 🔴 🔵 🟢 sürekli tekrar ediyor; 🔴 ve 🔵'den sonra 🟢 gelir.","qtype":"mcq","world":"zeka"},{"id":"MO-025","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🐱 🐶 🐰 🐱 🐶 ❓","media":{},"options":["🐱","🐶","🚗","🐰"],"correct":"🐰","explanation":"Üçlü grup 🐱 🐶 🐰 sürekli tekrar ediyor; 🐱 ve 🐶'den sonra 🐰 gelir.","qtype":"mcq","world":"zeka"},{"id":"MO-026","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"⭐ ⭐ ❤️ ❤️ ⭐ ❓","media":{},"options":["⭐","🍀","❤️","🚗"],"correct":"⭐","explanation":"İkişerli tekrar ediyor: ⭐⭐ ❤️❤️ ⭐⭐... Şimdi yeni bir ⭐ grubu başlıyor.","qtype":"mcq","world":"zeka"},{"id":"MO-027","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Hangi şekil soru işaretinin yerine gelir?","visual":"🟩 🟨 🟨 🟩 🟨 ❓","media":{},"options":["🟨","🍀","🟩","🚗"],"correct":"🟨","explanation":"Örüntü bir 🟩 ve iki 🟨 diye tekrar ediyor.","qtype":"mcq","world":"zeka"},{"id":"MO-028","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Soru işaretinin yerinde kaç yıldız olmalı?","visual":"⭐\n⭐⭐\n⭐⭐⭐\n❓","media":{},"options":["3 yıldız","6 yıldız","4 yıldız","5 yıldız"],"correct":"4 yıldız","explanation":"Her satırda 1 yıldız artıyor. 3 + 1 = 4 yıldız.","qtype":"mcq","world":"zeka"},{"id":"MO-029","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Soru işaretinin yerinde kaç yıldız olmalı?","visual":"⭐⭐\n⭐⭐⭐⭐\n⭐⭐⭐⭐⭐⭐\n❓","media":{},"options":["7 yıldız","10 yıldız","8 yıldız","9 yıldız"],"correct":"8 yıldız","explanation":"Her satırda 2 yıldız artıyor. 6 + 2 = 8 yıldız.","qtype":"mcq","world":"zeka"},{"id":"MO-030","category":"mantik_oruntu","subskill":"sekil_oruntusu","grade":2,"difficulty":2,"text":"Soru işaretinin yerinde kaç yıldız olmalı?","visual":"⭐\n⭐⭐⭐\n⭐⭐⭐⭐⭐\n❓","media":{},"options":["6 yıldız","8 yıldız","7 yıldız","9 yıldız"],"correct":"7 yıldız","explanation":"Her satırda 2 yıldız artıyor. 5 + 2 = 7 yıldız.","qtype":"mcq","world":"zeka"},{"id":"MO-031","category":"mantik_oruntu","subskill":"mantiksal_siralama","grade":2,"difficulty":2,"text":"Ali, Ece'den uzundur. Ece, Can'dan uzundur. En kısa boylu kim?","visual":null,"media":{},"options":["Hepsi aynı","Ali","Can","Ece"],"correct":"Can","explanation":"Boy sırası: Ali > Ece > Can. En kısa olan Can'dır.","qtype":"mcq","world":"zeka"},{"id":"MO-032","category":"mantik_oruntu","subskill":"mantiksal_siralama","grade":2,"difficulty":2,"text":"Mavi kutu kırmızı kutudan ağır. Yeşil kutu mavi kutudan ağır. En hafif kutu hangisidir?","visual":null,"media":{},"options":["Yeşil","Bilinmez","Kırmızı","Mavi"],"correct":"Kırmızı","explanation":"Ağırlık sırası: Yeşil > Mavi > Kırmızı. En hafif kırmızı kutudur.","qtype":"mcq","world":"zeka"},{"id":"MO-033","category":"mantik_oruntu","subskill":"mantiksal_siralama","grade":2,"difficulty":2,"text":"Ayşe, Beren'in önünde sırada. Beren de Cem'in önünde. Sırada en arkada kim var?","visual":null,"media":{},"options":["Ayşe","Beren","Bilinmez","Cem"],"correct":"Cem","explanation":"Sıra: Ayşe, Beren, Cem. En arkada Cem var.","qtype":"mcq","world":"zeka"},{"id":"MO-034","category":"mantik_oruntu","subskill":"analoji","grade":2,"difficulty":1,"text":"Kuş uçar. Balık ne yapar?","visual":null,"media":{},"options":["Uçar","Yüzer","Öter","Koşar"],"correct":"Yüzer","explanation":"Kuş havada uçar, balık suda yüzer.","qtype":"mcq","world":"zeka"},{"id":"MO-035","category":"mantik_oruntu","subskill":"analoji","grade":2,"difficulty":1,"text":"Gündüz ile gece birbirinin zıttıdır. Sıcak kelimesinin zıttı nedir?","visual":null,"media":{},"options":["Yaz","Soğuk","Güneş","Ilık"],"correct":"Soğuk","explanation":"Sıcağın zıttı soğuktur.","qtype":"mcq","world":"zeka"},{"id":"MO-036","category":"mantik_oruntu","subskill":"analoji","grade":2,"difficulty":2,"text":"Arı ile bal gibi, inek ile ...?","visual":null,"media":{},"options":["Ahır","Süt","Ot","Çan"],"correct":"Süt","explanation":"Arı bal yapar, inek de süt verir.","qtype":"mcq","world":"zeka"},{"id":"MO-037","category":"mantik_oruntu","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Hangisi diğerlerinden farklıdır?  Elma, armut, havuç, muz","visual":null,"media":{},"options":["Armut","Muz","Havuç","Elma"],"correct":"Havuç","explanation":"Elma, armut ve muz meyvedir. Havuç ise bir sebzedir.","qtype":"mcq","world":"zeka"},{"id":"MO-038","category":"mantik_oruntu","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Hangisi diğerlerinden farklıdır?  Kedi, köpek, kuş, at","visual":null,"media":{},"options":["At","Kuş","Köpek","Kedi"],"correct":"Kuş","explanation":"Kedi, köpek ve at dört ayaklıdır. Kuş iki ayaklıdır ve kanatları vardır.","qtype":"mcq","world":"zeka"},{"id":"MO-039","category":"mantik_oruntu","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Hangisi diğerlerinden farklıdır?  Masa, sandalye, dolap, yağmur","visual":null,"media":{},"options":["Dolap","Masa","Sandalye","Yağmur"],"correct":"Yağmur","explanation":"Masa, sandalye ve dolap eşyadır. Yağmur ise bir hava olayıdır.","qtype":"mcq","world":"zeka"},{"id":"MO-040","category":"mantik_oruntu","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Hangisi diğerlerinden farklıdır?  Pazartesi, Salı, Mart, Cuma","visual":null,"media":{},"options":["Salı","Pazartesi","Cuma","Mart"],"correct":"Mart","explanation":"Diğerleri haftanın günü; Mart ise yılın aylarından biri.","qtype":"mcq","world":"zeka"},{"id":"MO-041","category":"mantik_oruntu","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Hangi şeklin hiç köşesi yoktur?","visual":null,"media":{},"options":["Daire","Dikdörtgen","Üçgen","Kare"],"correct":"Daire","explanation":"Üçgenin 3, karenin ve dikdörtgenin 4 köşesi vardır. Dairenin köşesi yoktur.","qtype":"mcq","world":"zeka"},{"id":"MO-042","category":"mantik_oruntu","subskill":"sayisal_mantik","grade":2,"difficulty":2,"text":"5'ten büyük, 8'den küçük ve çift olan sayı hangisidir?","visual":null,"media":{},"options":["9","5","7","6"],"correct":"6","explanation":"5'ten büyük ve 8'den küçük sayılar 6 ve 7'dir. Bunlardan çift olan 6'dır.","qtype":"mcq","world":"zeka"},{"id":"MO-043","category":"mantik_oruntu","subskill":"sayisal_mantik","grade":2,"difficulty":2,"text":"Tüm kuşların kanadı vardır. Serçe bir kuştur. Bu durumda doğru olan hangisidir?","visual":null,"media":{},"options":["Serçe balıktır","Serçenin kanadı vardır","Serçenin dört ayağı vardır","Serçe yüzer"],"correct":"Serçenin kanadı vardır","explanation":"Tüm kuşların kanadı varsa, bir kuş olan serçenin de kanadı vardır.","qtype":"mcq","world":"zeka"},{"id":"GA-001","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"🐱 🐱 🐶 🐱 🐱 🐱","media":{},"options":["1. sıra","6. sıra","5. sıra","3. sıra"],"correct":"3. sıra","explanation":"Sıradaki simgelerin hepsi 🐱, yalnızca 3. sıradaki 🐶.","qtype":"mcq","world":"zeka"},{"id":"GA-002","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"🔺 🔺 🔺 🔺 🔻 🔺","media":{},"options":["1. sıra","3. sıra","5. sıra","2. sıra"],"correct":"5. sıra","explanation":"Sıradaki simgelerin hepsi 🔺, yalnızca 5. sıradaki 🔻.","qtype":"mcq","world":"zeka"},{"id":"GA-003","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":1,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"🌞 🌙 🌞 🌞 🌞 🌞","media":{},"options":["2. sıra","4. sıra","6. sıra","3. sıra"],"correct":"2. sıra","explanation":"Sıradaki simgelerin hepsi 🌞, yalnızca 2. sıradaki 🌙.","qtype":"mcq","world":"zeka"},{"id":"GA-004","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":2,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"⬆️ ⬆️ ⬆️ ⬇️ ⬆️ ⬆️","media":{},"options":["6. sıra","4. sıra","3. sıra","2. sıra"],"correct":"4. sıra","explanation":"Sıradaki simgelerin hepsi ⬆️, yalnızca 4. sıradaki ⬇️.","qtype":"mcq","world":"zeka"},{"id":"GA-005","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":2,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"🍅 🍎 🍎 🍎 🍎 🍎","media":{},"options":["2. sıra","5. sıra","1. sıra","4. sıra"],"correct":"1. sıra","explanation":"Sıradaki simgelerin hepsi 🍎, yalnızca 1. sıradaki 🍅.","qtype":"mcq","world":"zeka"},{"id":"GA-006","category":"gorsel_algi","subskill":"farkli_olani_bul","grade":2,"difficulty":2,"text":"Soldan başlayarak say. Farklı olan kaçıncı sırada?","visual":"🔵 🔵 🔵 🔵 🔵 🟣","media":{},"options":["6. sıra","5. sıra","4. sıra","2. sıra"],"correct":"6. sıra","explanation":"Sıradaki simgelerin hepsi 🔵, yalnızca 6. sıradaki 🟣.","qtype":"mcq","world":"zeka"},{"id":"GA-007","category":"gorsel_algi","subskill":"dikkatli_sayma","grade":2,"difficulty":1,"text":"Aşağıda kaç tane 🍎 var?","visual":"🍎 🍌 🍎 🍇 🍎 🍌","media":{},"options":["5","3","2","4"],"correct":"3","explanation":"Her 🍎'i birer birer sayınca toplam 3 tane buluruz.","qtype":"mcq","world":"zeka"},{"id":"GA-008","category":"gorsel_algi","subskill":"dikkatli_sayma","grade":2,"difficulty":2,"text":"Aşağıda kaç tane 🐟 var?","visual":"🐟 🐟 🐙 🐟 🐙 🐟 🐟","media":{},"options":["6","4","7","5"],"correct":"5","explanation":"Her 🐟'i birer birer sayınca toplam 5 tane buluruz.","qtype":"mcq","world":"zeka"},{"id":"GA-009","category":"gorsel_algi","subskill":"dikkatli_sayma","grade":2,"difficulty":2,"text":"Aşağıda kaç tane ⭐ var?","visual":"⭐ 🌙 ⭐ ⭐ 🌙 🌙 ⭐ ⭐","media":{},"options":["4","5","6","7"],"correct":"5","explanation":"Her ⭐'i birer birer sayınca toplam 5 tane buluruz.","qtype":"mcq","world":"zeka"},{"id":"GA-010","category":"gorsel_algi","subskill":"dikkatli_sayma","grade":2,"difficulty":3,"text":"Aşağıda kaç tane 🔴 var?","visual":"🔴 🔵 🔴 🔵 🔴 🔴 🔵 🔴 🔵","media":{},"options":["6","5","7","4"],"correct":"5","explanation":"Her 🔴'i birer birer sayınca toplam 5 tane buluruz.","qtype":"mcq","world":"zeka"},{"id":"GA-011","category":"gorsel_algi","subskill":"dikkatli_sayma","grade":2,"difficulty":3,"text":"Aşağıda kaç tane 🚗 var?","visual":"🚗 🚌 🚗 🚲 🚗 🚌 🚲 🚗 🚗 🚌","media":{},"options":["6","4","5","7"],"correct":"5","explanation":"Her 🚗'i birer birer sayınca toplam 5 tane buluruz.","qtype":"mcq","world":"zeka"},{"id":"GA-012","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":1,"text":"⬆️ oku saat yönünde çeyrek tur (sağa dönmek) yaparsa hangi yöne bakar?","visual":"⬆️","media":{},"options":["➡️","⬇️","⬆️","⬅️"],"correct":"➡️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ➡️.","qtype":"mcq","world":"zeka"},{"id":"GA-013","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":1,"text":"➡️ oku saat yönünün tersine çeyrek tur (sola dönmek) yaparsa hangi yöne bakar?","visual":"➡️","media":{},"options":["⬅️","➡️","⬆️","⬇️"],"correct":"⬆️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ⬆️.","qtype":"mcq","world":"zeka"},{"id":"GA-014","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":2,"text":"⬇️ oku yarım tur (arkanı dönmek) yaparsa hangi yöne bakar?","visual":"⬇️","media":{},"options":["➡️","⬆️","⬇️","⬅️"],"correct":"⬆️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ⬆️.","qtype":"mcq","world":"zeka"},{"id":"GA-015","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":1,"text":"⬅️ oku saat yönünde çeyrek tur (sağa dönmek) yaparsa hangi yöne bakar?","visual":"⬅️","media":{},"options":["⬆️","⬅️","⬇️","➡️"],"correct":"⬆️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ⬆️.","qtype":"mcq","world":"zeka"},{"id":"GA-016","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":2,"text":"⬆️ oku saat yönünün tersine çeyrek tur (sola dönmek) yaparsa hangi yöne bakar?","visual":"⬆️","media":{},"options":["⬆️","➡️","⬇️","⬅️"],"correct":"⬅️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ⬅️.","qtype":"mcq","world":"zeka"},{"id":"GA-017","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":2,"text":"⬇️ oku saat yönünün tersine çeyrek tur (sola dönmek) yaparsa hangi yöne bakar?","visual":"⬇️","media":{},"options":["⬆️","⬅️","➡️","⬇️"],"correct":"➡️","explanation":"Ok yön değiştirirken saat yönünde sıra: ⬆️ → ➡️ → ⬇️ → ⬅️. Doğru cevap ➡️.","qtype":"mcq","world":"zeka"},{"id":"GA-018","category":"gorsel_algi","subskill":"sira_konum","grade":2,"difficulty":1,"text":"Soldan sayınca 3. sıradaki hangisidir?","visual":"🟥 🟦 🟩 🟨 🟪","media":{},"options":["🟥","🟨","🟦","🟩"],"correct":"🟩","explanation":"Soldan başlayıp 3'e kadar sayarsak 🟩'e ulaşırız.","qtype":"mcq","world":"zeka"},{"id":"GA-019","category":"gorsel_algi","subskill":"sira_konum","grade":2,"difficulty":1,"text":"Sağdan sayınca 2. sıradaki hangisidir?","visual":"🍎 🍌 🍇 🍓 🍊","media":{},"options":["🍎","🍇","🍓","🍌"],"correct":"🍓","explanation":"Sağdan başlayıp 2'e kadar sayarsak 🍓'e ulaşırız.","qtype":"mcq","world":"zeka"},{"id":"GA-020","category":"gorsel_algi","subskill":"sira_konum","grade":2,"difficulty":2,"text":"Soldan sayınca 5. sıradaki hangisidir?","visual":"🐱 🐶 🐰 🐸 🐼","media":{},"options":["🐼","🐱","🐶","🐰"],"correct":"🐼","explanation":"Soldan başlayıp 5'e kadar sayarsak 🐼'e ulaşırız.","qtype":"mcq","world":"zeka"},{"id":"GA-021","category":"gorsel_algi","subskill":"sira_konum","grade":2,"difficulty":2,"text":"Sağdan sayınca 4. sıradaki hangisidir?","visual":"🚗 🚌 🚲 🚂 ✈️","media":{},"options":["🚌","🚂","🚲","🚗"],"correct":"🚌","explanation":"Sağdan başlayıp 4'e kadar sayarsak 🚌'e ulaşırız.","qtype":"mcq","world":"zeka"},{"id":"GA-022","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":1,"text":"🍌 hangi köşede?","visual":"🍎⬜\n⬜🍌","media":{},"options":["Sağ üst","Sol alt","Sağ alt","Sol üst"],"correct":"Sağ alt","explanation":"Üstte 🍎 solda, altta 🍌 sağda. Yani 🍌 sağ alt köşede.","qtype":"mcq","world":"zeka"},{"id":"GA-023","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":1,"text":"⭐ hangi köşede?","visual":"🌙⬜\n⭐⬜","media":{},"options":["Sol üst","Sağ üst","Sol alt","Sağ alt"],"correct":"Sol alt","explanation":"⭐ alt satırın solunda; yani sol alt köşede.","qtype":"mcq","world":"zeka"},{"id":"GA-024","category":"gorsel_algi","subskill":"uzamsal_dusunme","grade":2,"difficulty":2,"text":"Kırmızı, mavinin solunda. Yeşil, mavinin sağında. Ortadaki hangisi?","visual":"🟥 🟦 🟩","media":{},"options":["Yeşil","Sarı","Mavi","Kırmızı"],"correct":"Mavi","explanation":"Soldan sağa sıralama: kırmızı, mavi, yeşil. Ortada mavi var.","qtype":"mcq","world":"zeka"},{"id":"GA-025","category":"gorsel_algi","subskill":"parca_butun","grade":2,"difficulty":1,"text":"İki yarım daireyi birleştirirsek hangi şekil olur?","visual":null,"media":{},"options":["Kare","Yıldız","Üçgen","Daire"],"correct":"Daire","explanation":"İki yarım daire tam bir daire yapar.","qtype":"mcq","world":"zeka"},{"id":"GA-026","category":"gorsel_algi","subskill":"parca_butun","grade":2,"difficulty":2,"text":"Bir kareyi köşeden köşeye ortadan kesersek ortaya hangi şekiller çıkar?","visual":null,"media":{},"options":["İki üçgen","İki daire","İki kare","Dört çizgi"],"correct":"İki üçgen","explanation":"Karenin köşegeni onu iki eş üçgene böler.","qtype":"mcq","world":"zeka"},{"id":"GA-027","category":"gorsel_algi","subskill":"parca_butun","grade":2,"difficulty":2,"text":"İki tane aynı üçgeni uzun kenarlarından birleştirirsek hangi şekil oluşabilir?","visual":null,"media":{},"options":["Kalp","Kare","Yıldız","Daire"],"correct":"Kare","explanation":"İki eş dik üçgen uzun kenarlarından birleşince kare olabilir.","qtype":"mcq","world":"zeka"},{"id":"GA-028","category":"gorsel_algi","subskill":"parca_butun","grade":2,"difficulty":1,"text":"Bir pizzayı 4 eşit parçaya böldük. 1 parçayı yedik. Kaç parça kaldı?","visual":"🍕","media":{},"options":["4","1","3","2"],"correct":"3","explanation":"4 parçadan 1'ini yersek 4 − 1 = 3 parça kalır.","qtype":"mcq","world":"zeka"},{"id":"GA-029","category":"gorsel_algi","subskill":"parca_butun","grade":2,"difficulty":3,"text":"Bir kare kâğıdı ortadan iki kere katlayıp açarsak kaç eşit parça (küçük kare) görürüz?","visual":null,"media":{},"options":["3","4","8","2"],"correct":"4","explanation":"Her katlama parçaları 2'ye böler: önce 2, sonra 4 parça olur.","qtype":"mcq","world":"zeka"},{"id":"GA-030","category":"gorsel_algi","subskill":"ayna","grade":2,"difficulty":2,"text":"➡️ okunun ayna görüntüsü (sağ-sol çevrilmiş hali) hangisidir?","visual":"➡️ | ?","media":{},"options":["⬇️","⬅️","⬆️","➡️"],"correct":"⬅️","explanation":"Ayna soldan sağa çevirir; sağa bakan ok sola bakıyor gibi görünür.","qtype":"mcq","world":"zeka"},{"id":"HD-001","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":1,"text":"Hangisi ekranda vardı?","visual":null,"media":{"memory":{"items":"🍍 🍉 🍌","seconds":6}},"options":["🍓","🍒","🍌","🍊"],"correct":"🍌","explanation":"Gösterilen simgelerden biri 🍌 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-002","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":1,"text":"Hangisi ekranda YOKTU?","visual":null,"media":{"memory":{"items":"🐶 🐼 🐰","seconds":6}},"options":["🐰","🐼","🐵","🐶"],"correct":"🐵","explanation":"Ekranda 🐵 yoktu; diğerlerinin hepsi gösterilmişti.","qtype":"mcq","world":"hafiza"},{"id":"HD-003","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":1,"text":"En başta hangisi gösterildi?","visual":null,"media":{"memory":{"items":"🚀 🚌 ⛵","seconds":6}},"options":["🚌","🚂","🚲","🚀"],"correct":"🚀","explanation":"İlk gösterilen 🚀 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-004","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":1,"text":"En sonda hangisi gösterildi?","visual":null,"media":{"memory":{"items":"🪐 ☀️ ⭐","seconds":6}},"options":["☀️","⭐","🪐","☄️"],"correct":"⭐","explanation":"Son gösterilen ⭐ idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-005","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":2,"text":"Ekranda kaç tane ⚽ vardı?","visual":null,"media":{"memory":{"items":"⚽ 🎨 ⚽ 🔑","seconds":7}},"options":["4","1","2","3"],"correct":"2","explanation":"Gösterilen sırada ⚽ toplam 2 kez vardı.","qtype":"mcq","world":"hafiza"},{"id":"HD-006","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":2,"text":"Hangisi ekranda vardı?","visual":null,"media":{"memory":{"items":"🍒 🍎 🍍 🍉","seconds":7}},"options":["🍌","🍍","🍊","🍇"],"correct":"🍍","explanation":"Gösterilen simgelerden biri 🍍 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-007","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":2,"text":"Hangisi ekranda YOKTU?","visual":null,"media":{"memory":{"items":"🐧 🐼 🦁 🐶","seconds":7}},"options":["🐰","🐼","🐶","🐧"],"correct":"🐰","explanation":"Ekranda 🐰 yoktu; diğerlerinin hepsi gösterilmişti.","qtype":"mcq","world":"hafiza"},{"id":"HD-008","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":2,"text":"İkinci sırada hangisi gösterildi?","visual":null,"media":{"memory":{"items":"🚁 ⛵ ✈️ 🚗","seconds":7}},"options":["🚌","🚀","⛵","✈️"],"correct":"⛵","explanation":"Soldan ikinci gösterilen ⛵ idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-009","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":2,"text":"En başta hangisi gösterildi?","visual":null,"media":{"memory":{"items":"👽 🌙 🚀 ☄️","seconds":7}},"options":["☄️","👽","⭐","🪐"],"correct":"👽","explanation":"İlk gösterilen 👽 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-010","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":2,"text":"Hangisi ekranda vardı?","visual":null,"media":{"memory":{"items":"📚 🎨 🔑 🎁","seconds":7}},"options":["🧸","🔑","🎈","🎸"],"correct":"🔑","explanation":"Gösterilen simgelerden biri 🔑 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-011","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":3,"text":"En sonda hangisi gösterildi?","visual":null,"media":{"memory":{"items":"🍎 🍉 🍇 🍍 🍊","seconds":8}},"options":["🍊","🍎","🍍","🍇"],"correct":"🍊","explanation":"Son gösterilen 🍊 idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-012","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":3,"text":"Hangisi ekranda YOKTU?","visual":null,"media":{"memory":{"items":"🐱 🐰 🐸 🐧 🐼","seconds":8}},"options":["🐵","🐰","🐸","🐼"],"correct":"🐵","explanation":"Ekranda 🐵 yoktu; diğerlerinin hepsi gösterilmişti.","qtype":"mcq","world":"hafiza"},{"id":"HD-013","category":"hafiza_dikkat","subskill":"gorsel_hafiza","grade":2,"difficulty":3,"text":"Ekranda kaç tane 🚂 vardı?","visual":null,"media":{"memory":{"items":"🚂 🚌 🚂 ⛵ 🚂","seconds":8}},"options":["2","3","5","4"],"correct":"3","explanation":"Gösterilen sırada 🚂 toplam 3 kez vardı.","qtype":"mcq","world":"hafiza"},{"id":"HD-014","category":"hafiza_dikkat","subskill":"sirali_hafiza","grade":2,"difficulty":3,"text":"İkinci sırada hangisi gösterildi?","visual":null,"media":{"memory":{"items":"🚀 ⭐ 👽 🌍 🌙","seconds":8}},"options":["🪐","🚀","⭐","🌍"],"correct":"⭐","explanation":"Soldan ikinci gösterilen ⭐ idi.","qtype":"mcq","world":"hafiza"},{"id":"HD-015","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":1,"text":"Hangi sayı iki kez yazılmış?","visual":"3  7  5  7  2","media":{},"options":["3","5","7","2"],"correct":"7","explanation":"7 sayısı listede iki kere geçiyor.","qtype":"mcq","world":"hafiza"},{"id":"HD-016","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":1,"text":"Hangi sayı iki kez yazılmış?","visual":"9  4  1  4  6","media":{},"options":["9","4","1","6"],"correct":"4","explanation":"4 sayısı iki kez yazılmış.","qtype":"mcq","world":"hafiza"},{"id":"HD-017","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":2,"text":"Sadece 🔴 renkli topları say. Kaç tane?","visual":"🔴🔵🔴🟡🔴🔵🟡🔴","media":{},"options":["6","3","5","4"],"correct":"4","explanation":"Kırmızı toplar: 4 tane. Mavi ve sarı toplar sayılmaz.","qtype":"mcq","world":"hafiza"},{"id":"HD-018","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":2,"text":"Kaç tane 🌙 var? (⭐'ları sayma!)","visual":"⭐🌙⭐⭐🌙⭐🌙⭐","media":{},"options":["3","2","5","4"],"correct":"3","explanation":"Ay işaretleri: 3 tane.","qtype":"mcq","world":"hafiza"},{"id":"HD-019","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":2,"text":"Hangi harf bu listede iki kez yazılmış?","visual":"A  M  K  S  M","media":{},"options":["K","S","M","A"],"correct":"M","explanation":"M harfi iki kez geçiyor.","qtype":"mcq","world":"hafiza"},{"id":"HD-020","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":3,"text":"Aşağıdaki sıralamada hangi simge yok? (🐱 🐶 🐰 🐸)","visual":"🐸 🐰 🐶 🐱","media":{},"options":["🐸","🐼","🐱","🐰"],"correct":"🐼","explanation":"Listede 🐱 🐶 🐰 🐸 var; 🐼 yok.","qtype":"mcq","world":"hafiza"},{"id":"HD-021","category":"hafiza_dikkat","subskill":"dikkat","grade":2,"difficulty":3,"text":"Satırda yan yana iki aynı simge hangisidir?","visual":"🔴 🔵 🔵 🟢 🔴 🟡","media":{},"options":["🟢🟢","🔵🔵","🟡🟡","🔴🔴"],"correct":"🔵🔵","explanation":"Yan yana duran iki mavi daire var.","qtype":"mcq","world":"hafiza"},{"id":"PC-001","category":"problem_cozme","subskill":"toplama_cikarma","grade":2,"difficulty":1,"text":"Ayşe'nin 5 elması var. Annesi 4 elma daha verdi. Ayşe'nin kaç elması oldu?","visual":null,"media":{},"options":["1","8","9","10"],"correct":"9","explanation":"5 + 4 = 9 elma.","qtype":"mcq","world":"kesif"},{"id":"PC-002","category":"problem_cozme","subskill":"toplama_cikarma","grade":2,"difficulty":1,"text":"Can'ın 12 bilyesi vardı. 5 tanesini arkadaşına verdi. Kaç bilyesi kaldı?","visual":null,"media":{},"options":["8","6","7","17"],"correct":"7","explanation":"12 − 5 = 7 bilye kaldı.","qtype":"mcq","world":"kesif"},{"id":"PC-003","category":"problem_cozme","subskill":"carpma_hazirlik","grade":2,"difficulty":1,"text":"Bir kutuda 4 kalem var. 3 kutuda kaç kalem olur?","visual":null,"media":{},"options":["9","16","7","12"],"correct":"12","explanation":"4 + 4 + 4 = 12 kalem.","qtype":"mcq","world":"kesif"},{"id":"PC-004","category":"problem_cozme","subskill":"paylasim","grade":2,"difficulty":1,"text":"12 şekeri 3 arkadaşa eşit paylaştırırsan her biri kaç şeker alır?","visual":null,"media":{},"options":["9","6","4","3"],"correct":"4","explanation":"12 şekeri 3 kişiye dağıtınca herkese 4 şeker düşer: 4 + 4 + 4 = 12.","qtype":"mcq","world":"kesif"},{"id":"PC-005","category":"problem_cozme","subskill":"kombinasyon","grade":2,"difficulty":3,"text":"2 farklı tişörtün ve 3 farklı pantolonun var. Kaç farklı kombin yapabilirsin?","visual":null,"media":{},"options":["5","3","6","2"],"correct":"6","explanation":"Her tişörtü 3 pantolonla giyebilirsin: 3 + 3 = 6 kombin.","qtype":"mcq","world":"kesif"},{"id":"PC-006","category":"problem_cozme","subskill":"bilinmeyen","grade":2,"difficulty":2,"text":"Bir sayıya 6 ekleyince 15 oluyor. Bu sayı kaçtır?","visual":null,"media":{},"options":["21","8","10","9"],"correct":"9","explanation":"15'ten 6 çıkarırsak sayıyı buluruz: 15 − 6 = 9.","qtype":"mcq","world":"kesif"},{"id":"PC-007","category":"problem_cozme","subskill":"bilinmeyen","grade":2,"difficulty":2,"text":"Bir sayının iki katı 14'tür. Bu sayı kaçtır?","visual":null,"media":{},"options":["12","7","28","6"],"correct":"7","explanation":"7 + 7 = 14 olduğu için sayı 7'dir.","qtype":"mcq","world":"kesif"},{"id":"PC-008","category":"problem_cozme","subskill":"zaman","grade":2,"difficulty":1,"text":"Saat 3'ü gösteriyor. 2 saat sonra saat kaç olur?","visual":null,"media":{},"options":["5","1","6","4"],"correct":"5","explanation":"3 + 2 = 5. Saat 5 olur.","qtype":"mcq","world":"kesif"},{"id":"PC-009","category":"problem_cozme","subskill":"zaman","grade":2,"difficulty":1,"text":"Bugün Pazartesi. 3 gün sonra hangi gün olur?","visual":null,"media":{},"options":["Perşembe","Salı","Çarşamba","Cuma"],"correct":"Perşembe","explanation":"Salı, Çarşamba, Perşembe diye sayarsak 3 gün sonra Perşembe olur.","qtype":"mcq","world":"kesif"},{"id":"PC-010","category":"problem_cozme","subskill":"para","grade":2,"difficulty":2,"text":"5 TL'm var. 2 TL'lik sakız ve 1 TL'lik bonibon aldım. Kaç TL'm kaldı?","visual":null,"media":{},"options":["4","2","3","1"],"correct":"2","explanation":"2 + 1 = 3 TL harcadım. 5 − 3 = 2 TL kaldı.","qtype":"mcq","world":"kesif"},{"id":"PC-011","category":"problem_cozme","subskill":"denge","grade":2,"difficulty":2,"text":"1 elma 2 kirazı dengeler. 3 elma kaç kirazı dengeler?","visual":null,"media":{},"options":["5","6","8","3"],"correct":"6","explanation":"Her elma 2 kiraz ediyor: 2 + 2 + 2 = 6 kiraz.","qtype":"mcq","world":"kesif"},{"id":"PC-012","category":"problem_cozme","subskill":"toplama_cikarma","grade":2,"difficulty":1,"text":"Bir kutuda 10 top var. 4 tanesi kırmızı, geri kalanı mavi. Kaç top mavi?","visual":null,"media":{},"options":["4","14","5","6"],"correct":"6","explanation":"10 − 4 = 6 mavi top.","qtype":"mcq","world":"kesif"},{"id":"PC-013","category":"problem_cozme","subskill":"farkli_yollar","grade":2,"difficulty":2,"text":"Aşağıdakilerden hangisinin sonucu 10 ETMEZ?","visual":null,"media":{},"options":["5 + 4","6 + 4","8 + 2","7 + 3"],"correct":"5 + 4","explanation":"5 + 4 = 9'dur. Diğerlerinin hepsi 10 eder.","qtype":"mcq","world":"kesif"},{"id":"PC-014","category":"problem_cozme","subskill":"farkli_yollar","grade":2,"difficulty":2,"text":"Hangi toplamın sonucu en büyüktür?","visual":null,"media":{},"options":["5 + 8","6 + 5","4 + 7","3 + 9"],"correct":"5 + 8","explanation":"Sonuçlar: 13, 12, 11, 11. En büyük 5 + 8 = 13.","qtype":"mcq","world":"kesif"},{"id":"PC-015","category":"problem_cozme","subskill":"yas","grade":2,"difficulty":2,"text":"Ali, Ece'den 3 yaş büyüktür. Ece 6 yaşındadır. Ali kaç yaşındadır?","visual":null,"media":{},"options":["10","8","3","9"],"correct":"9","explanation":"6 + 3 = 9 yaşında.","qtype":"mcq","world":"kesif"},{"id":"PC-016","category":"problem_cozme","subskill":"coklu_adim","grade":2,"difficulty":2,"text":"Bahçede 8 kuş vardı. 3'ü uçup gitti, sonra 2 yeni kuş geldi. Şimdi kaç kuş var?","visual":null,"media":{},"options":["7","9","6","13"],"correct":"7","explanation":"8 − 3 = 5, sonra 5 + 2 = 7 kuş.","qtype":"mcq","world":"kesif"},{"id":"PC-017","category":"problem_cozme","subskill":"paylasim","grade":2,"difficulty":2,"text":"Bir kitap 20 sayfa. Her gün 5 sayfa okursan kitabı kaç günde bitirirsin?","visual":null,"media":{},"options":["15","5","3","4"],"correct":"4","explanation":"5 + 5 + 5 + 5 = 20 olduğu için 4 günde biter.","qtype":"mcq","world":"kesif"},{"id":"PC-018","category":"problem_cozme","subskill":"carpma_hazirlik","grade":2,"difficulty":1,"text":"Dolapta 6 çift ayakkabı var. Toplam kaç ayakkabı vardır?","visual":null,"media":{},"options":["8","6","10","12"],"correct":"12","explanation":"Her çiftte 2 ayakkabı var: 6 çift için 12 ayakkabı.","qtype":"mcq","world":"kesif"},{"id":"PC-019","category":"problem_cozme","subskill":"carpma_hazirlik","grade":2,"difficulty":2,"text":"Bir örümceğin 8 bacağı var. 2 örümceğin toplam kaç bacağı vardır?","visual":null,"media":{},"options":["18","10","8","16"],"correct":"16","explanation":"8 + 8 = 16 bacak.","qtype":"mcq","world":"kesif"},{"id":"PC-020","category":"problem_cozme","subskill":"bilinmeyen","grade":2,"difficulty":3,"text":"Bir sayı düşündüm. Ona 3 ekleyip sonra 2 çıkarınca 10 buldum. Düşündüğüm sayı kaç?","visual":null,"media":{},"options":["9","10","11","15"],"correct":"9","explanation":"+3 ve −2 yapınca sayı 1 artar. Sonuç 10 ise sayı 9'dur. Kontrol: 9 + 3 − 2 = 10.","qtype":"mcq","world":"kesif"},{"id":"PC-021","category":"problem_cozme","subskill":"bilinmeyen","grade":2,"difficulty":2,"text":"Bir kutu + bir kutu = 10 ve kutular aynı sayıyı gösteriyor. Kutu kaçtır?","visual":"⬜ + ⬜ = 10","media":{},"options":["5","10","2","4"],"correct":"5","explanation":"5 + 5 = 10 olduğu için kutu 5'tir.","qtype":"mcq","world":"kesif"},{"id":"PC-022","category":"problem_cozme","subskill":"paylasim","grade":2,"difficulty":2,"text":"Merdiveni her adımda 2 basamak çıkarak 10 basamaklık merdivene kaç adımda çıkarsın?","visual":null,"media":{},"options":["2","10","5","8"],"correct":"5","explanation":"2 + 2 + 2 + 2 + 2 = 10. Yani 5 adım.","qtype":"mcq","world":"kesif"},{"id":"PC-023","category":"problem_cozme","subskill":"kombinasyon","grade":2,"difficulty":3,"text":"Elinde kırmızı, mavi, yeşil 3 boya var. Aynı anda 2 farklı boya seçersen kaç farklı ikili olur?","visual":null,"media":{},"options":["2","6","3","9"],"correct":"3","explanation":"Kırmızı-mavi, kırmızı-yeşil, mavi-yeşil olmak üzere 3 ikili var.","qtype":"mcq","world":"kesif"},{"id":"PC-024","category":"problem_cozme","subskill":"denge","grade":2,"difficulty":3,"text":"🍎 + 🍎 = 8 ise 🍎 + 🍎 + 🍎 kaç eder?","visual":"🍎 + 🍎 = 8","media":{},"options":["16","12","10","8"],"correct":"12","explanation":"İki elma 8 ise bir elma 4'tür. Üç elma 4 + 4 + 4 = 12.","qtype":"mcq","world":"kesif"},{"id":"PC-025","category":"problem_cozme","subskill":"farkli_yollar","grade":2,"difficulty":2,"text":"Defterde 7 resim çizdin: 3 tanesi hayvan, geri kalanı çiçek. Kaç çiçek çizdin?","visual":null,"media":{},"options":["3","5","10","4"],"correct":"4","explanation":"7 − 3 = 4 çiçek.","qtype":"mcq","world":"kesif"},{"id":"PC-026","category":"problem_cozme","subskill":"yaraticilik","grade":2,"difficulty":2,"text":"Bir kâğıt bardakla yapabileceğin en az 3 şeyi söyle.","visual":null,"media":{},"options":[],"correct":"","explanation":"Ebeveyn için not: 3 farklı kullanım (kalemlik, telefon, saksı...) 'doğru' sayılabilir. Amaç özgün düşünmeyi cesaretlendirmek.","qtype":"parent_task","world":"kesif"},{"id":"PC-027","category":"problem_cozme","subskill":"yaraticilik","grade":2,"difficulty":2,"text":"Sonucu 7 olan en az 3 farklı toplama veya çıkarma işlemi söyle.","visual":null,"media":{},"options":[],"correct":"","explanation":"Ebeveyn için not: 3+4, 5+2, 10−3, 8−1 gibi. En az 3 doğru farklı işlem varsa doğru kabul edilebilir.","qtype":"parent_task","world":"kesif"},{"id":"PC-028","category":"problem_cozme","subskill":"yaraticilik","grade":2,"difficulty":3,"text":"Başka bir gezegende yaşayan hayali bir canlı düşün. Kaç gözü var, ne yer, nerede yaşıyor? Anlat!","visual":null,"media":{},"options":[],"correct":"","explanation":"Ebeveyn için not: Doğru cevap yoktur; ayrıntı ve mantıklı bağlantı kurma becerisini gözlemleyin.","qtype":"parent_task","world":"kesif"},{"id":"MR-001","category":"muzik_ritim","subskill":"kalin_ince","grade":2,"difficulty":1,"text":"Dinle! Duyduğun ses kalın mı, ince mi?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C3"],"dur":1.2}]}},"options":["Kalın ses","İnce ses"],"correct":"Kalın ses","explanation":"Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses kalın ses.","qtype":"mcq","world":"muzik"},{"id":"MR-002","category":"muzik_ritim","subskill":"kalin_ince","grade":2,"difficulty":1,"text":"Dinle! Duyduğun ses kalın mı, ince mi?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C6"],"dur":1.2}]}},"options":["Kalın ses","İnce ses"],"correct":"İnce ses","explanation":"Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses i̇nce ses.","qtype":"mcq","world":"muzik"},{"id":"MR-003","category":"muzik_ritim","subskill":"kalin_ince","grade":2,"difficulty":1,"text":"Dinle! Duyduğun ses kalın mı, ince mi?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["G2"],"dur":1.2}]}},"options":["Kalın ses","İnce ses"],"correct":"Kalın ses","explanation":"Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses kalın ses.","qtype":"mcq","world":"muzik"},{"id":"MR-004","category":"muzik_ritim","subskill":"kalin_ince","grade":2,"difficulty":1,"text":"Dinle! Duyduğun ses kalın mı, ince mi?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["A5"],"dur":1.2}]}},"options":["Kalın ses","İnce ses"],"correct":"İnce ses","explanation":"Düşük (pes) sesler kalın, yüksek (tiz) sesler ince duyulur. Bu ses i̇nce ses.","qtype":"mcq","world":"muzik"},{"id":"MR-005","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":1,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","G4"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"İkinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. İkinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-006","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":1,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["A4","D4"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"Birinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. Birinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-007","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":1,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["E4","C5"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"İkinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. İkinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-008","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":2,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["F4","C4"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"Birinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. Birinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-009","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":2,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["B4","E4"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"Birinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. Birinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-010","category":"muzik_ritim","subskill":"ses_karsilastirma","grade":2,"difficulty":2,"text":"İki ses duyacaksın. Hangisi daha İNCE (yüksek)?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["D4","F4"],"dur":0.9}]}},"options":["Birinci ses","İkinci ses"],"correct":"İkinci ses","explanation":"İnce ses piyanoda sağa doğru, kalın ses sola doğru çalınır. İkinci ses daha ince, yani sağa daha yakın bir tuş.","qtype":"mcq","world":"muzik"},{"id":"MR-011","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":1,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,1,1,1]},{"type":"rhythm","beats":[1,1,1,1]}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki ritmi karşılaştırınca aynı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-012","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":1,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,0.5,0.5,1,1]},{"type":"rhythm","beats":[1,0.5,0.5,1,1]}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki ritmi karşılaştırınca aynı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-013","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":2,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,1,2]},{"type":"rhythm","beats":[1,1,1,1]}]}},"options":["Aynı","Farklı"],"correct":"Farklı","explanation":"İki ritmi karşılaştırınca farklı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-014","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":2,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[0.5,0.5,1,1,1]},{"type":"rhythm","beats":[0.5,1,0.5,1,1]}]}},"options":["Aynı","Farklı"],"correct":"Farklı","explanation":"İki ritmi karşılaştırınca farklı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-015","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":2,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,0.5,0.5,2]},{"type":"rhythm","beats":[1,0.5,0.5,2]}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki ritmi karşılaştırınca aynı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-016","category":"muzik_ritim","subskill":"ritim_ayirt","grade":2,"difficulty":2,"text":"İki ritim dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,1,0.5,0.5,1]},{"type":"rhythm","beats":[1,1,1,0.5,0.5]}]}},"options":["Aynı","Farklı"],"correct":"Farklı","explanation":"İki ritmi karşılaştırınca farklı olduğunu duyarız. Vuruşların aralığına dikkat et.","qtype":"mcq","world":"muzik"},{"id":"MR-017","category":"muzik_ritim","subskill":"ritim_tekrari","grade":2,"difficulty":1,"text":"Ritmi dinle, sonra ekrandaki davula dokunarak aynısını çal!","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,1,1,1]}]},"echo":{"beats":[1,1,1,1]}},"options":[],"correct":"1,1,1,1","explanation":"Ritimde 4 vuruş vardı. Uzun ve kısa vuruşların aralıklarını aynı tutmaya çalış.","qtype":"rhythm_echo","world":"muzik"},{"id":"MR-018","category":"muzik_ritim","subskill":"ritim_tekrari","grade":2,"difficulty":1,"text":"Ritmi dinle, sonra ekrandaki davula dokunarak aynısını çal!","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,1,2,1]}]},"echo":{"beats":[1,1,2,1]}},"options":[],"correct":"1,1,2,1","explanation":"Ritimde 4 vuruş vardı. Uzun ve kısa vuruşların aralıklarını aynı tutmaya çalış.","qtype":"rhythm_echo","world":"muzik"},{"id":"MR-019","category":"muzik_ritim","subskill":"ritim_tekrari","grade":2,"difficulty":2,"text":"Ritmi dinle, sonra ekrandaki davula dokunarak aynısını çal!","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,0.5,0.5,1,1]}]},"echo":{"beats":[1,0.5,0.5,1,1]}},"options":[],"correct":"1,0.5,0.5,1,1","explanation":"Ritimde 5 vuruş vardı. Uzun ve kısa vuruşların aralıklarını aynı tutmaya çalış.","qtype":"rhythm_echo","world":"muzik"},{"id":"MR-020","category":"muzik_ritim","subskill":"ritim_tekrari","grade":2,"difficulty":2,"text":"Ritmi dinle, sonra ekrandaki davula dokunarak aynısını çal!","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[0.5,0.5,1,1,1]}]},"echo":{"beats":[0.5,0.5,1,1,1]}},"options":[],"correct":"0.5,0.5,1,1,1","explanation":"Ritimde 5 vuruş vardı. Uzun ve kısa vuruşların aralıklarını aynı tutmaya çalış.","qtype":"rhythm_echo","world":"muzik"},{"id":"MR-021","category":"muzik_ritim","subskill":"ritim_tekrari","grade":2,"difficulty":3,"text":"Ritmi dinle, sonra ekrandaki davula dokunarak aynısını çal!","visual":null,"media":{"audio":{"clips":[{"type":"rhythm","beats":[1,0.5,0.5,0.5,0.5,1]}]},"echo":{"beats":[1,0.5,0.5,0.5,0.5,1]}},"options":[],"correct":"1,0.5,0.5,0.5,0.5,1","explanation":"Ritimde 6 vuruş vardı. Uzun ve kısa vuruşların aralıklarını aynı tutmaya çalış.","qtype":"rhythm_echo","world":"muzik"},{"id":"MR-022","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":1,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"C4","explanation":"Duyduğun ses Do notasıydı. Piyanoda Do tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-023","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":1,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["E4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"E4","explanation":"Duyduğun ses Mi notasıydı. Piyanoda Mi tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-024","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":1,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["G4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"G4","explanation":"Duyduğun ses Sol notasıydı. Piyanoda Sol tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-025","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":2,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["D4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"D4","explanation":"Duyduğun ses Re notasıydı. Piyanoda Re tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-026","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":2,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["F4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"F4","explanation":"Duyduğun ses Fa notasıydı. Piyanoda Fa tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-027","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":2,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["A4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"A4","explanation":"Duyduğun ses La notasıydı. Piyanoda La tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-028","category":"muzik_ritim","subskill":"nota_bulma","grade":2,"difficulty":3,"text":"Duyduğun sesi piyano klavyesinde bul ve bas!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["B4"],"dur":1.5}]},"keyboard":{"mode":"find"}},"options":[],"correct":"B4","explanation":"Duyduğun ses Si notasıydı. Piyanoda Si tuşuna basmalıydın.","qtype":"find_note","world":"muzik"},{"id":"MR-029","category":"muzik_ritim","subskill":"sarki_soyleme","grade":2,"difficulty":2,"text":"Bildiğin bir çocuk şarkısının ilk iki cümlesini söyle ya da mırıldan. Sonra ritmini alkışla!","visual":null,"media":{"parent_hint":"Cevabı mikrofonsuz, ebeveyn değerlendirir."},"options":[],"correct":"","explanation":"Ebeveyn için not: Ezgi ve ritmin tutarlılığını gözlemleyin; doğru/yanlış yerine 'tuttu / çalışılabilir' bakışı yeterlidir.","qtype":"parent_task","world":"muzik"},{"id":"MR-030","category":"muzik_ritim","subskill":"piyano_calma","grade":2,"difficulty":3,"text":"Piyanonda (veya gerçek piyanoda) Do notasından başlayarak Do-Re-Mi-Fa-Sol'u çal ve notaların adlarını söyle.","visual":null,"media":{"keyboard":{"mode":"free"}},"options":[],"correct":"","explanation":"Ebeveyn için not: Notalar sırayla ve doğru adlarla söylenirse doğru işaretleyin.","qtype":"parent_task","world":"muzik"},{"id":"IH-001","category":"isitsel_hafiza","subskill":"melodi_tekrari","grade":2,"difficulty":1,"text":"Melodiyi dinle ve klavyede aynı sırayla çal!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","E4","G4"],"dur":0.6}]},"keyboard":{"mode":"repeat","length":3}},"options":[],"correct":"C4,E4,G4","explanation":"Melodi Do-Mi-Sol notalarından oluşuyordu.","qtype":"melody_repeat","world":"muzik"},{"id":"IH-002","category":"isitsel_hafiza","subskill":"melodi_tekrari","grade":2,"difficulty":1,"text":"Melodiyi dinle ve klavyede aynı sırayla çal!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["G4","E4","C4"],"dur":0.6}]},"keyboard":{"mode":"repeat","length":3}},"options":[],"correct":"G4,E4,C4","explanation":"Melodi Sol-Mi-Do notalarından oluşuyordu.","qtype":"melody_repeat","world":"muzik"},{"id":"IH-003","category":"isitsel_hafiza","subskill":"melodi_tekrari","grade":2,"difficulty":2,"text":"Melodiyi dinle ve klavyede aynı sırayla çal!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","D4","E4","C4"],"dur":0.6}]},"keyboard":{"mode":"repeat","length":4}},"options":[],"correct":"C4,D4,E4,C4","explanation":"Melodi Do-Re-Mi-Do notalarından oluşuyordu.","qtype":"melody_repeat","world":"muzik"},{"id":"IH-004","category":"isitsel_hafiza","subskill":"melodi_tekrari","grade":2,"difficulty":2,"text":"Melodiyi dinle ve klavyede aynı sırayla çal!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["E4","E4","G4","F4"],"dur":0.6}]},"keyboard":{"mode":"repeat","length":4}},"options":[],"correct":"E4,E4,G4,F4","explanation":"Melodi Mi-Mi-Sol-Fa notalarından oluşuyordu.","qtype":"melody_repeat","world":"muzik"},{"id":"IH-005","category":"isitsel_hafiza","subskill":"melodi_tekrari","grade":2,"difficulty":3,"text":"Melodiyi dinle ve klavyede aynı sırayla çal!","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["D4","F4","E4","G4","C4"],"dur":0.6}]},"keyboard":{"mode":"repeat","length":5}},"options":[],"correct":"D4,F4,E4,G4,C4","explanation":"Melodi Re-Fa-Mi-Sol-Do notalarından oluşuyordu.","qtype":"melody_repeat","world":"muzik"},{"id":"IH-006","category":"isitsel_hafiza","subskill":"melodi_karsilastirma","grade":2,"difficulty":1,"text":"İki melodi dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","E4","G4"],"dur":0.55},{"type":"melody","notes":["C4","E4","G4"],"dur":0.55}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki melodiyi sırayla karşılaştırdığımızda aynı olduklarını duyarız.","qtype":"mcq","world":"muzik"},{"id":"IH-007","category":"isitsel_hafiza","subskill":"melodi_karsilastirma","grade":2,"difficulty":1,"text":"İki melodi dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","E4","G4"],"dur":0.55},{"type":"melody","notes":["C4","F4","G4"],"dur":0.55}]}},"options":["Aynı","Farklı"],"correct":"Farklı","explanation":"İki melodiyi sırayla karşılaştırdığımızda farklı olduklarını duyarız.","qtype":"mcq","world":"muzik"},{"id":"IH-008","category":"isitsel_hafiza","subskill":"melodi_karsilastirma","grade":2,"difficulty":2,"text":"İki melodi dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["D4","E4","F4","G4"],"dur":0.55},{"type":"melody","notes":["D4","E4","F4","G4"],"dur":0.55}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki melodiyi sırayla karşılaştırdığımızda aynı olduklarını duyarız.","qtype":"mcq","world":"muzik"},{"id":"IH-009","category":"isitsel_hafiza","subskill":"melodi_karsilastirma","grade":2,"difficulty":2,"text":"İki melodi dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["G4","F4","E4","D4"],"dur":0.55},{"type":"melody","notes":["G4","F4","D4","D4"],"dur":0.55}]}},"options":["Aynı","Farklı"],"correct":"Farklı","explanation":"İki melodiyi sırayla karşılaştırdığımızda farklı olduklarını duyarız.","qtype":"mcq","world":"muzik"},{"id":"IH-010","category":"isitsel_hafiza","subskill":"melodi_karsilastirma","grade":2,"difficulty":3,"text":"İki melodi dinleyeceksin. Aynı mı, farklı mı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","G4","E4","C5"],"dur":0.55},{"type":"melody","notes":["C4","G4","E4","C5"],"dur":0.55}]}},"options":["Aynı","Farklı"],"correct":"Aynı","explanation":"İki melodiyi sırayla karşılaştırdığımızda aynı olduklarını duyarız.","qtype":"mcq","world":"muzik"},{"id":"IH-011","category":"isitsel_hafiza","subskill":"degisen_nota","grade":2,"difficulty":3,"text":"İki melodide bir nota değişti. Kaçıncı nota farklı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","D4","E4","F4"],"dur":0.55},{"type":"melody","notes":["C4","D4","G4","F4"],"dur":0.55}]}},"options":["1. nota","2. nota","3. nota","4. nota"],"correct":"3. nota","explanation":"Birinci melodide 3. nota E idi; ikinci melodide G oldu. Diğerleri aynı.","qtype":"mcq","world":"muzik"},{"id":"IH-012","category":"isitsel_hafiza","subskill":"degisen_nota","grade":2,"difficulty":3,"text":"İki melodide bir nota değişti. Kaçıncı nota farklı?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["G4","E4","F4","D4"],"dur":0.55},{"type":"melody","notes":["C4","E4","F4","D4"],"dur":0.55}]}},"options":["1. nota","2. nota","3. nota","4. nota"],"correct":"1. nota","explanation":"Birinci melodi G ile başlıyordu, ikincisi C ile başladı. Diğer notalar aynı.","qtype":"mcq","world":"muzik"},{"id":"IH-013","category":"isitsel_hafiza","subskill":"melodi_yonu","grade":2,"difficulty":1,"text":"Melodi nasıl hareket ediyor?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","D4","E4","G4"],"dur":0.6}]}},"options":["Yukarı","Aşağı","Önce yukarı sonra aşağı"],"correct":"Yukarı","explanation":"Notalar yukarı gidiyor: Do-Re-Mi-Sol.","qtype":"mcq","world":"muzik"},{"id":"IH-014","category":"isitsel_hafiza","subskill":"melodi_yonu","grade":2,"difficulty":1,"text":"Melodi nasıl hareket ediyor?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["A4","G4","E4","C4"],"dur":0.6}]}},"options":["Yukarı","Aşağı","Önce yukarı sonra aşağı"],"correct":"Aşağı","explanation":"Notalar aşağı gidiyor: La-Sol-Mi-Do.","qtype":"mcq","world":"muzik"},{"id":"IH-015","category":"isitsel_hafiza","subskill":"melodi_yonu","grade":2,"difficulty":2,"text":"Melodi nasıl hareket ediyor?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","E4","D4","C4"],"dur":0.6}]}},"options":["Yukarı","Aşağı","Önce yukarı sonra aşağı"],"correct":"Önce yukarı sonra aşağı","explanation":"Notalar önce yukarı sonra aşağı gidiyor: Do-Mi-Re-Do.","qtype":"mcq","world":"muzik"},{"id":"IH-016","category":"isitsel_hafiza","subskill":"ses_sayma","grade":2,"difficulty":1,"text":"Kaç ses duydun?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["C4","C4","C4"],"dur":0.45}]}},"options":["4","5","2","3"],"correct":"3","explanation":"Melodide toplam 3 nota vardı.","qtype":"mcq","world":"muzik"},{"id":"IH-017","category":"isitsel_hafiza","subskill":"ses_sayma","grade":2,"difficulty":2,"text":"Kaç ses duydun?","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["D4","G4","E4","C4","F4"],"dur":0.45}]}},"options":["7","5","4","6"],"correct":"5","explanation":"Melodide toplam 5 nota vardı.","qtype":"mcq","world":"muzik"},{"id":"IH-018","category":"isitsel_hafiza","subskill":"melodi_soyleme","grade":2,"difficulty":2,"text":"Melodiyi iki kez dinle. Sonra ezgiyi söyleyerek veya ıslık çalarak tekrar et.","visual":null,"media":{"audio":{"clips":[{"type":"melody","notes":["E4","G4","A4","G4","E4"],"dur":0.6}]}},"options":[],"correct":"","explanation":"Ebeveyn için not: Melodinin yönünü (yukarı/aşağı) ve ritmini yakalayıp yakalamadığına bakın.","qtype":"parent_task","world":"muzik"}];window.__VERSION__="1.0.0";</script>
+<script>
+'use strict';
+/* Toprak Bilim Kaşifi - sunucusuz (tek dosya) arka uç.
+   Flask sunucusundaki engine.py / app.py mantığının JavaScript karşılığıdır; veriler tarayıcı deposunda (localStorage) tutulur.
+   app.js içindeki api() çağrıları window.__LOCAL_API__ varsa buraya yönlenir. */
+(function () {
+  const QUESTIONS = window.__QUESTIONS__ || [];
+  const KEY = 'toprak_bilim_kasifi_v1';
+  const CATN = { mantik_oruntu: 'Mantık ve Örüntü', gorsel_algi: 'Görsel Algı', hafiza_dikkat: 'Hafıza ve Dikkat', problem_cozme: 'Problem Çözme', muzik_ritim: 'Müzik ve Ritim', isitsel_hafiza: 'İşitsel Hafıza' };
+  const MUSIC = ['muzik_ritim', 'isitsel_hafiza'];
+  const WORLDS = {
+    zeka: { name: 'Zekâ Gezegeni', emoji: '🪐', cats: ['mantik_oruntu', 'gorsel_algi'], desc: 'Mantık, örüntü ve şekiller' },
+    muzik: { name: 'Müzik Gezegeni', emoji: '🎹', cats: ['muzik_ritim', 'isitsel_hafiza'], desc: 'Ritim, ses ve melodi' },
+    hafiza: { name: 'Hafıza Gezegeni', emoji: '🧠', cats: ['hafiza_dikkat', 'isitsel_hafiza'], desc: 'Hatırla ve dikkat et' },
+    kesif: { name: 'Keşif Gezegeni', emoji: '🔭', cats: ['problem_cozme'], desc: 'Problem çöz, yaratıcı ol' },
+  };
+  const DAILY = [[['mantik_oruntu'], 5], [['gorsel_algi', 'problem_cozme'], 5], [['muzik_ritim', 'isitsel_hafiza', 'hafiza_dikkat'], 5]];
+  const MAX_PARENT = 2, RETRY = ['mcq', 'find_note', 'melody_repeat'], REVIEW = [1, 3, 7, 14, 30];
+  const BADGES = [['ilk_gorev', '🚀', 'İlk Görev'], ['yildiz_10', '⭐', 'Yıldız Avcısı'], ['yildiz_50', '🌟', 'Yıldız Ustası'], ['yildiz_150', '💫', 'Yıldız Kralı'],
+    ['mukemmel', '🏆', 'Mükemmel Test'], ['muzik_kasifi', '🎵', 'Müzik Kaşifi'], ['mantik_dehasi', '🧩', 'Mantık Dehası'], ['gorsel_kartal', '🦅', 'Görsel Kartal'],
+    ['hafiza_ustasi', '🧠', 'Hafıza Ustası'], ['kesif_kaptani', '🔭', 'Keşif Kaptanı'], ['uc_gun', '🔥', 'Ateşli Kaşif']];
+  const BASE = {}; QUESTIONS.forEach(q => { BASE[q.id] = q; });
+
+  /* ------------------------------------------------ depo */
+  let persistent = true;
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch (e) { persistent = false; }
+    return { v: 1, qs: {}, sessions: [], answers: [], settings: {}, sid: 1, aid: 1 };
+  }
+  let S = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { persistent = false; } }
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  const now = () => iso(new Date());
+  const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+  const day = s => (s || '').slice(0, 10);
+  const err = (m, status) => Object.assign(new Error(m), { status: status || 400 });
+  const rnd = () => Math.random();
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const hash = s => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return String(4294967296 * (2097151 & h2) + (h1 >>> 0)); };
+
+  function stat(id) { return S.qs[id] || (S.qs[id] = { times_shown: 0, times_correct: 0, times_wrong: 0, last_shown: null, next_due: null, last_correct: null, streak: 0 }); }
+  function Qm(id) { return Object.assign({}, BASE[id], stat(id)); }
+  const answersOf = sid => S.answers.filter(a => a.session_id === sid);
+  const sessionOf = sid => S.sessions.find(s => s.id === sid);
+
+  /* ------------------------------------------------ seçim */
+  function targetDiff(cat) {
+    const rows = S.answers.filter(a => a.category === cat && a.is_correct !== null).slice(-8);
+    if (rows.length < 3) return [1, 1, 2][Math.floor(rnd() * 3)];
+    const acc = rows.reduce((x, r) => x + r.is_correct, 0) / rows.length;
+    return acc >= 0.85 ? 3 : (acc >= 0.55 ? 2 : 1);
+  }
+  function tier(q, t) {
+    if (!q.times_shown) return 1;
+    const due = (q.next_due || '') <= t;
+    if (due && q.last_correct === 0) return 0;
+    return due ? 2 : 3;
+  }
+  function pickCat(cat, k, used, st, t) {
+    if (k <= 0) return [];
+    const target = targetDiff(cat);
+    const c = QUESTIONS.filter(q => q.category === cat && !used.has(q.id)).map(q => {
+      const m = Qm(q.id); return { q: m, key: [tier(m, t), 0, m.last_shown || '', rnd()] };
+    });
+    c.forEach(x => { if (x.key[0] < 3) x.key[1] = Math.abs(x.q.difficulty - target); });
+    c.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || (a.key[2] < b.key[2] ? -1 : a.key[2] > b.key[2] ? 1 : 0) || a.key[3] - b.key[3]);
+    const out = []; const cap = Math.max(1, Math.ceil(k * 0.4)); let wr = 0;
+    for (const x of c) {
+      if (out.length >= k) break;
+      if (x.q.qtype === 'parent_task' && st.parent >= MAX_PARENT) continue;
+      if (x.key[0] === 0) { if (wr >= cap) continue; wr++; }
+      if (x.q.qtype === 'parent_task') st.parent++;
+      out.push(x.q); used.add(x.q.id);
+    }
+    return out;
+  }
+  function pickGroup(cats, k, used, st, t) {
+    const base = cats.map(() => Math.floor(k / cats.length));
+    shuffle(cats.map((_, i) => i)).slice(0, k % cats.length).forEach(i => base[i]++);
+    let out = [];
+    cats.forEach((c, i) => { out = out.concat(pickCat(c, base[i], used, st, t)); });
+    if (out.length < k) for (const c of shuffle(cats)) { out = out.concat(pickCat(c, k - out.length, used, st, t)); if (out.length >= k) break; }
+    return out;
+  }
+  function pick(mode, world) {
+    const t = now(), used = new Set(), st = { parent: 0 };
+    if (mode === 'world') return pickGroup(WORLDS[world].cats, 5, used, st, t);
+    const groups = DAILY.map(([cats, k]) => pickGroup(cats, k, used, st, t).sort((a, b) => a.difficulty - b.difficulty));
+    const out = []; for (let i = 0; i < 6; i++) groups.forEach(g => { if (i < g.length) out.push(g[i]); });
+    return out;
+  }
+  const pub = q => ({ id: q.id, category: q.category, category_name: CATN[q.category], subskill: q.subskill, difficulty: q.difficulty, text: q.text, visual: q.visual, media: q.media || {}, options: q.options || [], qtype: q.qtype, world: q.world });
+
+  /* ------------------------------------------------ değerlendirme */
+  function gradeRhythm(correct, taps) {
+    let beats; try { beats = correct.split(',').map(Number); taps = taps.map(Number).sort((a, b) => a - b); } catch (e) { return false; }
+    if (taps.length !== beats.length) return false;
+    const exp = beats.slice(0, -1), got = taps.slice(1).map((b, i) => b - taps[i]);
+    const sg = got.reduce((a, b) => a + b, 0); if (!exp.length || sg <= 0) return false;
+    const scale = sg / exp.reduce((a, b) => a + b, 0);
+    return got.every((g, i) => Math.abs(g / scale - exp[i]) <= 0.22);
+  }
+  function grade(q, ans) {
+    const t = q.qtype;
+    if (t === 'parent_task') return null;
+    if (t === 'mcq' || t === 'find_note') return String(ans).trim() === String(q.correct).trim();
+    if (t === 'melody_repeat') return (Array.isArray(ans) ? ans.join(',') : String(ans)) === q.correct;
+    if (t === 'rhythm_echo') return gradeRhythm(q.correct, ans);
+    return null;
+  }
+  function updStats(id, ok) {
+    const s = stat(id);
+    if (ok) { s.times_correct++; s.streak = (s.streak || 0) + 1; s.last_correct = 1; s.next_due = plusDays(REVIEW[Math.min(Math.max(s.streak, 1), REVIEW.length) - 1]); }
+    else { s.times_wrong++; s.streak = 0; s.last_correct = 0; s.next_due = plusDays(1); }
+  }
+  function createSession(mode, world) {
+    const qs = pick(mode, world);
+    if (!qs.length) throw err('Soru bulunamadı', 500);
+    const sid = S.sid++;
+    S.sessions.push({ id: sid, started_at: now(), finished_at: null, mode, world: world || null, total: qs.length, correct: 0, wrong: 0, pending: 0, skipped: 0, pct: null, stars: 0, duration_s: 0 });
+    qs.forEach((q, i) => S.answers.push({ id: S.aid++, session_id: sid, question_id: q.id, position: i, category: q.category, status: 'open', given: null, is_correct: null, attempts: 0, solved_on_retry: 0, final: 0, time_ms: 0, parent_text: null, answered_at: null }));
+    save();
+    return { session_id: sid, questions: qs.map(pub) };
+  }
+  function answer(sid, qid, ans, ms, parent) {
+    const a = S.answers.find(x => x.session_id === sid && x.question_id === qid);
+    if (!a) throw err('Bu soru bu testte yok', 404);
+    const q = Qm(qid); ms = Math.max(0, Math.min(parseInt(ms || 0, 10), 180000)); const t = now();
+    if (a.final) throw err('Bu soru zaten cevaplandı', 409);
+    const first = a.attempts === 0, rev = () => ({ correct_answer: q.correct, explanation: q.explanation });
+    if (parent || q.qtype === 'parent_task') {
+      parent = parent || {}; const v = parent.verdict || 'pending'; const ic = v === 'correct' ? 1 : v === 'wrong' ? 0 : null;
+      const status = ic !== null ? 'parent_graded' : 'pending_parent';
+      Object.assign(a, { status, given: '(ebeveyn)', parent_text: (parent.text || '').trim(), is_correct: ic, attempts: a.attempts + 1, final: 1, time_ms: a.time_ms + ms, answered_at: t });
+      if (first) { const s = stat(qid); s.times_shown++; s.last_shown = t; }
+      if (ic !== null) updStats(qid, !!ic);
+      save(); return Object.assign({ final: true, status, correct: ic === null ? null : !!ic }, rev());
+    }
+    const ok = grade(q, ans), given = (typeof ans === 'object') ? JSON.stringify(ans) : String(ans);
+    if (first) {
+      const s = stat(qid); s.times_shown++; s.last_shown = t; updStats(qid, ok);
+      const can = !ok && RETRY.includes(q.qtype);
+      Object.assign(a, { status: 'auto', given, is_correct: ok ? 1 : 0, attempts: 1, final: can ? 0 : 1, time_ms: a.time_ms + ms, answered_at: t });
+      save(); return can ? { final: false, retry: true, correct: false } : Object.assign({ final: true, correct: ok, first_try: ok }, rev());
+    }
+    Object.assign(a, { attempts: a.attempts + 1, final: 1, solved_on_retry: ok ? 1 : 0, time_ms: a.time_ms + ms, answered_at: t });
+    save(); return Object.assign({ final: true, correct: ok, first_try: false, solved_on_retry: ok }, rev());
+  }
+  function gradePending(aid, verdict, text) {
+    const a = S.answers.find(x => x.id === aid); if (!a) throw err('Cevap bulunamadı', 404);
+    const ic = verdict === 'correct' ? 1 : 0, s = stat(a.question_id);
+    if (a.is_correct !== null && a.is_correct !== ic) { if (a.is_correct === 1) s.times_correct--; else s.times_wrong--; updStats(a.question_id, !!ic); }
+    else if (a.is_correct === null) updStats(a.question_id, !!ic);
+    a.is_correct = ic; a.status = 'parent_graded'; if (text) a.parent_text = text;
+    refresh(a.session_id); return true;
+  }
+  const starsOf = a => a.solved_on_retry ? 1 : (a.is_correct === 1 ? 2 : 0);
+  function refresh(sid, fin) {
+    const rows = answersOf(sid), s = sessionOf(sid);
+    s.total = rows.length; s.correct = rows.filter(r => r.is_correct === 1).length; s.wrong = rows.filter(r => r.is_correct === 0).length;
+    s.pending = rows.filter(r => r.status === 'pending_parent').length; s.skipped = rows.filter(r => r.status === 'open').length;
+    const g = s.correct + s.wrong; s.pct = g ? Math.round(1000 * s.correct / g) / 10 : null;
+    s.stars = rows.reduce((x, r) => x + starsOf(r), 0); s.duration_s = Math.floor(rows.reduce((x, r) => x + (r.time_ms || 0), 0) / 1000);
+    if (!s.finished_at && fin) s.finished_at = now();
+    save();
+  }
+
+  /* ------------------------------------------------ rozet / ana ekran */
+  function badges(maxSid) {
+    const rows = S.answers.filter(a => maxSid === undefined || a.session_id <= maxSid);
+    const stars = rows.reduce((x, r) => x + starsOf(r), 0), by = {};
+    rows.forEach(r => { if (r.is_correct === 1) by[r.category] = (by[r.category] || 0) + 1; });
+    const sess = S.sessions.filter(s => s.finished_at && (maxSid === undefined || s.id <= maxSid));
+    const perfect = sess.some(s => s.correct + s.wrong >= 10 && s.wrong === 0);
+    const days = [...new Set(sess.map(s => day(s.started_at)))].sort(); let st = 0, best = 0, prev = null;
+    days.forEach(d => { const dd = new Date(d + 'T00:00:00'); st = prev && Math.round((dd - prev) / 864e5) === 1 ? st + 1 : 1; best = Math.max(best, st); prev = dd; });
+    const music = MUSIC.reduce((x, c) => x + (by[c] || 0), 0);
+    const ok = { ilk_gorev: sess.length >= 1, yildiz_10: stars >= 10, yildiz_50: stars >= 50, yildiz_150: stars >= 150, mukemmel: perfect, muzik_kasifi: music >= 10,
+      mantik_dehasi: (by.mantik_oruntu || 0) >= 10, gorsel_kartal: (by.gorsel_algi || 0) >= 10, hafiza_ustasi: (by.hafiza_dikkat || 0) >= 10, kesif_kaptani: (by.problem_cozme || 0) >= 10, uc_gun: best >= 3 };
+    return BADGES.filter(b => ok[b[0]]).map(([id, emoji, name]) => ({ id, emoji, name }));
+  }
+  function dailyMinutes(n) {
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = iso(d).slice(0, 10); const rs = S.answers.filter(a => day(a.answered_at) === k); out.push({ date: k, minutes: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, answers: rs.length }); }
+    return out;
+  }
+  function home() {
+    const stars = S.answers.reduce((x, r) => x + starsOf(r), 0), have = new Set(badges().map(b => b.id));
+    const worlds = Object.entries(WORLDS).map(([id, w]) => {
+      const rs = S.answers.filter(a => a.is_correct !== null && w.cats.includes(a.category));
+      return { id, name: w.name, emoji: w.emoji, desc: w.desc, answered: rs.length, pct: rs.length ? Math.round(100 * rs.reduce((x, r) => x + r.is_correct, 0) / rs.length) : null };
+    });
+    const fin = S.sessions.filter(s => s.finished_at && s.pct !== null), done = S.sessions.filter(s => s.finished_at).length;
+    return { stars, worlds, today_minutes: dailyMinutes(1)[0].minutes, goal_minutes: 30, badges: BADGES.map(([id, emoji, name]) => ({ id, emoji, name, earned: have.has(id) })), last_pct: fin.length ? fin[fin.length - 1].pct : null, sessions_done: done, version: window.__VERSION__ || '1.0.0' };
+  }
+
+  /* ------------------------------------------------ sonuç / rapor */
+  function result(sid) {
+    const s = sessionOf(sid); if (!s) throw err('Test bulunamadı', 404);
+    const rows = answersOf(sid).sort((a, b) => a.position - b.position).map(a => Object.assign({}, a, { q: BASE[a.question_id] }));
+    const cats = {};
+    rows.forEach(r => { const c = cats[r.category] || (cats[r.category] = { category: r.category, name: CATN[r.category], correct: 0, total: 0, pending: 0 }); if (r.is_correct !== null) { c.total++; c.correct += r.is_correct; } else if (r.status === 'pending_parent') c.pending++; });
+    Object.values(cats).forEach(c => { c.pct = c.total ? Math.round(1000 * c.correct / c.total) / 10 : null; });
+    const item = r => ({ answer_id: r.id, question_id: r.question_id, text: r.q.text, visual: r.q.visual, qtype: r.q.qtype, category_name: CATN[r.category], given: r.given, parent_text: r.parent_text, correct_answer: r.q.correct, explanation: r.q.explanation, time_s: Math.round((r.time_ms || 0) / 100) / 10, attempts: r.attempts, options: r.q.options });
+    const prev = S.sessions.filter(p => p.id < sid && p.finished_at && p.pct !== null).reverse();
+    const lastP = prev.length ? prev[0].pct : null, avgP = prev.length ? Math.round(10 * prev.reduce((x, p) => x + p.pct, 0) / prev.length) / 10 : null;
+    const hist = S.sessions.filter(p => p.finished_at && p.pct !== null && p.id <= sid).slice(-10);
+    const before = new Set(badges(sid - 1).map(b => b.id));
+    return { session: Object.assign({}, s), categories: Object.values(cats), wrong: rows.filter(r => r.is_correct === 0).map(item), pending: rows.filter(r => r.status === 'pending_parent').map(item), skipped: rows.filter(r => r.status === 'open').map(item),
+      comparison: { last_pct: lastP, avg_pct: avgP, diff_last: lastP === null || s.pct === null ? null : Math.round(10 * (s.pct - lastP)) / 10, diff_avg: avgP === null || s.pct === null ? null : Math.round(10 * (s.pct - avgP)) / 10 },
+      history: hist.map(h => ({ id: h.id, pct: h.pct, date: day(h.started_at) })), new_badges: badges(sid).filter(b => !before.has(b.id)) };
+  }
+  function report() {
+    const fin = S.sessions.filter(s => s.finished_at), graded = fin.filter(s => s.pct !== null);
+    const gr = S.answers.filter(a => a.is_correct !== null), cats = [];
+    Object.keys(CATN).forEach(c => {
+      const rs = gr.filter(a => a.category === c);
+      if (!rs.length) { cats.push({ category: c, name: CATN[c], answered: 0, correct: 0, pct: null, avg_time_s: 0, retried: 0, fixed_on_retry: 0 }); return; }
+      const co = rs.reduce((x, r) => x + r.is_correct, 0);
+      cats.push({ category: c, name: CATN[c], answered: rs.length, correct: co, pct: Math.round(1000 * co / rs.length) / 10, avg_time_s: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / rs.length / 100) / 10, retried: rs.filter(r => r.attempts > 1).length, fixed_on_retry: rs.filter(r => r.solved_on_retry).length });
+    });
+    const grp = (keyf) => { const m = {}; gr.forEach(a => { const k = keyf(a); (m[k] = m[k] || []).push(a); }); return m; };
+    const subs = []; Object.entries(grp(a => BASE[a.question_id].subskill + '|' + a.category)).forEach(([k, rs]) => { if (rs.length >= 3) { const [sk, c] = k.split('|'); subs.push({ subskill: sk, name: CATN[c], answered: rs.length, pct: Math.round(1000 * rs.reduce((x, r) => x + r.is_correct, 0) / rs.length) / 10 }); } });
+    const types = Object.entries(grp(a => BASE[a.question_id].qtype)).map(([k, rs]) => ({ qtype: k, answered: rs.length, pct: Math.round(1000 * rs.reduce((x, r) => x + r.is_correct, 0) / rs.length) / 10, avg_time_s: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / rs.length / 100) / 10 }));
+    const ranked = cats.filter(c => c.answered >= 3);
+    const weeks = []; for (let w = 3; w >= 0; w--) {
+      const e = new Date(); e.setDate(e.getDate() - 7 * w); const b = new Date(e); b.setDate(b.getDate() - 6); const ek = iso(e).slice(0, 10), bk = iso(b).slice(0, 10);
+      const rs = S.answers.filter(a => a.answered_at && day(a.answered_at) >= bk && day(a.answered_at) <= ek);
+      weeks.push({ from: bk, to: ek, minutes: Math.round(rs.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, active_days: new Set(rs.map(r => day(r.answered_at))).size });
+    }
+    const ans = S.answers.filter(a => a.answered_at);
+    return { overview: { sessions: fin.length, avg_pct: graded.length ? Math.round(10 * graded.reduce((x, s) => x + s.pct, 0) / graded.length) / 10 : null, last_pct: graded.length ? graded[graded.length - 1].pct : null, best_pct: graded.length ? Math.max(...graded.map(s => s.pct)) : null, answered: ans.length, total_minutes: Math.round(ans.reduce((x, r) => x + r.time_ms, 0) / 6000) / 10, pending: S.answers.filter(a => a.status === 'pending_parent').length },
+      categories: cats, subskills: subs.sort((a, b) => a.pct - b.pct), types, strong: ranked.filter(c => c.pct >= 75).sort((a, b) => b.pct - a.pct), weak: ranked.filter(c => c.pct < 60).sort((a, b) => a.pct - b.pct),
+      daily: dailyMinutes(7), weekly: weeks, growth: graded.slice(-20).map(s => ({ id: s.id, pct: s.pct, date: day(s.started_at), mode: s.mode })) };
+  }
+  function backup() {
+    return { format: 'toprak-bilim-kasifi-yedek', version: 1, app_version: window.__VERSION__ || '1.0.0', created_at: now(), sessions: S.sessions, answers: S.answers,
+      question_stats: Object.entries(S.qs).map(([id, s]) => Object.assign({ id }, s)), settings: S.settings.parent_hash ? { parent_hash: S.settings.parent_hash } : {} };
+  }
+  function restore(d) {
+    if (!d || d.format !== 'toprak-bilim-kasifi-yedek') throw err('Bu dosya geçerli bir Toprak Bilim Kaşifi yedeği değil');
+    const ans = (d.answers || []).filter(a => BASE[a.question_id]);
+    S.sessions = d.sessions || []; S.answers = ans; S.qs = {};
+    (d.question_stats || []).forEach(q => { if (BASE[q.id]) { const { id, ...rest } = q; S.qs[id] = rest; } });
+    S.sid = S.sessions.reduce((m, s) => Math.max(m, s.id), 0) + 1; S.aid = ans.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+    if (d.settings && d.settings.parent_hash) S.settings.parent_hash = d.settings.parent_hash;
+    save(); return S.sessions.length;
+  }
+
+  /* ------------------------------------------------ yönlendirici */
+  const authed = () => sessionStorage.getItem('ptoken') === 'local-ok';
+  const need = () => { if (!authed()) throw err('Ebeveyn girişi gerekli', 401); };
+  window.__LOCAL_API__ = async function (path, body, method) {
+    method = method || (body !== undefined ? 'POST' : 'GET'); body = body || {};
+    const [p, qs] = path.split('?'); const q = new URLSearchParams(qs || ''); let m;
+    if (p === '/api/home') return home();
+    if (p === '/api/sessions' && method === 'POST') { if (!['daily', 'world'].includes(body.mode || 'daily') || (body.mode === 'world' && !WORLDS[body.world])) throw err('Geçersiz görev'); return createSession(body.mode || 'daily', body.world); }
+    if ((m = /^\/api\/sessions\/(\d+)\/answer$/.exec(p))) { if (body.parent) need(); return answer(+m[1], body.question_id, body.answer, body.time_ms, body.parent); }
+    if ((m = /^\/api\/sessions\/(\d+)\/finish$/.exec(p))) { if (!sessionOf(+m[1])) throw err('Test bulunamadı', 404); refresh(+m[1], true); return result(+m[1]); }
+    if ((m = /^\/api\/sessions\/(\d+)\/result$/.exec(p))) return result(+m[1]);
+    if (p === '/api/parent/status') return { password_set: !!S.settings.parent_hash, logged_in: authed() };
+    if (p === '/api/parent/setup') { if (S.settings.parent_hash) throw err('Parola zaten belirlenmiş', 409); if ((body.password || '').length < 4) throw err('Parola en az 4 karakter olmalı'); S.settings.parent_hash = hash(body.password); save(); return { token: 'local-ok' }; }
+    if (p === '/api/parent/login') { if (!S.settings.parent_hash || hash(body.password || '') !== S.settings.parent_hash) throw err('Parola yanlış', 401); return { token: 'local-ok' }; }
+    need();
+    if (p === '/api/parent/password') { if (hash(body.old || '') !== S.settings.parent_hash) throw err('Eski parola yanlış', 401); if ((body.new || '').length < 4) throw err('Yeni parola en az 4 karakter olmalı'); S.settings.parent_hash = hash(body.new); save(); return { ok: true }; }
+    if (p === '/api/parent/report') return report();
+    if (p === '/api/parent/sessions') return S.sessions.slice().reverse().slice(0, 200).map(s => Object.assign({}, s));
+    if ((m = /^\/api\/parent\/sessions\/(\d+)$/.exec(p))) { const r = result(+m[1]); r.answers = answersOf(+m[1]).sort((a, b) => a.position - b.position).map(a => Object.assign({}, a, { text: BASE[a.question_id].text, visual: BASE[a.question_id].visual, correct: BASE[a.question_id].correct })); return r; }
+    if (p === '/api/parent/questions') {
+      const cat = q.get('category'), t = (q.get('q') || '').trim().toLowerCase();
+      const items = QUESTIONS.filter(x => (!cat || x.category === cat) && (!t || x.text.toLowerCase().includes(t) || x.id.toLowerCase().includes(t))).slice(0, 600).map(x => { const s = stat(x.id); return { id: x.id, category: x.category, subskill: x.subskill, difficulty: x.difficulty, qtype: x.qtype, text: x.text, times_shown: s.times_shown, times_correct: s.times_correct, times_wrong: s.times_wrong, last_shown: s.last_shown, next_due: s.next_due }; });
+      return { total: QUESTIONS.length, items };
+    }
+    if ((m = /^\/api\/parent\/questions\/([\w-]+)$/.exec(p))) {
+      if (!BASE[m[1]]) throw err('Soru bulunamadı', 404);
+      return { question: Qm(m[1]), history: S.answers.filter(a => a.question_id === m[1] && a.answered_at).slice(-50).reverse().map(a => ({ session_id: a.session_id, answered_at: a.answered_at, given: a.given, is_correct: a.is_correct, attempts: a.attempts, time_ms: a.time_ms, parent_text: a.parent_text, status: a.status })) };
+    }
+    if (p === '/api/parent/pending') return S.answers.filter(a => a.status === 'pending_parent').reverse().map(a => ({ id: a.id, session_id: a.session_id, answered_at: a.answered_at, parent_text: a.parent_text, text: BASE[a.question_id].text, explanation: BASE[a.question_id].explanation, category: a.category, category_name: CATN[a.category] }));
+    if (p === '/api/parent/grade') { if (!['correct', 'wrong'].includes(body.verdict)) throw err('Geçersiz değerlendirme'); gradePending(body.answer_id, body.verdict, body.text); return { ok: true }; }
+    if (p === '/api/parent/info') return { version: window.__VERSION__ || '1.0.0', urls: [], db_path: persistent ? 'Bu cihazın tarayıcı deposu (localStorage)' : '⚠️ Tarayıcı deposu kullanılamıyor: veriler yalnızca bu açılış boyunca saklanır', standalone: true, persistent };
+    if (p === '/api/parent/backup') return backup();
+    if (p === '/api/parent/restore') return { ok: true, sessions: restore(body) };
+    throw err('Bilinmeyen istek: ' + p, 404);
+  };
+})();
+
+</script>
+<script>
+'use strict';
+/* Toprak Bilim Kaşifi - istemci (V1.0.0) */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TR = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+const trNote = n => (TR[n[0]] || n) + (n.includes('#') ? '♯' : '');
+const WORLD_EMOJI = { zeka: '🪐', muzik: '🎹', hafiza: '🧠', kesif: '🔭' };
+const MUSIC_CATS = ['muzik_ritim', 'isitsel_hafiza'];
+const actions = {};
+
+/* ---------------------------------------------------------------- yardımcılar */
+async function api(path, body, method) {
+  if (window.__LOCAL_API__) return window.__LOCAL_API__(path, body, method);  // tek dosya (sunucusuz) sürüm
+  const opt = { method: method || (body !== undefined ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json' } };
+  const t = sessionStorage.getItem('ptoken');
+  if (t) opt.headers['X-Parent-Token'] = t;
+  if (body !== undefined) opt.body = JSON.stringify(body);
+  let res;
+  try { res = await fetch(path, opt); } catch (e) { throw new Error('Sunucuya ulaşılamıyor. Uygulama penceresi açık mı?'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || 'Bir hata oluştu'); e.status = res.status; throw e; }
+  return data;
+}
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); }
+function setScreen(html) { $('#app').innerHTML = html; window.scrollTo(0, 0); }
+function modal(html) {
+  return new Promise(resolve => {
+    const root = $('#modal-root');
+    root.innerHTML = '<div class="ov"><div class="box">' + html + '</div></div>';
+    const close = v => { root.innerHTML = ''; resolve(v); };
+    root.firstChild.addEventListener('click', e => {
+      const b = e.target.closest('[data-m]');
+      if (b) { modal.fields = Object.fromEntries($$('input,textarea,select', root).filter(i => i.id).map(i => [i.id, i.value])); close(b.dataset.m); }
+      else if (e.target === root.firstChild) close(null);
+    });
+    modal.close = close;
+    const f = $('input,textarea', root); if (f) setTimeout(() => f.focus(), 50);
+  });
+}
+function stars() {
+  const sky = $('#sky');
+  for (let i = 0; i < 60; i++) {
+    const s = document.createElement('i'), z = 2 + Math.random() * 4;
+    s.style.cssText = `left:${Math.random() * 100}%;top:${Math.random() * 100}%;width:${z}px;height:${z}px;animation-delay:${Math.random() * 3}s;animation-duration:${2 + Math.random() * 3}s`;
+    sky.appendChild(s);
+  }
+}
+function confetti(n = 40) {
+  const em = ['⭐', '🌟', '✨', '🎉', '🎈', '💫'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div'); c.className = 'confetti'; c.textContent = em[i % em.length];
+    c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = 2 + Math.random() * 2.5 + 's'; c.style.animationDelay = Math.random() * .8 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 5500);
+  }
+}
+function floatStar(x, y, ch = '⭐') {
+  const s = document.createElement('div'); s.className = 'floatstar'; s.textContent = ch; s.style.left = x + 'px'; s.style.top = y + 'px';
+  document.body.appendChild(s); setTimeout(() => s.remove(), 1300);
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const OK_MSG = ['Harika! 🌟', 'Süpersin! 🎉', 'Çok güzel! ⭐', 'Muhteşem kaşif! 🚀', 'Aferin Toprak! 👏', 'Bildin! 🎈'];
+const TRY_MSG = ['Güzel deneme! Bir kez daha bakalım 🤔', 'Neredeyse! Tekrar dene 💪', 'Dikkatle bir daha düşün 🧐'];
+const NO_MSG = ['Sorun değil, birlikte öğrenelim! 💡', 'Yanlışlar bizi güçlendirir! 💪', 'Şimdi doğrusunu öğrendin, harika! 🌈'];
+function pctColor(p) { return p >= 75 ? 'g' : (p >= 50 ? '' : 'o'); }
+function shortDate(d) { const [y, m, dd] = d.split('-'); return dd + '.' + m; }
+
+/* ---------------------------------------------------------------- ses motoru */
+const Snd = {
+  ctx: null, token: 0,
+  init() {
+    if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return false; this.ctx = new C(); }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return true;
+  },
+  freq(n) {
+    const m = /^([A-G])(#?)(\d)$/.exec(n); if (!m) return 440;
+    const s = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0);
+    return 440 * Math.pow(2, (12 * (+m[3] + 1) + s - 69) / 12);
+  },
+  tone(n, when, dur, vol = .32) {
+    if (!this.init()) return;
+    const c = this.ctx, f = this.freq(n), g = c.createGain(), o1 = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain();
+    o1.type = 'triangle'; o1.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2; g2.gain.value = .25;
+    const end = when + Math.max(dur, .25) + .25;
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(vol, when + .015);
+    g.gain.exponentialRampToValueAtTime(vol * .45, when + Math.min(dur, .5)); g.gain.exponentialRampToValueAtTime(0.0001, end);
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(c.destination);
+    o1.start(when); o2.start(when); o1.stop(end + .05); o2.stop(end + .05);
+  },
+  tick(when, vol = .5) {
+    if (!this.init()) return;
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(900, when); o.frequency.exponentialRampToValueAtTime(420, when + .08);
+    g.gain.setValueAtTime(vol * .5, when); g.gain.exponentialRampToValueAtTime(0.0001, when + .12);
+    o.connect(g); g.connect(c.destination); o.start(when); o.stop(when + .15);
+  },
+  stop() { this.token++; },
+  async melody(notes, dur) {
+    this.init(); const my = this.token, t0 = this.ctx.currentTime + .08;
+    notes.forEach((n, i) => this.tone(n, t0 + i * dur, dur * .95));
+    await sleep((notes.length * dur + .4) * 1000); return my === this.token;
+  },
+  async rhythm(beats, beat = .55) {
+    this.init(); const my = this.token, t0 = this.ctx.currentTime + .08; let t = 0;
+    beats.forEach(b => { this.tick(t0 + t * beat); t += b; });
+    await sleep((t * beat + .3) * 1000); return my === this.token;
+  },
+  async clips(list, onClip) {
+    const my = this.token;
+    for (let i = 0; i < list.length; i++) {
+      if (my !== this.token) return false;
+      onClip && onClip(i);
+      const c = list[i];
+      const ok = c.type === 'rhythm' ? await this.rhythm(c.beats) : await this.melody(c.notes, c.dur || .6);
+      if (!ok) return false;
+      if (i < list.length - 1) await sleep(700);
+    }
+    onClip && onClip(-1); return true;
+  },
+  good() { if (!this.init()) return; const t = this.ctx.currentTime + .02; ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => this.tone(n, t + i * .09, .2, .22)); },
+  soft() { if (!this.init()) return; const t = this.ctx.currentTime + .02; this.tone('E4', t, .18, .16); this.tone('D4', t + .14, .25, .16); },
+  done() { if (!this.init()) return; const t = this.ctx.currentTime + .02; ['C5', 'E5', 'G5', 'E5', 'G5', 'C6'].forEach((n, i) => this.tone(n, t + i * .12, .25, .22)); },
+};
+
+/* ---------------------------------------------------------------- piyano klavyesi */
+function buildKeyboard(root, { onKey, labels = true } = {}) {
+  const whites = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'];
+  const blacks = [['C#4', 0], ['D#4', 1], ['F#4', 3], ['G#4', 4], ['A#4', 5]];
+  root.innerHTML = whites.map(n => `<div class="wk" data-n="${n}">${labels ? trNote(n) : ''}</div>`).join('') +
+    blacks.map(([n, i]) => `<div class="bk" data-n="${n}" style="left:${(i + 1) * 12.5 - 3.7}%"></div>`).join('');
+  root.addEventListener('pointerdown', e => {
+    const k = e.target.closest('[data-n]'); if (!k) return; e.preventDefault();
+    Snd.init(); const n = k.dataset.n; Snd.tone(n, Snd.ctx.currentTime + .01, .9);
+    k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 200);
+    onKey && onKey(n, k);
+  });
+  return {
+    mark(n, cls) { $$('.wk', root).forEach(k => k.classList.remove('sel')); const k = $(`[data-n="${n}"]`, root); if (k) k.classList.add(cls); },
+    clear() { $$('.wk', root).forEach(k => k.classList.remove('sel', 'right')); },
+  };
+}
+
+/* ---------------------------------------------------------------- ana ekran */
+async function showHome() {
+  Snd.stop(); Q = null;
+  let h;
+  try { h = await api('/api/home'); } catch (e) { setScreen(`<div class="card center"><h2>😕 ${esc(e.message)}</h2><button class="btn" data-act="home">Tekrar dene</button></div>`); return; }
+  const hr = new Date().getHours();
+  const greet = hr < 11 ? 'Günaydın' : (hr < 18 ? 'Merhaba' : 'İyi akşamlar');
+  const sub = h.sessions_done === 0 ? 'Hadi ilk maceramıza çıkalım!' : (h.today_minutes >= h.goal_minutes ? 'Bugünkü hedefi tamamladın! Muhteşemsin!' : 'Bugün hangi gezegeni keşfedelim?');
+  const pct = Math.min(100, Math.round(100 * h.today_minutes / h.goal_minutes));
+  setScreen(`
+    <div class="topbar"><div class="pill">⭐ ${h.stars}</div><button class="linkbtn" data-act="rewards">🏅 Rozetlerim</button></div>
+    <div class="hero"><div class="mascot">🦊</div><div class="bubble">${greet} Toprak! ${sub}</div></div>
+    <div class="goal">⏱️ Bugün: <b>${Math.round(h.today_minutes)}</b> / ${h.goal_minutes} dakika
+      <div class="meter"><i style="width:${pct}%"></i></div></div>
+    <button class="btn green bigplay" data-act="start-daily">🚀 Günlük Macera <small style="font-size:20px">(15 görev)</small></button>
+    <div class="planets">${h.worlds.map(w => `
+      <button class="planet p-${w.id}" data-act="start-world" data-world="${w.id}">
+        <span class="pe">${w.emoji}</span><b>${esc(w.name)}</b><small>${esc(w.desc)}</small>
+        <div class="pp"><i style="width:${w.pct || 0}%"></i></div></button>`).join('')}</div>
+    <div class="foot"><span>Sürüm ${esc(h.version)}</span><button class="linkbtn" data-act="parent">👪 Ebeveyn</button></div>`);
+}
+actions.home = showHome;
+actions.rewards = async () => {
+  const h = await api('/api/home');
+  setScreen(`<div class="topbar"><button class="linkbtn" data-act="home">⬅️ Geri</button><div class="pill">⭐ ${h.stars}</div></div>
+    <div class="card"><h2>🏅 Rozetlerim</h2><p class="note">Görevleri tamamladıkça yeni rozetler kazanırsın!</p>
+    <div class="badges" style="color:var(--ink)">${h.badges.map(b => `<div class="badge ${b.earned ? 'on' : ''}" style="color:var(--ink);width:110px"><span>${b.emoji}</span>${esc(b.name)}</div>`).join('')}</div></div>`);
+};
+
+/* ---------------------------------------------------------------- test akışı */
+let Q = null;
+async function startSession(mode, world) {
+  Snd.init();
+  try {
+    const r = await api('/api/sessions', { mode, world });
+    Q = { sid: r.session_id, qs: r.questions, i: 0, stars: 0, answered: 0 };
+    showQuestion();
+  } catch (e) { toast(e.message); }
+}
+actions['start-daily'] = () => startSession('daily');
+actions['start-world'] = b => startSession('world', b.dataset.world);
+
+actions['quit'] = async () => {
+  const v = await modal(`<h2>🚪 Görevden çıkalım mı?</h2><p>Şimdiye kadar verdiğin cevaplar kaydedilir.</p>
+    <div class="row"><button class="btn green" data-m="stay">Devam et</button><button class="btn gray" data-m="quit">Çık</button></div>`);
+  if (v === 'quit') { Snd.stop(); if (Q && Q.answered > 0) { await finishSession(); } else showHome(); }
+};
+
+function questionHtml(q) {
+  const t = q.qtype, audio = q.media && q.media.audio;
+  let h = `<div class="chip">${WORLD_EMOJI[q.world] || '⭐'} ${esc(q.category_name)}</div>`;
+  h += `<div class="qtext">${esc(q.text)}</div>`;
+  if (q.visual) h += `<div class="visual">${esc(q.visual)}</div>`;
+  if (audio) h += `<div class="audiobar"><button class="btn blue speaker" data-act="listen">🔊 Dinle</button>
+      ${audio.clips.length > 1 ? '<div class="clipdots">' + audio.clips.map((_, i) => `<span data-clip="${i}">${['1️⃣', '2️⃣', '3️⃣'][i]}</span>`).join('') + '</div>' : ''}</div>`;
+  if (t === 'mcq') {
+    const emoji = q.options.every(o => [...o].length <= 4 && /[^\u0000-\u007f]/.test(o) && !/[A-Za-zÇĞİÖŞÜçğıöşü0-9]/.test(o));
+    h += `<div class="opts">${q.options.map(o => `<button class="opt ${emoji ? 'emoji' : ''}" data-act="opt" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  } else if (t === 'find_note') {
+    h += `<div class="hint">Klavyeye dokun, sesi dinle. Doğru tuşu seçince <b>Cevapla</b>'ya bas. 🎹</div><div class="kb" id="kb"></div>
+      <div class="center"><button class="btn green" id="send" data-act="send-note" disabled>✅ Cevapla</button></div>`;
+  } else if (t === 'melody_repeat') {
+    h += `<div class="hint">Melodiyi dinle, sonra notaları aynı sırayla bas! 🎹</div><div class="entered" id="entered"></div><div class="kb" id="kb"></div>
+      <div class="row" style="justify-content:center"><button class="btn gray small" data-act="seq-clear">↺ Baştan</button><button class="btn green" id="send" data-act="send-seq" disabled>✅ Cevapla</button></div>`;
+  } else if (t === 'rhythm_echo') {
+    h += `<div class="hint">Ritmi dinle, sonra davula aynı ritimle dokun! 🥁</div><div class="pad" id="pad">🥁 Dokun!</div><div class="dots" id="dots"></div>
+      <div class="row" style="justify-content:center"><button class="btn gray small" data-act="tap-clear">↺ Baştan</button><button class="btn green" id="send" data-act="send-taps" disabled>✅ Bitti</button></div>`;
+  } else if (t === 'parent_task') {
+    h += `<div class="hint">👪 Bu görevde cevabını yüksek sesle söylersin ya da yaparsın. Sonra ebeveynin değerlendirir.</div>
+      ${q.media && q.media.keyboard ? '<div class="kb" id="kb"></div>' : ''}
+      <div class="center"><button class="btn green" data-act="parent-answer">🗣️ Cevabımı söyledim!</button></div>`;
+  }
+  if (t !== 'parent_task' && MUSIC_CATS.includes(q.category)) h += `<div class="assist"><button data-act="parent-answer">👪 Ebeveyn cevabı gir (sözlü cevap)</button></div>`;
+  return h;
+}
+
+async function showQuestion() {
+  Snd.stop();
+  const q = Q.qs[Q.i], n = Q.qs.length;
+  Q.cur = { q, done: false, busy: false, t0: Date.now(), taps: [], seq: [], sel: null, kb: null, id: Math.random() };
+  setScreen(`
+    <div class="qtop"><button class="xbtn" data-act="quit" aria-label="Çık">✖</button>
+      <div class="prog"><small>Soru ${Q.i + 1} / ${n}</small><div class="meter"><i style="width:${Math.round(100 * Q.i / n)}%"></i></div></div>
+      <div class="pill" id="sc">⭐ ${Q.stars}</div></div>
+    <div class="card qcard" id="qcard"></div><div id="fb"></div>`);
+  const card = $('#qcard'), me = Q.cur.id;
+  if (q.media && q.media.memory) {
+    card.innerHTML = `<div class="chip">${WORLD_EMOJI[q.world]} ${esc(q.category_name)}</div><div class="memzone" id="mem"></div>`;
+    await runMemory(q, me);
+    if (!Q || Q.cur.id !== me) return;
+  }
+  card.innerHTML = questionHtml(q);
+  setupInteraction(q);
+  Q.cur.t0 = Date.now();
+  if (q.media && q.media.audio) setTimeout(() => { if (Q && Q.cur.id === me && !Q.cur.done) actions.listen(); }, 350);
+}
+
+async function runMemory(q, me) {
+  const m = q.media.memory, items = m.items.split(' '), z = $('#mem');
+  const alive = () => Q && Q.cur.id === me;
+  z.innerHTML = '<div class="hint" style="font-size:24px">Dikkatle bak ve hatırla! 👀</div><div id="mshow"></div>';
+  await sleep(700); if (!alive()) return;
+  const show = $('#mshow');
+  if (q.subskill === 'sirali_hafiza') {
+    for (const it of items) { if (!alive()) return; show.innerHTML = `<div class="one">${esc(it)}</div>`; await sleep(1200); if (!alive()) return; show.innerHTML = '<div class="one">&nbsp;</div>'; await sleep(250); }
+  } else {
+    show.innerHTML = `<div class="big">${items.map(esc).join(' ')}</div><div class="count"><i id="cd"></i></div>`;
+    const cd = $('#cd'); cd.style.transitionDuration = m.seconds + 's'; requestAnimationFrame(() => requestAnimationFrame(() => { cd.style.width = '0%'; }));
+    await sleep(m.seconds * 1000);
+  }
+  if (!alive()) return;
+  z.innerHTML = '<div class="hint" style="font-size:30px">Şimdi hatırla! 🤔</div>'; await sleep(900);
+}
+
+function setupInteraction(q) {
+  const c = Q.cur, kbEl = $('#kb');
+  if (q.qtype === 'find_note') {
+    c.kb = buildKeyboard(kbEl, { onKey: n => { if (c.done || n.includes('#')) return; c.sel = n; c.kb.mark(n, 'sel'); $('#send').disabled = false; } });
+  } else if (q.qtype === 'melody_repeat') {
+    const len = (q.media.keyboard && q.media.keyboard.length) || 4;
+    c.kb = buildKeyboard(kbEl, { onKey: n => {
+      if (c.done || n.includes('#') || c.seq.length >= len) return; c.seq.push(n);
+      $('#entered').innerHTML = c.seq.map(x => `<b>${trNote(x)}</b>`).join(''); $('#send').disabled = c.seq.length < len;
+    } });
+  } else if (q.qtype === 'rhythm_echo') {
+    const pad = $('#pad');
+    pad.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (c.done) return; Snd.init(); Snd.tick(Snd.ctx.currentTime + .005, .9);
+      c.taps.push(performance.now()); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
+      $('#dots').textContent = '●'.repeat(c.taps.length); $('#send').disabled = c.taps.length < 3;
+    });
+  } else if (q.qtype === 'parent_task' && kbEl) { buildKeyboard(kbEl, {}); }
+}
+
+actions.listen = async b => {
+  const q = Q && Q.cur && Q.cur.q; if (!q || !q.media.audio) return;
+  Snd.init(); Snd.stop();
+  const btn = $('[data-act="listen"]'); if (btn) btn.disabled = true;
+  await Snd.clips(q.media.audio.clips, i => $$('[data-clip]').forEach(s => s.classList.toggle('on', +s.dataset.clip === i)));
+  if (btn) btn.disabled = false;
+};
+actions.opt = b => submit(b.dataset.val, b);
+actions['send-note'] = () => submit(Q.cur.sel);
+actions['send-seq'] = () => submit(Q.cur.seq.slice());
+actions['seq-clear'] = () => { Q.cur.seq = []; $('#entered').innerHTML = ''; $('#send').disabled = true; };
+actions['tap-clear'] = () => { Q.cur.taps = []; $('#dots').textContent = ''; $('#send').disabled = true; };
+actions['send-taps'] = () => submit(Q.cur.taps.map(t => Math.round(t - Q.cur.taps[0])));
+
+/* parola modali: giriş değerini kapanmadan okuyabilmek için özel akış */
+function askPassword(setup) {
+  return new Promise(resolve => {
+    const root = $('#modal-root');
+    root.innerHTML = `<div class="ov"><div class="box"><h2>${setup ? '👪 Ebeveyn parolası belirleyin' : '👪 Ebeveyn girişi'}</h2>
+      ${setup ? '<p class="note">İlk kullanım: parolayı çocuğunuz görmeden belirleyin (en az 4 karakter). Ayarlardan değiştirebilirsiniz.</p>' : ''}
+      <div class="field"><label>${setup ? 'Yeni parola' : 'Parola'}</label><input type="password" id="pw" autocomplete="off"></div>
+      <div class="err" id="perr"></div>
+      <div class="row"><button class="btn green small" id="pok">Tamam</button><button class="btn gray small" id="pno">Vazgeç</button></div></div></div>`;
+    const input = $('#pw'); input.focus();
+    const done = v => { root.innerHTML = ''; resolve(v); };
+    const go = async () => {
+      try {
+        const r = await api(setup ? '/api/parent/setup' : '/api/parent/login', { password: input.value });
+        sessionStorage.setItem('ptoken', r.token); done(true);
+      } catch (e) { $('#perr').textContent = e.message; }
+    };
+    $('#pok').onclick = go; $('#pno').onclick = () => done(false);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  });
+}
+async function unlockParent() {
+  try { const s = await api('/api/parent/status'); if (s.logged_in) return true; return await askPassword(!s.password_set); }
+  catch (e) { toast(e.message); return false; }
+}
+
+actions['parent-answer'] = async () => {
+  const c = Q.cur; if (c.done || c.busy) return;
+  if (!(await unlockParent())) return;
+  const q = c.q;
+  const v = await modal(`<h2>👪 Ebeveyn değerlendirmesi</h2>
+    <p class="note">Toprak'ın sözlü cevabını yazın ve değerlendirin. Cevap test kaydına eklenir.</p>
+    ${q.qtype === 'parent_task' ? '' : `<p class="note">Soru: ${esc(q.text)}</p>`}
+    <div class="field"><label>Toprak'ın cevabı (isteğe bağlı)</label><textarea id="ptxt" rows="2"></textarea></div>
+    <div class="row"><button class="btn green small" data-m="correct">✅ Doğru</button><button class="btn red small" data-m="wrong">❌ Yanlış</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn gray small" data-m="pending">⏳ Sonra değerlendireceğim</button><button class="btn gray small" data-m="cancel">Vazgeç</button></div>`
+  );
+  if (['correct', 'wrong', 'pending'].includes(v)) await submit(null, null, { text: (modal.fields || {}).ptxt || '', verdict: v });
+};
+
+async function submit(answer, btn, parent) {
+  const c = Q && Q.cur; if (!c || c.done || c.busy) return; c.busy = true;
+  Snd.stop();
+  const ms = Date.now() - c.t0, q = c.q;
+  let res;
+  try { res = await api(`/api/sessions/${Q.sid}/answer`, { question_id: q.id, answer, time_ms: ms, parent }); }
+  catch (e) { c.busy = false; if (e.status === 401) { sessionStorage.removeItem('ptoken'); } toast(e.message); return; }
+  c.busy = false;
+  if (res.retry) {
+    Snd.soft(); const fb = $('#fb');
+    if (btn) { btn.classList.add('soft'); btn.disabled = true; }
+    if (q.qtype === 'find_note') { c.kb.clear(); c.sel = null; $('#send').disabled = true; }
+    if (q.qtype === 'melody_repeat') { c.seq = []; $('#entered').innerHTML = ''; $('#send').disabled = true; }
+    fb.innerHTML = `<div class="feedback neutral"><h3>${pick(TRY_MSG)}</h3><p>Bir tane daha şansın var.</p></div>`;
+    c.t0 = Date.now(); return;
+  }
+  c.done = true; Q.answered++;
+  let earned = 0, cls = 'neutral', title, extra = '';
+  if (parent) {
+    title = res.status === 'pending_parent' ? 'Teşekkürler! Ebeveynin sonra değerlendirecek ⏳' : (res.correct ? pick(OK_MSG) : pick(NO_MSG));
+    cls = res.status === 'pending_parent' ? 'neutral' : (res.correct ? 'ok' : 'no'); if (res.correct) earned = 2;
+  } else if (res.correct) { cls = 'ok'; title = pick(OK_MSG); earned = res.first_try ? 2 : 1; }
+  else { cls = 'no'; title = pick(NO_MSG); }
+  if (cls === 'ok') { Snd.good(); const r = (btn || $('#qcard')).getBoundingClientRect(); floatStar(r.left + r.width / 2 - 20, r.top); if (earned === 2) setTimeout(() => floatStar(r.left + r.width / 2 + 30, r.top + 10, '🌟'), 150); }
+  else Snd.soft();
+  Q.stars += earned; $('#sc').textContent = '⭐ ' + Q.stars;
+  // doğru seçeneği işaretle
+  $$('.opt').forEach(o => { o.disabled = true; if (o.dataset.val === res.correct_answer) o.classList.add('right'); else if (cls !== 'ok' || o !== btn) o.classList.add('dim'); });
+  if (q.qtype === 'find_note' && res.correct_answer) { c.kb.clear(); $(`[data-n="${res.correct_answer}"]`, $('#kb')).classList.add('right'); extra = `<p>Doğru nota: <b>${trNote(res.correct_answer)}</b> 🎹</p>`; }
+  if (q.qtype === 'melody_repeat' && !res.correct) extra = `<p>Doğru melodi: <b>${res.correct_answer.split(',').map(trNote).join(' – ')}</b></p>`;
+  if (q.qtype === 'rhythm_echo' && !res.correct) extra = `<p>Ritmi bir daha dinleyip tekrar denemek için 🔊 tuşuna basabilirsin.</p>`;
+  if (!res.correct && q.qtype === 'mcq' && res.correct_answer) extra = `<p>Doğru cevap: <b>${esc(res.correct_answer)}</b></p>`;
+  if (res.correct === true && !res.first_try && !parent) extra += '<p>İkinci denemede buldun, pes etmedin! 💪</p>';
+  const last = Q.i === Q.qs.length - 1;
+  $('#fb').innerHTML = `<div class="feedback ${cls}"><h3>${title}</h3>${extra}${res.explanation ? `<p>💡 ${esc(res.explanation)}</p>` : ''}
+    <div class="center" style="margin-top:12px"><button class="btn ${last ? 'green' : 'blue'}" data-act="next">${last ? '🏁 Bitir' : 'Devam ➡️'}</button></div></div>`;
+  $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+actions.next = async () => { if (Q.i >= Q.qs.length - 1) await finishSession(); else { Q.i++; showQuestion(); } };
+
+/* ---------------------------------------------------------------- sonuç ekranı */
+function lineChart(pts, { w = 560, h = 210, ymax = 100 } = {}) {
+  if (!pts.length) return '<p class="note">Henüz veri yok.</p>';
+  const L = 38, R = 14, T = 14, B = 34, iw = w - L - R, ih = h - T - B;
+  const x = i => L + (pts.length === 1 ? iw / 2 : iw * i / (pts.length - 1)), y = v => T + ih * (1 - v / ymax);
+  let s = `<svg class="chart" viewBox="0 0 ${w} ${h}">`;
+  [0, 50, 100].forEach(g => { s += `<line x1="${L}" x2="${w - R}" y1="${y(g)}" y2="${y(g)}" stroke="#e6e1fb"/><text x="${L - 6}" y="${y(g) + 5}" font-size="13" text-anchor="end" fill="#6c6694">${g}</text>`; });
+  s += `<polyline fill="none" stroke="#7b5cff" stroke-width="4" stroke-linejoin="round" points="${pts.map((p, i) => x(i) + ',' + y(p.value)).join(' ')}"/>`;
+  pts.forEach((p, i) => { s += `<circle cx="${x(i)}" cy="${y(p.value)}" r="6" fill="#ffd23f" stroke="#7b5cff" stroke-width="3"/><text x="${x(i)}" y="${y(p.value) - 11}" font-size="13" text-anchor="middle" font-weight="700" fill="#2a2350">${Math.round(p.value)}</text>`;
+    if (pts.length <= 10 || i % 2 === 0) s += `<text x="${x(i)}" y="${h - 10}" font-size="12" text-anchor="middle" fill="#6c6694">${esc(p.label)}</text>`; });
+  return s + '</svg>';
+}
+function fmtGiven(it) {
+  if (it.qtype === 'parent_task' || it.given === '(ebeveyn)') return it.parent_text ? 'Söylediği: ' + esc(it.parent_text) : '';
+  if (!it.given) return '';
+  if (it.qtype === 'melody_repeat') try { return 'Çaldığın: ' + JSON.parse(it.given).map(trNote).join(' – '); } catch (e) { }
+  if (it.qtype === 'find_note') return 'Seçtiğin: ' + trNote(it.given);
+  if (it.qtype === 'rhythm_echo') return 'Ritim denemen kaydedildi.';
+  return 'Senin cevabın: ' + esc(it.given);
+}
+function fmtCorrect(it) {
+  if (!it.correct_answer) return '';
+  if (it.qtype === 'find_note') return trNote(it.correct_answer);
+  if (it.qtype === 'melody_repeat') return it.correct_answer.split(',').map(trNote).join(' – ');
+  if (it.qtype === 'rhythm_echo') return '';
+  return esc(it.correct_answer);
+}
+async function finishSession() {
+  try { const r = await api(`/api/sessions/${Q.sid}/finish`, {}); showResult(r); }
+  catch (e) { toast(e.message); showHome(); }
+}
+function showResult(r) {
+  const s = r.session, pct = s.pct, graded = s.correct + s.wrong;
+  const msg = pct === null ? 'Görevi tamamladın, harikasın!' : pct >= 80 ? 'Muhteşem kaşif! 🚀' : pct >= 50 ? 'Çok güzel gidiyorsun! 🌈' : 'Yanlışlardan öğrenmek bir süper güçtür! 💪';
+  const circ = 2 * Math.PI * 80, off = pct === null ? circ : circ * (1 - pct / 100);
+  const cmp = r.comparison; let cmpTxt = 'Bu ilk testin! Sonraki testlerde gelişimini göreceğiz. 🌱';
+  if (cmp.last_pct !== null && pct !== null) {
+    const d = cmp.diff_last; cmpTxt = `Önceki test: %${Math.round(cmp.last_pct)} · Önceki ortalama: %${Math.round(cmp.avg_pct)}<br>` + (d > 0 ? `📈 Önceki testten <b>${Math.round(d)}</b> puan daha iyi!` : d < 0 ? `Önceki testten ${Math.abs(Math.round(d))} puan farkla; her gün biraz daha gelişiyoruz. 🌟` : 'Önceki testle aynı seviyedesin, istikrarlı! 👍');
+  }
+  setScreen(`
+    <div class="hero"><div class="mascot">🦊</div><div class="bubble">${msg}</div></div>
+    <div class="card center">
+      <h2>🏁 Görev Tamamlandı!</h2>
+      <div class="ring"><svg width="190" height="190" viewBox="0 0 190 190"><circle cx="95" cy="95" r="80" fill="none" stroke="#ece8ff" stroke-width="16"/>
+        <circle cx="95" cy="95" r="80" fill="none" stroke="url(#gr)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/>
+        <defs><linearGradient id="gr"><stop offset="0" stop-color="#ffd23f"/><stop offset="1" stop-color="#2ec27e"/></linearGradient></defs></svg>
+        <div class="t">${pct === null ? '—' : '%' + Math.round(pct)}<small>başarı</small></div></div>
+      <div class="stats">
+        <div class="stat"><b>${s.total}</b><small>Toplam soru</small></div><div class="stat"><b style="color:#1b8c59">${s.correct}</b><small>Doğru</small></div>
+        <div class="stat"><b style="color:#c46b00">${s.wrong}</b><small>Yanlış</small></div><div class="stat"><b>⭐ ${s.stars}</b><small>Kazanılan yıldız</small></div></div>
+      ${s.pending ? `<p class="note">⏳ ${s.pending} ses/yaratıcılık görevi ebeveyn değerlendirmesi bekliyor (başarı yüzdesine dahil değil).</p>` : ''}
+      ${s.skipped ? `<p class="note">${s.skipped} soru cevaplanmadı.</p>` : ''}
+    </div>
+    ${r.new_badges.length ? `<div class="card center" style="margin-top:16px"><h2>🎉 Yeni rozet!</h2><div class="badges" style="justify-content:center">${r.new_badges.map(b => `<div class="badge on" style="color:var(--ink);width:120px"><span>${b.emoji}</span>${esc(b.name)}</div>`).join('')}</div></div>` : ''}
+    <div class="card" style="margin-top:16px"><h2>📊 Alanlara göre</h2>${r.categories.map(c => `<div class="cat"><div class="l"><span>${esc(c.name)}</span><span>${c.total ? c.correct + '/' + c.total : '⏳'}</span></div>
+      <div class="bar ${c.pct === null ? '' : pctColor(c.pct)}"><i style="width:${c.pct || 0}%"></i></div></div>`).join('')}</div>
+    <div class="card" style="margin-top:16px"><h2>📈 Gelişimim</h2><p>${cmpTxt}</p>${lineChart(r.history.map(h => ({ label: shortDate(h.date), value: h.pct })))}</div>
+    ${r.wrong.length ? `<div class="card" style="margin-top:16px"><h2>💡 Birlikte öğrenelim</h2><p class="note">Bunlar üzerinde biraz daha düşünelim; her biri yeni bir şey öğretti!</p>
+      ${r.wrong.map(w => `<div class="wrongitem"><b>${esc(w.text)}</b>${w.visual ? `<div class="v">${esc(w.visual)}</div>` : ''}
+        <p>${fmtGiven(w)}</p>${fmtCorrect(w) ? `<p>✅ Doğru cevap: <b>${fmtCorrect(w)}</b></p>` : ''}<p>💡 ${esc(w.explanation)}</p></div>`).join('')}</div>` : ''}
+    <div class="center" style="margin:22px 0"><button class="btn green" data-act="home">🏠 Ana ekrana dön</button></div>`);
+  Snd.done(); if (pct === null || pct >= 60) confetti(pct >= 80 ? 60 : 30);
+}
+
+/* ---------------------------------------------------------------- ebeveyn paneli */
+let PTAB = 'ozet';
+actions.parent = async () => {
+  if (!(await unlockParent())) return;
+  PTAB = 'ozet'; renderParent();
+};
+const TABS = [['ozet', '📊 Özet'], ['testler', '📝 Testler'], ['sorular', '❓ Sorular'], ['degerlendirme', '🗣️ Değerlendirme'], ['ayarlar', '⚙️ Ayarlar']];
+async function renderParent() {
+  let pend = 0;
+  try { pend = (await api('/api/parent/pending')).length; } catch (e) { if (e.status === 401) { sessionStorage.removeItem('ptoken'); return showHome(); } }
+  setScreen(`<div class="topbar"><button class="linkbtn" data-act="home">⬅️ Çocuk ekranı</button><div class="pill">👪 Ebeveyn paneli</div></div>
+    <div class="ptabs">${TABS.map(([id, n]) => `<button class="tab ${PTAB === id ? 'on' : ''}" data-act="ptab" data-tab="${id}">${n}${id === 'degerlendirme' && pend ? `<i>${pend}</i>` : ''}</button>`).join('')}</div><div id="pbody"><div class="loading">…</div></div>`);
+  const fn = { ozet: pOzet, testler: pTestler, sorular: pSorular, degerlendirme: pDegerlendirme, ayarlar: pAyarlar }[PTAB];
+  try { await fn($('#pbody')); } catch (e) { $('#pbody').innerHTML = `<div class="pcard err">${esc(e.message)}</div>`; }
+}
+actions.ptab = b => { PTAB = b.dataset.tab; renderParent(); };
+const QT = { mcq: 'Çoktan seçmeli', find_note: 'Nota bulma', melody_repeat: 'Melodi tekrarı', rhythm_echo: 'Ritim tekrarı', parent_task: 'Ebeveyn görevi' };
+
+async function pOzet(el) {
+  const r = await api('/api/parent/report'), o = r.overview;
+  const n = (v, suf = '') => v === null || v === undefined ? '—' : (suf === '%' ? '%' + Math.round(v) : v + suf);
+  const days = r.daily, maxm = Math.max(30, ...days.map(d => d.minutes));
+  const tips = [];
+  if (r.strong.length) tips.push(`💪 <b>Güçlü alanlar:</b> ${r.strong.map(c => `${esc(c.name)} (%${Math.round(c.pct)})`).join(', ')}`);
+  if (r.weak.length) tips.push(`🌱 <b>Geliştirilecek alanlar:</b> ${r.weak.map(c => `${esc(c.name)} (%${Math.round(c.pct)})`).join(', ')}`);
+  if (!r.strong.length && !r.weak.length) tips.push('Güçlü/zayıf alan analizi için her alanda en az 3 cevap gerekir. Birkaç test sonra burada görünecek.');
+  el.innerHTML = `
+    <div class="pcard"><h3>Genel durum</h3><div class="kpis">
+      <div class="kpi"><b>${o.sessions}</b><small>Tamamlanan test</small></div><div class="kpi"><b>${n(o.avg_pct, '%')}</b><small>Ortalama başarı</small></div>
+      <div class="kpi"><b>${n(o.last_pct, '%')}</b><small>Son test</small></div><div class="kpi"><b>${n(o.best_pct, '%')}</b><small>En iyi test</small></div>
+      <div class="kpi"><b>${o.answered}</b><small>Cevaplanan soru</small></div><div class="kpi"><b>${Math.round(o.total_minutes)}</b><small>Toplam dakika</small></div>
+      <div class="kpi"><b>${o.pending}</b><small>Bekleyen ebeveyn değerlendirmesi</small></div></div></div>
+    <div class="pcard"><h3>Güçlü ve gelişime açık alanlar</h3>${tips.map(t => `<p>${t}</p>`).join('')}</div>
+    <div class="pcard"><h3>Kategori bazında performans</h3><table><tr><th>Alan</th><th>Başarı</th><th>Cevap</th><th>Ort. süre</th><th>2. deneme</th></tr>
+      ${r.categories.map(c => `<tr><td>${esc(c.name)}</td><td style="min-width:130px">${c.pct === null ? '—' : `%${Math.round(c.pct)}<div class="bar ${pctColor(c.pct)}"><i style="width:${c.pct}%"></i></div>`}</td>
+      <td>${c.correct}/${c.answered}</td><td>${c.avg_time_s} sn</td><td>${c.retried ? c.fixed_on_retry + '/' + c.retried + ' düzeltti' : '—'}</td></tr>`).join('')}</table></div>
+    <div class="pcard"><h3>Soru türüne göre</h3>${r.types.length ? `<table><tr><th>Tür</th><th>Başarı</th><th>Cevap</th><th>Ort. süre</th></tr>${r.types.map(t => `<tr><td>${QT[t.qtype] || t.qtype}</td><td>%${Math.round(t.pct)}</td><td>${t.answered}</td><td>${t.avg_time_s} sn</td></tr>`).join('')}</table>` : '<p class="note">Henüz veri yok.</p>'}</div>
+    ${r.subskills.length ? `<div class="pcard"><h3>Alt becerilere göre (en az 3 cevap)</h3><table><tr><th>Alt beceri</th><th>Alan</th><th>Başarı</th><th>Cevap</th></tr>${r.subskills.map(s => `<tr><td>${esc(s.subskill)}</td><td>${esc(s.name)}</td><td><span class="tag ${s.pct >= 75 ? 'g' : s.pct >= 50 ? 'b' : 'o'}">%${Math.round(s.pct)}</span></td><td>${s.answered}</td></tr>`).join('')}</table></div>` : ''}
+    <div class="pcard"><h3>Gelişim grafiği (son testler)</h3>${lineChart(r.growth.map(g => ({ label: shortDate(g.date), value: g.pct })))}</div>
+    <div class="pcard"><h3>Günlük kullanım (dakika, hedef 30)</h3>
+      <div class="dayrow"><div class="goalline" style="bottom:${100 * 30 / maxm}%"></div>${days.map(d => `<div class="d"><span>${d.minutes}</span><i style="height:${Math.max(2, 100 * d.minutes / maxm * .8)}%"></i></div>`).join('')}</div>
+      <div class="dayrow" style="height:auto;border:0;margin:0">${days.map(d => `<div class="d" style="height:auto">${shortDate(d.date)}</div>`).join('')}</div></div>
+    <div class="pcard"><h3>Haftalık kullanım</h3><table><tr><th>Hafta</th><th>Toplam dakika</th><th>Aktif gün</th></tr>${r.weekly.map(w => `<tr><td>${shortDate(w.from)} – ${shortDate(w.to)}</td><td>${w.minutes}</td><td>${w.active_days}/7</td></tr>`).join('')}</table></div>`;
+}
+
+async function pTestler(el) {
+  const rows = await api('/api/parent/sessions');
+  el.innerHTML = `<div class="pcard"><h3>Testler</h3>${rows.length ? `<table><tr><th>#</th><th>Tarih</th><th>Tür</th><th>Doğru/Yanlış</th><th>Başarı</th><th>Süre</th><th></th></tr>
+    ${rows.map(s => `<tr class="click" data-act="sess" data-id="${s.id}"><td>${s.id}</td><td>${esc(s.started_at.replace('T', ' ').slice(0, 16))}</td>
+      <td>${s.mode === 'daily' ? 'Günlük' : 'Gezegen: ' + esc(s.world)}</td><td>${s.correct}/${s.wrong}${s.pending ? ' · ⏳' + s.pending : ''}</td>
+      <td>${s.pct === null ? '—' : '%' + Math.round(s.pct)}</td><td>${Math.round(s.duration_s / 60)} dk</td><td>${s.finished_at ? '' : '<span class="tag o">yarım</span>'}</td></tr>`).join('')}</table>` : '<p class="note">Henüz test yok.</p>'}</div>`;
+}
+actions.sess = async b => {
+  const r = await api('/api/parent/sessions/' + b.dataset.id), s = r.session;
+  const mark = a => a.is_correct === 1 ? '<span class="tag g">✔ doğru</span>' : a.is_correct === 0 ? '<span class="tag r">✖ yanlış</span>' : a.status === 'pending_parent' ? '<span class="tag o">⏳ bekliyor</span>' : '<span class="tag b">—</span>';
+  $('#pbody').innerHTML = `<div class="pcard"><button class="btn gray small" data-act="ptab" data-tab="testler">⬅️ Testler</button>
+    <h3 style="margin-top:12px">Test #${s.id} · ${esc(s.started_at.replace('T', ' ').slice(0, 16))}</h3>
+    <p>${s.correct} doğru · ${s.wrong} yanlış · ${s.pending} bekleyen · başarı ${s.pct === null ? '—' : '%' + Math.round(s.pct)}</p>
+    <table><tr><th>#</th><th>Soru</th><th>Sonuç</th><th>Cevap</th><th>Süre</th><th>Deneme</th></tr>
+    ${r.answers.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.question_id)}<br>${esc(a.text)}</td><td>${mark(a)}</td><td>${esc(a.parent_text || a.given || '')}</td><td>${Math.round(a.time_ms / 1000)} sn</td><td>${a.attempts}</td></tr>`).join('')}</table></div>`;
+};
+
+async function pSorular(el) {
+  const cats = { '': 'Tüm kategoriler', mantik_oruntu: 'Mantık ve Örüntü', gorsel_algi: 'Görsel Algı', hafiza_dikkat: 'Hafıza ve Dikkat', problem_cozme: 'Problem Çözme', muzik_ritim: 'Müzik ve Ritim', isitsel_hafiza: 'İşitsel Hafıza' };
+  el.innerHTML = `<div class="pcard"><h3>Soru bazında geçmiş</h3><div class="row"><select id="qc" style="width:auto">${Object.entries(cats).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <input type="text" id="qs" placeholder="Ara…" style="width:auto;flex:1"></div><div id="qlist"></div></div>`;
+  const load = async () => {
+    const r = await api('/api/parent/questions?category=' + encodeURIComponent($('#qc').value) + '&q=' + encodeURIComponent($('#qs').value));
+    $('#qlist').innerHTML = `<p class="note">${r.items.length} soru gösteriliyor (havuzda toplam ${r.total}).</p><table><tr><th>ID</th><th>Soru</th><th>Zorluk</th><th>Gösterim</th><th>✔/✖</th><th>Son</th></tr>
+      ${r.items.map(q => `<tr class="click" data-act="qdet" data-id="${q.id}"><td>${q.id}</td><td>${esc(q.text.slice(0, 70))}</td><td>${'⭐'.repeat(q.difficulty)}</td><td>${q.times_shown}</td><td>${q.times_correct}/${q.times_wrong}</td><td>${q.last_shown ? shortDate(q.last_shown.slice(0, 10)) : '—'}</td></tr>`).join('')}</table>`;
+  };
+  $('#qc').onchange = load; $('#qs').oninput = () => { clearTimeout(load.h); load.h = setTimeout(load, 300); }; load();
+}
+actions.qdet = async b => {
+  const r = await api('/api/parent/questions/' + b.dataset.id), q = r.question;
+  await modal(`<h2>${esc(q.id)}</h2><p><b>${esc(q.text)}</b></p>${q.visual ? `<div class="visual" style="font-size:28px">${esc(q.visual)}</div>` : ''}
+    <p>Doğru cevap: <b>${esc(q.correct || '(ebeveyn değerlendirir)')}</b></p><p class="note">💡 ${esc(q.explanation)}</p>
+    <p class="note">Alt beceri: ${esc(q.subskill)} · Tür: ${QT[q.qtype]} · Sonraki tekrar: ${q.next_due ? esc(q.next_due.slice(0, 10)) : 'yeni soru'}</p>
+    ${r.history.length ? `<table><tr><th>Tarih</th><th>Sonuç</th><th>Cevap</th><th>Süre</th></tr>${r.history.map(h => `<tr><td>${esc((h.answered_at || '').slice(0, 16).replace('T', ' '))}</td><td>${h.is_correct === 1 ? '✔' : h.is_correct === 0 ? '✖' : '⏳'}${h.attempts > 1 ? ' (2. deneme)' : ''}</td><td>${esc(h.parent_text || h.given || '')}</td><td>${Math.round(h.time_ms / 1000)} sn</td></tr>`).join('')}</table>` : '<p class="note">Bu soru henüz sorulmadı.</p>'}
+    <div class="center"><button class="btn gray small" data-m="x">Kapat</button></div>`);
+};
+
+async function pDegerlendirme(el) {
+  const rows = await api('/api/parent/pending');
+  el.innerHTML = `<div class="pcard"><h3>Ebeveyn değerlendirmesi bekleyen görevler</h3>
+    <p class="note">Mikrofonla otomatik değerlendirilemeyen müzik/ses ve yaratıcılık görevleri burada ayrıca raporlanır. Değerlendirdiğinizde test kayıtlarına eklenir.</p>
+    ${rows.length ? rows.map(r => `<div class="wrongitem" style="border-color:var(--blue);background:#f2f8ff"><b>${esc(r.text)}</b><p class="note">${esc(r.category_name)} · Test #${r.session_id} · ${esc((r.answered_at || '').slice(0, 16).replace('T', ' '))}</p>
+      <p class="note">💡 ${esc(r.explanation)}</p><div class="field"><input type="text" id="pt${r.id}" placeholder="Toprak'ın cevabı (isteğe bağlı)" value="${esc(r.parent_text || '')}"></div>
+      <div class="row"><button class="btn green small" data-act="grade" data-id="${r.id}" data-v="correct">✅ Doğru</button><button class="btn red small" data-act="grade" data-id="${r.id}" data-v="wrong">❌ Yanlış</button></div></div>`).join('') : '<p>🎉 Bekleyen görev yok.</p>'}</div>`;
+}
+actions.grade = async b => {
+  try { await api('/api/parent/grade', { answer_id: +b.dataset.id, verdict: b.dataset.v, text: ($('#pt' + b.dataset.id) || {}).value }); toast('Kaydedildi ✔'); renderParent(); }
+  catch (e) { toast(e.message); }
+};
+
+async function pAyarlar(el) {
+  const info = await api('/api/parent/info');
+  el.innerHTML = `
+    <div class="pcard"><h3>💾 Yedekleme</h3><p class="note">Tüm test geçmişini JSON dosyası olarak indirin. Bilgisayar değiştirirken veya yedek almak için kullanın. Uygulama her test sonunda <code>data/backups</code> klasörüne de otomatik yedek yazar.</p>
+      <div class="row"><button class="btn blue small" data-act="backup">⬇️ Yedek indir</button><button class="btn gray small" data-act="restore">⬆️ Dosyadan geri yükle</button><button class="btn gray small" data-act="restore-text">📥 Yapıştırarak geri yükle</button></div>
+      <input type="file" id="rfile" accept=".json,application/json" style="display:none"></div>
+    ${info.standalone ? `<div class="pcard"><h3>📱 Bu sürüm</h3><p class="note">Bu tek dosyalık sürüm sunucu gerektirmez; veriler <b>yalnızca bu cihazdaki bu tarayıcıda</b> saklanır. Tarayıcı verilerini silmeden önce yedek alın. Cihazlar arası geçiş için yedek / geri yükle kullanın.</p>${info.persistent ? '' : '<p class="err">⚠️ Tarayıcı deposu kullanılamıyor; uygulamayı kapatınca veriler kaybolur. Yedek almayı unutmayın.</p>'}</div>` : `<div class="pcard"><h3>📱 iPad / telefon erişimi</h3><p class="note">iPad ve bilgisayar aynı Wi-Fi ağında olmalı. iPad'in Safari tarayıcısında şu adreslerden birini açın:</p>
+      ${info.urls.map(u => `<p style="font-size:24px"><b>${esc(u)}</b></p>`).join('')}<p class="note">Safari → Paylaş → "Ana Ekrana Ekle" ile uygulama simgesi oluşturun.</p></div>`}
+    <div class="pcard"><h3>🔑 Parolayı değiştir</h3><div class="field"><label>Eski parola</label><input type="password" id="op"></div><div class="field"><label>Yeni parola</label><input type="password" id="np"></div>
+      <button class="btn small" data-act="chpw">Değiştir</button></div>
+    <div class="pcard"><h3>ℹ️ Hakkında</h3><p class="note">Toprak Bilim Kaşifi v${esc(info.version)}<br>Veritabanı: ${esc(info.db_path)}<br>Bu uygulama resmî BİLSEM sınavı değildir; özgün eğitim ve gözlem materyalleri içerir ve sınav başarısı garantisi vermez.</p>
+      <button class="btn gray small" data-act="plock">🔒 Panelden çık</button></div>`;
+}
+actions.backup = async () => {
+  try {
+    const text = JSON.stringify(await api('/api/parent/backup'), null, 1);
+    try {  // indirmeyi dene (bazı ortamlarda engellenebilir)
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'toprak_yedek_' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { /* kopyala yöntemi aşağıda */ }
+    const root = $('#modal-root');
+    root.innerHTML = `<div class="ov"><div class="box"><h2>💾 Yedek hazır</h2><p class="note">Dosya inmediyse aşağıdaki metni <b>Kopyala</b> ile alıp Notlar gibi bir yere yapıştırarak saklayın. Geri yüklerken “Yapıştırarak geri yükle”yi kullanın.</p>
+      <textarea id="bk" rows="6" readonly style="font-size:13px"></textarea><div class="row" style="margin-top:12px"><button class="btn blue small" id="bkcopy">📋 Kopyala</button><button class="btn gray small" id="bkclose">Kapat</button></div></div></div>`;
+    const ta = $('#bk'); ta.value = text;
+    $('#bkcopy').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Kopyalandı ✔'); } catch (e) { ta.focus(); ta.select(); toast('Metin seçildi: Kopyala komutunu kullanın'); } };
+    $('#bkclose').onclick = () => { root.innerHTML = ''; };
+  } catch (e) { toast(e.message); }
+};
+actions['restore-text'] = async () => {
+  const v = await modal(`<h2>📥 Yapıştırarak geri yükle</h2><p class="note">Daha önce kopyaladığınız yedek metnini yapıştırın. Mevcut tüm kayıtlar silinir.</p>
+    <textarea id="rt" rows="6" style="font-size:13px"></textarea><div class="row" style="margin-top:12px"><button class="btn red small" data-m="yes">Geri yükle</button><button class="btn gray small" data-m="no">Vazgeç</button></div>`);
+  if (v !== 'yes') return;
+  try { const r = await api('/api/parent/restore', JSON.parse((modal.fields || {}).rt || '')); toast(`Geri yüklendi: ${r.sessions} test ✔`); renderParent(); }
+  catch (e) { toast(e instanceof SyntaxError ? 'Metin geçerli bir yedek değil' : e.message); }
+};
+actions.restore = () => {
+  const f = $('#rfile'); f.value = '';
+  f.onchange = async () => {
+    const file = f.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const v = await modal(`<h2>⚠️ Geri yükleme</h2><p>Mevcut tüm test kayıtları silinip yedekteki <b>${(data.sessions || []).length}</b> test yüklenecek. Emin misiniz?</p>
+        <div class="row"><button class="btn red small" data-m="yes">Evet, geri yükle</button><button class="btn gray small" data-m="no">Vazgeç</button></div>`);
+      if (v !== 'yes') return;
+      const r = await api('/api/parent/restore', data); toast(`Geri yüklendi: ${r.sessions} test ✔`); renderParent();
+    } catch (e) { toast(e.message.includes('JSON') ? 'Dosya okunamadı' : e.message); }
+  };
+  f.click();
+};
+actions.chpw = async () => {
+  try { await api('/api/parent/password', { old: $('#op').value, new: $('#np').value }); toast('Parola değiştirildi ✔'); $('#op').value = $('#np').value = ''; }
+  catch (e) { toast(e.message); }
+};
+actions.plock = () => { sessionStorage.removeItem('ptoken'); showHome(); };
+
+/* ---------------------------------------------------------------- başlangıç */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b && actions[b.dataset.act] && !b.disabled) { Snd.init(); actions[b.dataset.act](b, e); }
+});
+stars();
+showHome();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { });
+}
+
+</script>
+
+</body>
+</html>
