@@ -47,6 +47,8 @@
   .card.sel { border-color: var(--accent); background: rgba(240,201,74,.18); }
   .card.poor .cost, .card.poor .cost .st { color: var(--bad); }
   .card .num { font-size: 10px; opacity: .6; }
+  .card.locked { opacity: .55; }
+  .card.locked .cost { color: #c9cdd2; }
   .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(8, 16, 8, 0.85); z-index: 20; padding: 16px; }
   .overlay h1 { color: var(--accent); margin: 0 0 6px; font-size: 40px; }
   .overlay p { max-width: 520px; margin: 6px 0; line-height: 1.5; }
@@ -67,7 +69,7 @@
   #touch { position: fixed; bottom: 104px; left: 12px; right: 12px; display: none; justify-content: space-between; pointer-events: none; }
   #touch .grp { display: grid; gap: 6px; pointer-events: auto; }
   #dpad { grid-template-columns: 54px 54px 54px; grid-template-rows: 54px 54px; }
-  #acts { grid-template-columns: 64px 64px; grid-template-rows: 64px 64px; }
+  #acts { grid-template-columns: 64px 64px 64px; grid-template-rows: 64px 64px; }
   .tb { background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.4); border-radius: 12px; color: #fff; font-size: 18px; font-weight: bold; display: flex; align-items: center; justify-content: center; text-align: center; }
   .tb.round { border-radius: 50%; }
   .tb.on { background: rgba(240,201,74,.55); }
@@ -84,7 +86,7 @@
   </div>
   <div class="panel" id="help">
     <span class="keys">↑↓</span> yürü <span class="keys">←→</span> dön <span class="keys">A</span> zıpla / sandık aç <span class="keys">S</span> ağaç / kaya kır<br>
-    <span class="keys">1-7</span> yapı seç <span class="keys">E</span> inşa et (yolda basılı tut) <span class="keys">R</span> döndür <span class="keys">Q</span> vazgeç
+    <span class="keys">T</span> köylüye odun ver <span class="keys">1-8</span> yapı seç <span class="keys">E</span> inşa et (yolda basılı tut) <span class="keys">R</span> döndür <span class="keys">Q</span> vazgeç
   </div>
   <div class="panel" style="text-align:right">
     <b id="cityName">Henüz şehir yok</b><br>
@@ -119,8 +121,10 @@
     <div class="tb" data-k="ArrowLeft">◀</div><div class="tb" data-k="ArrowDown">▼</div><div class="tb" data-k="ArrowRight">▶</div>
   </div>
   <div class="grp" id="acts">
+    <div class="tb round" data-k="t">T🪵</div>
     <div class="tb round" data-k="r">⟳</div>
     <div class="tb round" data-k="e">Kur</div>
+    <div class="tb round" data-k="m">M</div>
     <div class="tb round" data-k="a">A</div>
     <div class="tb round" data-k="s">S</div>
   </div>
@@ -131,8 +135,9 @@
   <p>Sık ve rengârenk bir ormandasın. Ağaçları ve kayaları <b>yumruklarınla kır</b>, tahta ve taş topla, <b>yollar döşe ve kendi şehrini kur!</b></p>
   <p>Kapıya yürüyerek evlerin içine gir; içeride mobilyalar ve <b>A ile açılan sandıklar</b> var, içinden tahta ve taş çıkar!</p>
   <p>Evlerine köylüler yerleşir: yolları kullanır, birbirleriyle sohbet eder, kuyudan su içer ve sana el sallarlar.</p>
+  <p>Köylülerine <b>T</b> ile odun ver: 4 köylüye toplam 34 odun verince <b>⛏️ Maden</b> açılır ve sana taş çıkarır.</p>
   <p>Ormanda dev <b>yetiler</b> dolaşır, bastıkları ağaçları ezerler. Yetiye vurma, seni bayıltır ve en yakın kulübede uyanırsın!</p>
-  <p><span class="keys">↑↓←→</span> hareket &nbsp;<span class="keys">A</span> zıpla &nbsp;<span class="keys">S</span> vur &nbsp;<span class="keys">1-7</span> yapı seç &nbsp;<span class="keys">E</span> inşa et &nbsp;<span class="keys">M</span> modlar</p>
+  <p><span class="keys">↑↓←→</span> hareket &nbsp;<span class="keys">A</span> zıpla &nbsp;<span class="keys">S</span> vur &nbsp;<span class="keys">T</span> odun ver &nbsp;<span class="keys">1-8</span> yapı seç &nbsp;<span class="keys">E</span> inşa et &nbsp;<span class="keys">M</span> modlar</p>
   <p id="startMode" style="color:var(--accent);font-weight:bold"></p>
   <div>
     <button id="continueBtn" class="hidden">Devam Et</button>
@@ -1017,6 +1022,34 @@
       gableRoof(g, 7.3, 5.8, 2.3, 5.7, 'roof', 'plank', 0.5);
       addChimney(g, -2.3, -1.2, 6.4, 1.8); addChimney(g, 2.3, -1.2, 6.4, 1.8);
       addLamp(g, -1.0, 2.9, 2.9); addLamp(g, 1.0, 2.9, 2.9);
+      return g; } },
+    { id: 'maden', name: 'Maden', icon: '⛏️', wood: 10, stone: 0, w: 4.4, d: 4.4, pop: 0, locked: true, make() {
+      const g = new THREE.Group(), r = rng(7731), p = [];
+      p.push(P(GEO.rock, 0x7d7b74, 0, 0.9, -0.7, 2.4, 1.8, 1.8, 0.2, 0.5, 0, { disp: 0.2, moss: true, jitter: 0.12 }));
+      for (let i = 0; i < 7; i++) { const a = -1.6 + i * 0.55; p.push(P(GEO.rock, pick(r, [0x8a8984, 0x75736c, 0x6d6a62]), Math.sin(a) * 1.9, 0.35 + r() * 0.3, -0.7 + Math.cos(a) * 1.3, 0.6 + r() * 0.4, 0.5 + r() * 0.4, 0.6 + r() * 0.4, r(), r(), r(), { disp: 0.3, moss: true, jitter: 0.12 })); }
+      const hill = new THREE.Mesh(merge(p), vcMat); hill.castShadow = true; hill.receiveShadow = true; g.add(hill);
+      g.add(tbox(1.5, 1.95, 0.9, 0x0b0907, 0, 0.97, 0.95));                       // karanlık tünel ağzı
+      for (const s of [-1, 1]) {
+        g.add(tbox(0.22, 2.25, 0.22, 'log', s * 0.86, 1.12, 1.45, 0.8));
+        const br = tbox(0.12, 0.8, 0.12, BEAM, s * 0.6, 1.9, 1.47); br.rotation.z = s * 0.85; g.add(br);
+      }
+      g.add(tbox(2.2, 0.26, 0.28, 'log', 0, 2.3, 1.45, 0.8));
+      const sc = document.createElement('canvas'); sc.width = 256; sc.height = 72; const sx = sc.getContext('2d');
+      sx.fillStyle = '#8a5a32'; sx.fillRect(0, 0, 256, 72); sx.strokeStyle = '#3a2414'; sx.lineWidth = 6; sx.strokeRect(3, 3, 250, 66);
+      sx.font = 'bold 44px Segoe UI, sans-serif'; sx.textAlign = 'center'; sx.fillStyle = '#f2e6c8'; sx.fillText('⛏ MADEN', 128, 52);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.34), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(sc) })); sign.position.set(0, 2.65, 1.6); g.add(sign);
+      const rail = new THREE.MeshPhongMaterial({ color: 0x9aa0a8, shininess: 80 });
+      for (const s of [-1, 1]) g.add(tbox(0.05, 0.06, 3.3, rail, s * 0.36, 0.06, 2.3));
+      for (let i = 0; i < 7; i++) g.add(tbox(0.95, 0.06, 0.16, 'plank', 0, 0.03, 0.8 + i * 0.5, 0.6));
+      const cart = new THREE.Group(); cart.position.set(0, 0, 2.9); g.add(cart);
+      cart.add(tbox(0.75, 0.5, 1.0, 0x55555e, 0, 0.5, 0), tbox(0.79, 0.08, 1.04, 0x3a3a40, 0, 0.75, 0));
+      for (const sx2 of [-1, 1]) for (const sz of [-1, 1]) { const w = cyl(0.13, 0.13, 0.08, 0x2a2a2a, sx2 * 0.38, 0.15, sz * 0.32, 10); w.rotation.z = Math.PI / 2; cart.add(w); }
+      for (let i = 0; i < 6; i++) { const st = new THREE.Mesh(GEO.rock, mat(0x8a8780)); st.scale.setScalar(0.13 + Math.random() * 0.05); st.position.set(rnd(-0.22, 0.22), 0.78, rnd(-0.35, 0.35)); cart.add(st); }
+      addLamp(g, -0.86, 2.05, 1.6); addLamp(g, 0.86, 2.05, 1.6);
+      const pick1 = new THREE.Group(); pick1.position.set(1.35, 0, 1.7); pick1.rotation.z = 0.25; g.add(pick1);
+      pick1.add(cyl(0.03, 0.03, 0.95, 0x6a4426, 0, 0.47, 0, 6)); const ph = tbox(0.55, 0.07, 0.07, 0x5a5a62, 0, 0.92, 0); pick1.add(ph);
+      const pile = new THREE.Group(); pile.position.set(-1.45, 0, 1.9); g.add(pile); g.userData.pile = pile; // biriken taşlar
+      for (let i = 0; i < 10; i++) { const st = new THREE.Mesh(GEO.rock, mat(0x8a8780)); st.scale.setScalar(0.16); st.position.set(rnd(-0.3, 0.3), 0.12 + Math.floor(i / 4) * 0.18, rnd(-0.3, 0.3)); st.castShadow = true; st.visible = false; pile.add(st); }
       return g; } },
   ];
   const BMAP = Object.fromEntries(BUILDS.map(b => [b.id, b]));
@@ -2022,8 +2055,11 @@
     $('cityName').textContent = cityTitle(homesCount());
     $('pop').textContent = villagers.length; $('bcount').textContent = buildings.length; $('rcount').textContent = roads.size;
     document.querySelectorAll('.card').forEach((c, i) => {
-      c.classList.toggle('poor', S.wood < BUILDS[i].wood || S.stone < BUILDS[i].stone);
+      const lock = BUILDS[i].locked && !S.quest.done;
+      c.classList.toggle('locked', lock);
+      c.classList.toggle('poor', !lock && (S.wood < BUILDS[i].wood || S.stone < BUILDS[i].stone));
       c.classList.toggle('sel', S.sel === i);
+      if (BUILDS[i].locked) c.querySelector('.cost').innerHTML = lock ? '🔒 ' + S.quest.total + '/' + QUEST_TOTAL : costText(BUILDS[i]);
     });
   }
   BUILDS.forEach((b, i) => {
@@ -2033,6 +2069,44 @@
     $('build').appendChild(c);
   });
 
+  // ================= Maden görevi: 4 köylüye T ile 34 odun =================
+  const QUEST_TOTAL = 34, QUEST_PEOPLE = 4, QUEST_CAP = 9; // köylü başı en fazla 9 → en az 4 köylü gerekir
+  const questPeople = () => Object.keys(S.quest.given).length;
+  const questText = () => questPeople() + '/' + QUEST_PEOPLE + ' köylü · ' + S.quest.total + '/' + QUEST_TOTAL + ' odun';
+  function bubble(v, text) { // köylünün başının üstünde konuşma balonu
+    if (v.bubble) v.h.g.remove(v.bubble);
+    const c = document.createElement('canvas'); c.width = 512; c.height = 112; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(255,253,245,.95)'; x.strokeStyle = '#5a3a1a'; x.lineWidth = 5;
+    x.beginPath(); x.roundRect ? x.roundRect(6, 6, 500, 80, 22) : x.rect(6, 6, 500, 80); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(236, 84); x.lineTo(256, 106); x.lineTo(276, 84); x.fill();
+    x.font = 'bold 34px Segoe UI, sans-serif'; x.textAlign = 'center'; x.fillStyle = '#3a2414'; x.fillText(text, 256, 58);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(2.6, 0.57, 1); sp.position.y = 2.25; sp.renderOrder = 10; v.h.g.add(sp); v.bubble = sp;
+    clearTimeout(v.bubbleTimer); v.bubbleTimer = setTimeout(() => { v.h.g.remove(sp); if (v.bubble === sp) v.bubble = null; }, 2400);
+  }
+  function nearVillager() {
+    let best = null, bd = 2.4;
+    if (S.inside && IN) { for (const gu of IN.guests) { const d = Math.hypot(gu.x - S.ix, gu.z - S.iz); if (d < bd) { bd = d; best = gu.v; } } }
+    else for (const v of villagers) { if (v.hidden) continue; const d = Math.hypot(v.x - S.x, v.z - S.z); if (d < bd) { bd = d; best = v; } }
+    return best;
+  }
+  function giveWood() {
+    const v = nearVillager();
+    if (!v) { flash('Odun vermek için bir köylünün yanına git', 1500); return; }
+    if (S.quest.done) { bubble(v, 'Madenimiz hazır, sağ ol!'); return; }
+    const id = String(villagers.indexOf(v)), given = S.quest.given[id] || 0;
+    if (given >= QUEST_CAP) { bubble(v, 'Bana yeter, başkasına ver!'); flash('Bu köylü yeterince odun aldı, başka bir köylüye ver', 1800); return; }
+    if (S.wood <= 0) { bubble(v, 'Odunun yok ki!'); flash('Hiç odunun yok — ağaç kır!', 1500); return; }
+    const amount = Math.min(3, QUEST_CAP - given, QUEST_TOTAL - S.quest.total, S.wood);
+    S.wood -= amount; S.quest.given[id] = given + amount; S.quest.total += amount; dirty = true;
+    v.yaw = Math.atan2((S.inside ? S.ix : S.x) - v.x, (S.inside ? S.iz : S.z) - v.z);
+    bubble(v, given + amount >= QUEST_CAP ? 'Çok teşekkürler Kazım Usta!' : 'Sağ ol! (+' + amount + ' 🪵)');
+    sfx('pop'); toast('-' + amount + ' 🪵 → köylü');
+    if (S.quest.total >= QUEST_TOTAL) { S.quest.done = true; sfx('coin'); setTimeout(() => flash('⛏️ Maden açıldı! 8 ile seçip inşa et.', 3200), 400); }
+    else flash('⛏️ Maden: ' + questText(), 1800);
+    updateHUD();
+  }
+
   // ================= Kayıt =================
   function loadSave() { if (MODE === 'zaman') return null; try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.buildings ? s : null; } catch (e) { return null; } }
   let dirty = false, saveT = 0;
@@ -2040,8 +2114,8 @@
     if (MODE === 'zaman') return; // süreli mod kaydedilmez, asıl şehrin bozulmaz
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        wood: S.wood, stone: S.stone, broken: [...broken], roads: [...roads], seen: [...S.seen], px: S.x, pz: S.z, yaw: S.yaw,
-        buildings: buildings.map(b => ({ id: b.id, x: +b.x.toFixed(2), z: +b.z.toFixed(2), rot: b.rot, chest: b.chest })),
+        quest: S.quest, wood: S.wood, stone: S.stone, broken: [...broken], roads: [...roads], seen: [...S.seen], px: S.x, pz: S.z, yaw: S.yaw,
+        buildings: buildings.map(b => ({ id: b.id, x: +b.x.toFixed(2), z: +b.z.toFixed(2), rot: b.rot, chest: b.chest, store: b.store ? +b.store.toFixed(1) : undefined })),
       }));
     } catch (e) { /* kayıt yapılamazsa oyun yine çalışır */ }
     dirty = false;
@@ -2198,7 +2272,7 @@
 
   // ================= Oyun =================
   let player, ghost = null, ghostValid = null;
-  const S = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, wood: 0, stone: 0, punch: 0, walkT: 0, sel: -1, extraRot: 0, seen: new Set(), playing: false, reach: 0, inside: false, fading: false, ix: 0, iz: 0 };
+  const S = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, wood: 0, stone: 0, punch: 0, walkT: 0, sel: -1, extraRot: 0, seen: new Set(), playing: false, reach: 0, inside: false, fading: false, ix: 0, iz: 0, quest: { given: {}, total: 0, done: false } };
   const keys = {};
 
   function footprint(def, rot) {
@@ -2224,9 +2298,10 @@
     roads.clear(); if (data && data.roads) for (const k of data.roads) roads.add(k);
     refreshRoads();
     S.wood = data ? data.wood : 0; S.stone = data ? data.stone || 0 : 0; S.seen = new Set(data ? data.seen || [] : []);
+    S.quest = data && data.quest ? data.quest : { given: {}, total: 0, done: false };
     S.x = data ? data.px : 0; S.z = data ? data.pz : 0; S.yaw = data ? data.yaw : 0;
     for (const [k, c] of chunks) { scene.remove(c.group); chunks.delete(k); }
-    if (data) for (const b of data.buildings) addBuilding(b.id, b.x, b.z, b.rot, false, b.chest);
+    if (data) for (const b of data.buildings) addBuilding(b.id, b.x, b.z, b.rot, false, b.chest).store = b.store || 0;
     updateForest(S.x, S.z, true);
     player = makeKazim(); scene.add(player.g);
     S.playing = true; S.lastTitle = cityTitle(homesCount());
@@ -2245,6 +2320,7 @@
   const ghostOk = new THREE.MeshBasicMaterial({ color: 0x6fcf5a, transparent: true, opacity: 0.45, depthWrite: false });
   const ghostBad = new THREE.MeshBasicMaterial({ color: 0xe0574a, transparent: true, opacity: 0.45, depthWrite: false });
   function selectBuild(i) {
+    if (i >= 0 && BUILDS[i].locked && !S.quest.done) { flash('🔒 Maden için 4 köylüye T tuşuyla toplam ' + QUEST_TOTAL + ' odun ver (' + questText() + ')', 3000); return; }
     if (ghost) { scene.remove(ghost); ghost = null; }
     S.sel = i; S.extraRot = 0; ghostValid = null;
     if (i >= 0) {
@@ -2293,7 +2369,7 @@
     if (S.stone < 1) { flash('Taş bitti — kayaları kır', 1500); }
   }
   function placeBuild() {
-    if (S.sel < 0) { flash('Önce 1-7 ile bir yapı seç', 1400); return; }
+    if (S.sel < 0) { flash('Önce 1-8 ile bir yapı seç', 1400); return; }
     const def = BUILDS[S.sel];
     if (def.road) { placeRoad(false); return; }
     const p = ghostPlacement();
@@ -2445,6 +2521,7 @@
     if (!S.playing || S.paused || S.knocked) return;
     if (S.inside) { // ev içi: A sandığı açar (yakında sandık yoksa zıplar)
       if (k === 'a' && !tryChest() && S.y <= 0.001) { S.vy = JUMP; sfx('jump'); }
+      else if (k === 't') giveWood();
       return;
     }
     if (k === 'a' && S.y <= 0.001) { S.vy = JUMP; sfx('jump'); }
@@ -2452,7 +2529,8 @@
     else if (k === 'e') placeBuild();
     else if (k === 'r') { if (S.sel > 0) S.extraRot = (S.extraRot + 1) % 4; }
     else if (k === 'q' || k === 'Escape') selectBuild(-1);
-    else if (k >= '1' && k <= '7') { const i = +k - 1; selectBuild(S.sel === i ? -1 : i); }
+    else if (k === 't') giveWood();
+    else if (k >= '1' && k <= '8') { const i = +k - 1; selectBuild(S.sel === i ? -1 : i); }
   });
   addEventListener('keyup', e => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
   for (const b of document.querySelectorAll('#touch .tb')) {
@@ -2658,7 +2736,8 @@
       if (dist < 2.6) doorHint = b;
       if (dist < 0.8 && keys.ArrowUp && Math.cos(S.yaw - (b.rot + Math.PI)) > 0.5) { enterHouse(b); return; }
     }
-    showPrompt(doorHint && S.sel < 0 ? '🚪 Kapıya doğru yürü, içeri gir (' + BMAP[doorHint.id].name + ')' : '');
+    const vNear = !S.quest.done && S.sel < 0 ? nearVillager() : null;
+    showPrompt(vNear ? '🪵 T: Köylüye odun ver (' + questText() + ')' : doorHint && S.sel < 0 ? '🚪 Kapıya doğru yürü, içeri gir (' + BMAP[doorHint.id].name + ')' : '');
 
     updateForest(S.x, S.z, false);
     lodT -= dt;
@@ -2731,6 +2810,14 @@
     }
     const now = performance.now() / 1000;
     for (const b of buildings) {
+      if (b.id === 'maden' && b.grow === undefined) { // maden kendi kendine taş çıkarır; yanına gelince toplanır
+        b.store = Math.min(30, (b.store || 0) + dt / 6);
+        const pile = b.group.userData.pile; if (pile) pile.children.forEach((st, i) => { st.visible = i < Math.floor(b.store / 3); });
+        const dd = BMAP.maden.d / 2 + 0.6, mx = b.x + Math.sin(b.rot) * dd, mz = b.z + Math.cos(b.rot) * dd;
+        if (Math.hypot(S.x - mx, S.z - mz) < 3 && b.store >= 1) {
+          const n = Math.floor(b.store); b.store -= n; S.stone += n; toast('+' + n + ' 🪨 madenden'); sfx('rock'); dirty = true; updateHUD();
+        }
+      }
       if (b.grow !== undefined) { b.grow += dt * 1.6; const k = Math.min(b.grow, 1); b.group.scale.set(1, 1 - Math.pow(1 - k, 3), 1); if (k >= 1) delete b.grow; }
       const fl = b.group.userData.flag;
       if (fl) { const pa = fl.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) + 0.5; pa.setZ(i, Math.sin(now * 6 - x * 4) * 0.08 * x); } pa.needsUpdate = true; }
