@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centauri Carbon Kumanda</title>
+<style>
+  :root{--bg:#14161a;--card:#1f2228;--line:#2e323a;--txt:#e7e9ee;--mut:#9aa1ad;--acc:#3b82f6;--warn:#f59e0b;--bad:#ef4444;--ok:#22c55e}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  header h1{font-size:17px;margin:0 12px 0 0}
+  input,select{background:#111317;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+  button{background:#2a2f38;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.pri{background:var(--acc);border-color:var(--acc)}
+  button.bad{background:#3a1d1f;border-color:var(--bad)}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
+  .dot.on{background:var(--ok)}
+  .stat{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .stat b{font-variant-numeric:tabular-nums}
+  .jog{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center}
+  .jog button{height:56px;font-size:16px}
+  .zcol{display:flex;flex-direction:column;gap:8px}
+  .zcol button{height:56px;width:64px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .warnbox{border:1px solid var(--warn);background:#2b2414;color:#fcd9a0;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px}
+  #log{font:12px ui-monospace,Consolas,monospace;height:180px;overflow:auto;background:#0e1013;border-radius:8px;padding:8px;white-space:pre-wrap;color:#b9c0cc}
+  label{font-size:13px;color:var(--mut)}
+  .steps button.sel{background:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Centauri Carbon Kumanda</h1>
+  <span class="dot" id="dot"></span>
+  <input id="ip" placeholder="Yazıcı IP (örn. 192.168.1.50)" size="18">
+  <input id="mid" placeholder="MainboardID (otomatik)" size="34">
+  <button class="pri" id="btnConn">Bağlan</button>
+  <span id="connTxt" style="color:var(--mut);font-size:13px">Bağlı değil</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Durum</h2>
+    <div class="stat">
+      <span>Yazıcı</span><b id="sState">–</b>
+      <span>Nozül</span><b id="sNoz">–</b>
+      <span>Tabla</span><b id="sBed">–</b>
+      <span>Kabin</span><b id="sBox">–</b>
+      <span>Konum (X,Y,Z)</span><b id="sPos">–</b>
+      <span>Fanlar</span><b id="sFan">–</b>
+      <span>Baskı</span><b id="sJob">–</b>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Motorlar (deneysel)</h2>
+    <div class="warnbox">
+      Eksen hareketi (Cmd 401) ve home (Cmd 402) Elegoo SDK'sında var ama Centauri firmware'inde
+      topluluk tarafından henüz doğrulanmadı. Desteklenmeyen komut yazıcı yazılımını kilitleyebilir.
+      Bu panel bunları <b>yalnızca yazıcı boştayken</b> ve tek tek gönderir. İlk denemeyi yazıcının başındayken yapın.
+    </div>
+    <div class="row"><label><input type="checkbox" id="armed"> Riskleri anladım, motor kontrolünü aç</label></div>
+    <div class="row steps" id="steps">
+      <label>Adım:</label>
+      <button data-s="0.1">0.1</button><button data-s="1">1</button>
+      <button data-s="10" class="sel">10</button><button data-s="50">50</button><span style="color:var(--mut)">mm</span>
+    </div>
+    <div style="display:flex;gap:18px;justify-content:center;margin-top:8px">
+      <div class="jog">
+        <span></span><button class="mv" data-a="Y" data-d="1">Y+</button><span></span>
+        <button class="mv" data-a="X" data-d="-1">X−</button><button class="hm" data-a="XY">⌂XY</button><button class="mv" data-a="X" data-d="1">X+</button>
+        <span></span><button class="mv" data-a="Y" data-d="-1">Y−</button><span></span>
+      </div>
+      <div class="zcol">
+        <button class="mv" data-a="Z" data-d="1">Z+</button>
+        <button class="hm" data-a="Z">⌂Z</button>
+        <button class="mv" data-a="Z" data-d="-1">Z−</button>
+      </div>
+    </div>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="hm" data-a="XYZ">Tümünü Home (XYZ)</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Sıcaklık</h2>
+    <div class="row"><label style="width:60px">Nozül</label><input id="tNoz" type="number" min="0" max="300" value="210" style="width:90px">°C <button data-t="noz">Ayarla</button><button data-off="noz">Kapat</button></div>
+    <div class="row"><label style="width:60px">Tabla</label><input id="tBed" type="number" min="0" max="110" value="60" style="width:90px">°C <button data-t="bed">Ayarla</button><button data-off="bed">Kapat</button></div>
+    <div class="row"><button data-preset="pla">PLA ön ısıt (210/60)</button><button data-preset="petg">PETG (240/80)</button><button class="bad" data-preset="off">Hepsini kapat</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Fan ve Işık</h2>
+    <div class="row"><label style="width:80px">Model fanı</label><input type="range" id="fModel" min="0" max="100" value="0"><b id="fModelV">0</b>%</div>
+    <div class="row"><label style="width:80px">Yardımcı</label><input type="range" id="fAux" min="0" max="100" value="0"><b id="fAuxV">0</b>%</div>
+    <div class="row"><label style="width:80px">Kabin</label><input type="range" id="fBox" min="0" max="100" value="0"><b id="fBoxV">0</b>%</div>
+    <div class="row"><button id="fApply">Fanları uygula</button><button id="lOn">Işık aç</button><button id="lOff">Işık kapat</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Baskı</h2>
+    <div class="row"><button id="pPause">Duraklat</button><button id="pResume">Devam</button><button class="bad" id="pStop">Durdur</button></div>
+    <div class="row"><label>Hız</label><select id="spd"><option value="50">Sessiz 50%</option><option value="100" selected>Normal 100%</option><option value="130">Sport 130%</option><option value="160">Ludicrous 160%</option></select><button id="spdApply">Uygula</button></div>
+  </section>
+
+  <section class="card" style="grid-column:1/-1">
+    <h2>Kayıt</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+const IDLE = new Set([0,8,9,20,21,22]);
+const NAMES = {0:"Boşta",1:"Home yapıyor",5:"Duraklatılıyor",6:"Duraklatıldı",7:"Durduruluyor",8:"Durduruldu",9:"Tamamlandı",10:"Dosya kontrol",11:"Yazıcı kontrol",12:"Devam ediyor",13:"Baskıda",14:"HATA",15:"Oto seviyeleme",16:"Ön ısıtma",17:"Rezonans testi",18:"Baskı başlıyor",19:"Seviyeleme bitti",20:"Ön ısıtma bitti",21:"Home bitti",22:"Rezonans bitti"};
+const $ = id => document.getElementById(id);
+let ws = null, mid = "", state = null, step = 10, busy = false, poll = null;
+const pending = new Map();
+
+$("ip").value = localStorage.ccIp || "";
+$("mid").value = localStorage.ccMid || "";
+
+function log(t){ const l=$("log"); l.textContent += new Date().toLocaleTimeString()+"  "+t+"\n"; l.scrollTop=l.scrollHeight; }
+
+function connect(){
+  if (ws) { ws.close(); return; }
+  const ip = $("ip").value.trim(); if(!ip){ alert("IP girin"); return; }
+  mid = $("mid").value.trim();
+  localStorage.ccIp = ip;
+  log("Bağlanılıyor ws://"+ip+":3030/websocket");
+  ws = new WebSocket("ws://"+ip+":3030/websocket");
+  ws.onopen = () => {
+    $("dot").classList.add("on"); $("connTxt").textContent="Bağlı"; $("btnConn").textContent="Kes";
+    setTimeout(()=>{ send(1); send(0); }, 400);
+    poll = setInterval(()=>{ if(!busy) send(0, {}, true); }, 2000);
+  };
+  ws.onclose = () => {
+    $("dot").classList.remove("on"); $("connTxt").textContent="Bağlı değil"; $("btnConn").textContent="Bağlan";
+    clearInterval(poll); ws=null; state=null; refreshButtons(); log("Bağlantı kapandı");
+  };
+  ws.onerror = () => log("Bağlantı hatası (IP doğru mu, aynı ağda mısınız?)");
+  ws.onmessage = ev => {
+    let raw = typeof ev.data === "string" ? ev.data.replace(/^\d+(?=\{)/,"") : "";
+    let m; try { m = JSON.parse(raw); } catch(e){ return; }
+    const topic = m.Topic || "";
+    if (!mid && topic.includes("/")) { mid = topic.split("/").pop(); $("mid").value = mid; localStorage.ccMid = mid; log("MainboardID öğrenildi: "+mid); }
+    const d = m.Data || {};
+    if (d.RequestID && pending.has(d.RequestID)) { pending.get(d.RequestID)((d.Data||{}).Ack); pending.delete(d.RequestID); }
+    const st = d.Status || m.Status;
+    if (st) showStatus(st);
+  };
+}
+
+function send(cmd, data={}, quiet=false){
+  return new Promise(res => {
+    if (!ws || ws.readyState!==1) { res(null); return; }
+    if (!mid && cmd!==0 && cmd!==1) { log("MainboardID henüz bilinmiyor"); res(null); return; }
+    const rid = crypto.getRandomValues(new Uint8Array(16)).reduce((s,b)=>s+b.toString(16).padStart(2,"0"),"");
+    const msg = {Id:mid, Topic:"sdcp/request/"+mid, Data:{Cmd:cmd, Data:data, RequestID:rid, MainboardID:mid, TimeStamp:Date.now(), From:1}};
+    pending.set(rid, ack => { if(!quiet) log("Cmd "+cmd+" → Ack "+ack); res(ack); });
+    setTimeout(()=>{ if(pending.has(rid)){ pending.delete(rid); if(!quiet) log("Cmd "+cmd+" cevapsız"); res(null);} }, cmd===402?60000:8000);
+    if(!quiet) log("Gönder Cmd "+cmd+" "+JSON.stringify(data));
+    ws.send(JSON.stringify(msg));
+  });
+}
+
+function fmtT(a,t){ if(Array.isArray(a)) return a[1]+" / "+a[0]+" °C"; return (a==null?"–":(+a).toFixed(1))+(t!=null?" / "+t:"")+" °C"; }
+function showStatus(st){
+  const pi = st.PrintInfo || {};
+  state = pi.Status;
+  $("sState").textContent = state==null ? "–" : state+" · "+(NAMES[state]||"?");
+  $("sNoz").textContent = fmtT(st.TempOfNozzle, st.TempTargetNozzle);
+  $("sBed").textContent = fmtT(st.TempOfHotbed, st.TempTargetHotbed);
+  $("sBox").textContent = fmtT(st.TempOfBox, st.TempTargetBox);
+  $("sPos").textContent = st.CurrenCoord || "–";
+  const f = st.CurrentFanSpeed||{}; $("sFan").textContent = `Model ${f.ModelFan??"–"}% · Yrd ${f.AuxiliaryFan??"–"}% · Kabin ${f.BoxFan??"–"}%`;
+  $("sJob").textContent = pi.Filename ? `${pi.Filename} · %${pi.Progress} · ${pi.CurrentLayer}/${pi.TotalLayer}` : "–";
+  refreshButtons();
+}
+
+function motorOk(){ return ws && $("armed").checked && IDLE.has(state) && !busy; }
+function refreshButtons(){ document.querySelectorAll(".mv,.hm").forEach(b => b.disabled = !motorOk()); }
+$("armed").onchange = refreshButtons;
+
+async function motor(cmd, data){
+  if (!motorOk()) { log("Motor komutu engellendi: yazıcı boşta değil veya onay kutusu kapalı"); return; }
+  busy = true; refreshButtons();
+  const ack = await send(cmd, data);
+  const chk = await send(0, {}, true);
+  if (chk === null) log("UYARI: Komuttan sonra yazıcı cevap vermiyor. Bu firmware 401/402'yi desteklemiyor olabilir. Yazıcıyı yeniden başlatın, motor komutlarını tekrar denemeyin.");
+  else if (ack !== 0) log("Yazıcı komutu kabul etmedi (Ack "+ack+"). Hareket için önce Home gerekebilir.");
+  busy = false; refreshButtons();
+}
+
+document.querySelectorAll("#steps button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#steps button").forEach(x=>x.classList.remove("sel")); b.classList.add("sel"); step = +b.dataset.s; });
+document.querySelectorAll(".mv").forEach(b => b.onclick = () => motor(401, {Axis:b.dataset.a, Step: step * +b.dataset.d}));
+document.querySelectorAll(".hm").forEach(b => b.onclick = () => motor(402, {Axis:b.dataset.a}));
+
+function clamp(v,hi){ v=Math.round(+v); if(!(v>=0&&v<=hi)){ alert("Değer 0–"+hi+" olmalı"); return null;} return v; }
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+  if (b.dataset.t==="noz"){ const v=clamp($("tNoz").value,300); if(v!=null) send(403,{TempTargetNozzle:v}); }
+  else { const v=clamp($("tBed").value,110); if(v!=null) send(403,{TempTargetHotbed:v}); }
+});
+document.querySelectorAll("[data-off]").forEach(b => b.onclick = () => send(403, b.dataset.off==="noz"?{TempTargetNozzle:0}:{TempTargetHotbed:0}));
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+  const p = {pla:[210,60], petg:[240,80], off:[0,0]}[b.dataset.preset];
+  send(403, {TempTargetNozzle:p[0], TempTargetHotbed:p[1]});
+});
+["fModel","fAux","fBox"].forEach(id => $(id).oninput = () => $(id+"V").textContent = $(id).value);
+$("fApply").onclick = () => send(403, {TargetFanSpeed:{ModelFan:+$("fModel").value, AuxiliaryFan:+$("fAux").value, BoxFan:+$("fBox").value}});
+$("lOn").onclick = () => send(403, {LightStatus:{SecondLight:1}});
+$("lOff").onclick = () => send(403, {LightStatus:{SecondLight:0}});
+$("pPause").onclick = () => send(129);
+$("pResume").onclick = () => send(131);
+$("pStop").onclick = () => { if (confirm("Baskı durdurulsun mu? Geri alınamaz.")) send(130); };
+$("spdApply").onclick = () => send(403, {PrintSpeedPct:+$("spd").value});
+$("btnConn").onclick = connect;
+$("mid").onchange = () => { mid = $("mid").value.trim(); localStorage.ccMid = mid; };
+refreshButtons();
+</script>
+</body>
+</html>
