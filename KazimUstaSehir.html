@@ -86,7 +86,7 @@
   </div>
   <div class="panel" id="help">
     <span class="keys">↑↓</span> yürü <span class="keys">←→</span> dön <span class="keys">A</span> zıpla / sandık aç <span class="keys">S</span> ağaç / kaya kır<br>
-    <span class="keys">T</span> köylüye odun ver <span class="keys">1-8</span> yapı seç <span class="keys">E</span> inşa et (yolda basılı tut) <span class="keys">R</span> döndür <span class="keys">Q</span> vazgeç
+    <span class="keys">T</span> köylüye odun ver <span class="keys">1-9</span> yapı seç <span class="keys">E</span> inşa et (yolda basılı tut) <span class="keys">R</span> döndür <span class="keys">Q</span> vazgeç
   </div>
   <div class="panel" style="text-align:right">
     <b id="cityName">Henüz şehir yok</b><br>
@@ -136,8 +136,9 @@
   <p>Kapıya yürüyerek evlerin içine gir; içeride mobilyalar ve <b>A ile açılan sandıklar</b> var, içinden tahta ve taş çıkar!</p>
   <p>Evlerine köylüler yerleşir: yolları kullanır, birbirleriyle sohbet eder, kuyudan su içer ve sana el sallarlar.</p>
   <p>Köylülerine <b>T</b> ile odun ver: 4 köylüye toplam 34 odun verince <b>⛏️ Maden</b> açılır ve sana taş çıkarır.</p>
+  <p>Doğuda bir <b>deniz</b> var: <b>9</b> ile kalas seç, kıyıdan denize doğru döşe ve denizin üstüne köy kur!</p>
   <p>Ormanda dev <b>yetiler</b> dolaşır, bastıkları ağaçları ezerler. Yetiye vurma, seni bayıltır ve en yakın kulübede uyanırsın!</p>
-  <p><span class="keys">↑↓←→</span> hareket &nbsp;<span class="keys">A</span> zıpla &nbsp;<span class="keys">S</span> vur &nbsp;<span class="keys">T</span> odun ver &nbsp;<span class="keys">1-8</span> yapı seç &nbsp;<span class="keys">E</span> inşa et &nbsp;<span class="keys">M</span> modlar</p>
+  <p><span class="keys">↑↓←→</span> hareket &nbsp;<span class="keys">A</span> zıpla &nbsp;<span class="keys">S</span> vur &nbsp;<span class="keys">T</span> odun ver &nbsp;<span class="keys">1-9</span> yapı seç &nbsp;<span class="keys">E</span> inşa et &nbsp;<span class="keys">M</span> modlar</p>
   <p id="startMode" style="color:var(--accent);font-weight:bold"></p>
   <div>
     <button id="continueBtn" class="hidden">Devam Et</button>
@@ -651,6 +652,7 @@
   const tkey = (i, j) => i + ',' + j;
 
   function decoBlocked(x, z) {
+    if (isBeach(x, z)) return true;
     if (roads.has(tkey(Math.floor(x / TILE), Math.floor(z / TILE)))) return true;
     for (const b of buildings) if (Math.abs(x - b.x) < b.hw + 0.4 && Math.abs(z - b.z) < b.hd + 0.4) return true;
     return false;
@@ -680,6 +682,7 @@
       for (const k of TREE_KEYS) { w -= TREES[k].w; if (w <= 0) { type = k; break; } }
       if (roll < 0.12) continue;
       if (Math.hypot(x, z) < 6) continue;
+      if (x > shoreX(z) - 5) continue;          // kumsal ve deniz
       allPos.push([x, z]);
       const key = cx + ',' + cz + ',' + idx;
       if (broken.has(key)) continue;
@@ -695,7 +698,7 @@
     const nRocks = 1 + Math.floor(rr() * 3);
     for (let k = 0; k < nRocks; k++) {
       const x = cx * CHUNK + 1 + rr() * (CHUNK - 2), z = cz * CHUNK + 1 + rr() * (CHUNK - 2), s = 0.7 + rr() * 0.55, v = Math.floor(rr() * 4), ry = rr() * 6.28;
-      if (Math.hypot(x, z) < 7 || allPos.some(([px, pz]) => Math.hypot(px - x, pz - z) < 2)) continue;
+      if (Math.hypot(x, z) < 7 || x > shoreX(z) - 5 || allPos.some(([px, pz]) => Math.hypot(px - x, pz - z) < 2)) continue;
       const key = 'r' + cx + ',' + cz + ',' + k;
       if (broken.has(key)) continue;
       const mesh = new THREE.Mesh(rockGeo[v], vcMat);
@@ -934,6 +937,114 @@
     }
   }
 
+
+  // ================= Deniz ve kalas iskeleler =================
+  // Başlangıcın doğusunda sonsuz bir deniz var. Kıyı dalgalı bir çizgi; sığ suda yürünür,
+  // derin suya ancak kalas döşeyerek girilir. Tamamen kalas üstüne gelen yapılar denize kurulur.
+  const SEA_X = 64, DECK_Y = 0.42, WATER_Y = 0.14;
+  const shoreX = (z) => SEA_X + Math.sin(z * 0.045) * 7 + Math.sin(z * 0.013 + 1.3) * 5;
+  const isWater = (x, z) => x > shoreX(z) + 0.3;
+  const isDeep = (x, z) => x > shoreX(z) + 2.5;
+  const isBeach = (x, z) => x > shoreX(z) - 7;
+  const planks = new Set();
+  const onPlank = (x, z) => planks.has(tkey(Math.floor(x / TILE), Math.floor(z / TILE)));
+  const groundY = (x, z) => (onPlank(x, z) ? DECK_Y : 0);
+  // yürünebilir mi? (derin su değilse ya da kalas varsa)
+  const canStand = (x, z) => !isDeep(x, z) || onPlank(x, z);
+
+  const sandTex = canvasTex(128, (g, s) => {
+    g.fillStyle = '#e2cf9a'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2500; i++) { g.fillStyle = ['#d6c088', '#ecdcae', '#cfb47a', '#f2e6c4'][i % 4]; g.fillRect(Math.random() * s, Math.random() * s, 1.5, 1.5); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = '#f6efe0'; g.beginPath(); g.ellipse(Math.random() * s, Math.random() * s, 2, 1.3, Math.random() * 3, 0, 7); g.fill(); } // deniz kabukları
+  }, 1, 1);
+  const SEG_Z = 64, SEG_X = 36, SPAN_Z = 230, SEA_W = 170;
+  // su: kıyıdan açığa uzanan ızgara (kıyıya yakın sık), oyuncuyla birlikte kayar
+  const seaGeo = new THREE.PlaneGeometry(1, 1, SEG_X, SEG_Z);
+  const seaCols = new Float32Array(seaGeo.attributes.position.count * 3);
+  seaGeo.setAttribute('color', new THREE.BufferAttribute(seaCols, 3));
+  const sea = new THREE.Mesh(seaGeo, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x9ac4e0, transparent: true, opacity: 0.9 }));
+  sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea);
+  const sandGeo = new THREE.PlaneGeometry(1, 1, 6, SEG_Z);
+  const sand = new THREE.Mesh(sandGeo, new THREE.MeshLambertMaterial({ map: sandTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  sand.receiveShadow = true; sand.frustumCulled = false; scene.add(sand);
+  const foamGeo = new THREE.PlaneGeometry(1, 1, 2, SEG_Z);
+  const foam = new THREE.Mesh(foamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
+  foam.frustumCulled = false; scene.add(foam);
+  const seaBase = []; let seaZ0 = 1e9;
+  const _cShallow = new THREE.Color(0x6fd0cc), _cDeep = new THREE.Color(0x1f6aa0);
+  function buildSea(pz) { // ızgaraları oyuncunun z'sine göre kıyı çizgisine oturt
+    seaZ0 = pz;
+    const sp = seaGeo.attributes.position, nx = SEG_X + 1;
+    seaBase.length = 0;
+    for (let iz = 0; iz <= SEG_Z; iz++) {
+      const z = pz - SPAN_Z / 2 + iz / SEG_Z * SPAN_Z, sx = shoreX(z);
+      for (let ix = 0; ix <= SEG_X; ix++) {
+        const u = ix / SEG_X, x = sx - 1.5 + Math.pow(u, 1.8) * SEA_W, k = iz * nx + ix;
+        sp.setXYZ(k, x, WATER_Y, z); seaBase.push(x, z);
+        const c = _cShallow.clone().lerp(_cDeep, Math.min(1, Math.pow(u, 0.6) * 1.6));
+        seaCols[k * 3] = c.r; seaCols[k * 3 + 1] = c.g; seaCols[k * 3 + 2] = c.b;
+      }
+    }
+    sp.needsUpdate = true; seaGeo.attributes.color.needsUpdate = true;
+    const ap = sandGeo.attributes.position, uv = sandGeo.attributes.uv;
+    for (let iz = 0; iz <= SEG_Z; iz++) {
+      const z = pz - SPAN_Z / 2 + iz / SEG_Z * SPAN_Z, sx = shoreX(z);
+      for (let ix = 0; ix <= 6; ix++) { const x = sx - 8 + ix / 6 * 10, k = iz * 7 + ix; ap.setXYZ(k, x, 0.025 + Math.max(0, (sx - 8 - x + 8) / 8) * 0, z); uv.setXY(k, x / 3, z / 3); }
+    }
+    ap.needsUpdate = true; uv.needsUpdate = true; sandGeo.computeVertexNormals();
+    // kenarda kumla çimen arası yumuşak geçiş için kumun iç kenarını biraz alçalt
+    for (let iz = 0; iz <= SEG_Z; iz++) ap.setY(iz * 7, 0.005);
+    sandGeo.computeBoundingSphere(); seaGeo.computeBoundingSphere();
+  }
+  function stepSea(t) {
+    if (Math.abs(S.x - SEA_X) > 190) { sea.visible = sand.visible = foam.visible = false; return; }
+    sea.visible = sand.visible = foam.visible = true;
+    if (Math.abs(S.z - seaZ0) > 25) buildSea(S.z);
+    const sp = seaGeo.attributes.position;
+    for (let k = 0, n = sp.count; k < n; k++) {
+      const x = seaBase[k * 2], z = seaBase[k * 2 + 1];
+      sp.setY(k, WATER_Y + Math.sin(x * 0.35 + t * 1.6) * 0.05 + Math.sin(z * 0.28 - t * 1.1) * 0.04 + Math.sin((x + z) * 0.9 + t * 2.4) * 0.015);
+    }
+    sp.needsUpdate = true; seaGeo.computeVertexNormals();
+    const fp = foamGeo.attributes.position, wob = Math.sin(t * 1.2) * 0.35;
+    for (let iz = 0; iz <= SEG_Z; iz++) {
+      const z = seaZ0 - SPAN_Z / 2 + iz / SEG_Z * SPAN_Z, sx = shoreX(z) + wob + Math.sin(z * 0.6 + t) * 0.15;
+      for (let ix = 0; ix <= 2; ix++) fp.setXYZ(iz * 3 + ix, sx - 0.2 + ix * 0.55, WATER_Y + 0.03, z);
+    }
+    fp.needsUpdate = true; foam.material.opacity = 0.35 + Math.sin(t * 1.2 + 1) * 0.15;
+  }
+
+  // kalas döşeme: ahşap güverte + suya inen kazıklar
+  const deckTex = canvasTex(128, (g, s) => {
+    const n = 6, h = s / n;
+    for (let i = 0; i < n; i++) {
+      const v = 150 + Math.random() * 35 | 0; g.fillStyle = `rgb(${v},${v * 0.7 | 0},${v * 0.42 | 0})`; g.fillRect(0, i * h, s, h);
+      for (let k = 0; k < 4; k++) { g.strokeStyle = 'rgba(80,45,15,.25)'; g.beginPath(); const y = i * h + Math.random() * h; g.moveTo(0, y); g.lineTo(s, y + rnd(-2, 2)); g.stroke(); }
+      g.fillStyle = 'rgba(25,15,5,.85)'; g.fillRect(0, i * h + h - 3, s, 3); // tahta araları
+      g.fillStyle = '#3a3a3a'; g.fillRect(6, i * h + h / 2 - 1, 3, 3); g.fillRect(s - 9, i * h + h / 2 - 1, 3, 3);
+    }
+  });
+  const PLANK_MAX = 4000;
+  const deckMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(TILE, 0.12, TILE), new THREE.MeshLambertMaterial({ map: deckTex }), PLANK_MAX);
+  const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.13, 1.8, 7), new THREE.MeshLambertMaterial({ map: TEX.log }), PLANK_MAX * 2);
+  const beamMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(TILE, 0.14, 0.16), mat(0x4a2e18), PLANK_MAX);
+  for (const m of [deckMesh, postMesh, beamMesh]) { m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+  function refreshPlanks() {
+    let n = 0, np = 0;
+    for (const k of planks) {
+      if (n >= PLANK_MAX) break;
+      const [i, j] = k.split(',').map(Number), cx = i * TILE + TILE / 2, cz = j * TILE + TILE / 2;
+      _dummy.position.set(cx, DECK_Y - 0.06, cz); _dummy.rotation.set(0, ((i + j) % 2) * Math.PI / 2, 0); _dummy.scale.set(1, 1, 1); _dummy.updateMatrix();
+      deckMesh.setMatrixAt(n, _dummy.matrix);
+      _dummy.position.set(cx, DECK_Y - 0.19, cz + TILE / 2 - 0.1); _dummy.rotation.set(0, 0, 0); _dummy.updateMatrix(); beamMesh.setMatrixAt(n, _dummy.matrix);
+      for (const [ox, oz] of [[-0.8, -0.8], [0.8, 0.8]]) { _dummy.position.set(cx + ox, DECK_Y - 0.95, cz + oz); _dummy.updateMatrix(); postMesh.setMatrixAt(np++, _dummy.matrix); }
+      n++;
+    }
+    deckMesh.count = beamMesh.count = n; postMesh.count = np;
+    deckMesh.instanceMatrix.needsUpdate = beamMesh.instanceMatrix.needsUpdate = postMesh.instanceMatrix.needsUpdate = true;
+  }
+  buildSea(0);
+
   // ================= Yapılar =================
   const BUILDS = [
     { id: 'yol', name: 'Taş Yol', icon: '🛤️', wood: 0, stone: 1, road: true },
@@ -1051,6 +1162,7 @@
       const pile = new THREE.Group(); pile.position.set(-1.45, 0, 1.9); g.add(pile); g.userData.pile = pile; // biriken taşlar
       for (let i = 0; i < 10; i++) { const st = new THREE.Mesh(GEO.rock, mat(0x8a8780)); st.scale.setScalar(0.16); st.position.set(rnd(-0.3, 0.3), 0.12 + Math.floor(i / 4) * 0.18, rnd(-0.3, 0.3)); st.castShadow = true; st.visible = false; pile.add(st); }
       return g; } },
+    { id: 'kalas', name: 'Kalas', icon: '🟫', wood: 2, stone: 0, plank: true },
   ];
   const BMAP = Object.fromEntries(BUILDS.map(b => [b.id, b]));
   const ROAD_IDX = 0;
@@ -1743,6 +1855,7 @@
       const b = anyOf(buildings), r = Math.max(b.hw, b.hd) + 2 + Math.random() * 4, aa = Math.random() * 6.28;
       x = b.x + Math.sin(aa) * r; z = b.z + Math.cos(aa) * r;
     }
+    if (isBeach(x, z)) return;
     const an = { type, def, m, x, z, crowT: 3 + Math.random() * 12, crowing: 0, yaw: Math.random() * 6.28, want: 0, speed: 0, target: 0, timer: 0, t: Math.random() * 9, fleeT: 0, graze: 0 };
     an.want = an.yaw; m.g.rotation.y = an.yaw;
     m.g.position.set(an.x, 0, an.z); scene.add(m.g); animals.push(an);
@@ -1835,7 +1948,7 @@
     for (let tries = 0; tries < 12; tries++) {
       if (partner && tries < 6) { const a = Math.random() * 6.28; x = partner.x + Math.sin(a) * 5; z = partner.z + Math.cos(a) * 5; }
       else { const a = Math.random() * 6.28, d = 32 + Math.random() * 14; x = S.x + Math.sin(a) * d; z = S.z + Math.cos(a) * d; }
-      if (Math.hypot(x - S.x, z - S.z) > 26 && !buildings.some(b => Math.hypot(b.x - x, b.z - z) < 25)) break;
+      if (Math.hypot(x - S.x, z - S.z) > 26 && !isBeach(x, z) && !buildings.some(b => Math.hypot(b.x - x, b.z - z) < 25)) break;
       x = undefined;
     }
     if (x === undefined) return;
@@ -1877,7 +1990,8 @@
       y.speed += (y.target - y.speed) * Math.min(dt * 2, 1);
       if (y.speed > 0.02) {
         const p = { x: y.x + Math.sin(y.yaw) * y.speed * dt, z: y.z + Math.cos(y.yaw) * y.speed * dt };
-        collide(p, 1.0, true); y.x = p.x; y.z = p.z; // ağaçlardan geçer (onları ezer), evlere çarpar
+        collide(p, 1.0, true);
+        if (isBeach(p.x, p.z)) { y.want = y.yaw + Math.PI; y.timer = 3; } else { y.x = p.x; y.z = p.z; } // ağaçlardan geçer (onları ezer), evlere çarpar, denize girmez
       }
       // ayağının altındaki ağaçları ez
       for (const t of nearThings(y.x, y.z)) if (t.kind === 'tree' && !t.crushed && Math.hypot(t.x - y.x, t.z - y.z) < t.r + 1.0) crushTree(t, y.yaw);
@@ -2114,7 +2228,7 @@
     if (MODE === 'zaman') return; // süreli mod kaydedilmez, asıl şehrin bozulmaz
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        quest: S.quest, wood: S.wood, stone: S.stone, broken: [...broken], roads: [...roads], seen: [...S.seen], px: S.x, pz: S.z, yaw: S.yaw,
+        quest: S.quest, wood: S.wood, stone: S.stone, broken: [...broken], roads: [...roads], planks: [...planks], seen: [...S.seen], px: S.x, pz: S.z, yaw: S.yaw,
         buildings: buildings.map(b => ({ id: b.id, x: +b.x.toFixed(2), z: +b.z.toFixed(2), rot: b.rot, chest: b.chest, store: b.store ? +b.store.toFixed(1) : undefined })),
       }));
     } catch (e) { /* kayıt yapılamazsa oyun yine çalışır */ }
@@ -2128,14 +2242,14 @@
   function nearestRoad(x, z, maxD) {
     const ci = Math.floor(x / TILE), cj = Math.floor(z / TILE), R = Math.ceil(maxD / TILE);
     let best = null, bd = 1e9;
-    for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) if (roads.has(tkey(i, j))) {
+    for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) if (roads.has(tkey(i, j)) || planks.has(tkey(i, j))) {
       const d = Math.hypot(i * TILE + 1 - x, j * TILE + 1 - z); if (d < bd && d <= maxD) { bd = d; best = [i, j]; }
     }
     return best;
   }
   // yollar üzerinden en kısa yol (BFS)
   function roadPath(sx, sz, gx, gz) {
-    if (roads.size < 2) return null;
+    if (roads.size + planks.size < 2) return null;
     const a = nearestRoad(sx, sz, 8), b = nearestRoad(gx, gz, 8); if (!a || !b) return null;
     const start = tkey(...a), goal = tkey(...b); if (start === goal) return null;
     const prev = new Map([[start, null]]), q = [a]; let found = false;
@@ -2143,7 +2257,7 @@
       const [i, j] = q[h];
       if (tkey(i, j) === goal) { found = true; break; }
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const k = tkey(i + di, j + dj); if (roads.has(k) && !prev.has(k)) { prev.set(k, tkey(i, j)); q.push([i + di, j + dj]); }
+        const k = tkey(i + di, j + dj); if ((roads.has(k) || planks.has(k)) && !prev.has(k)) { prev.set(k, tkey(i, j)); q.push([i + di, j + dj]); }
       }
     }
     if (!found) return null;
@@ -2185,7 +2299,8 @@
   }
   function addVillager(b) {
     const h = makeHuman(), d = doorOf(b);
-    const v = { h, home: b, x: d.x + rnd(-2.5, 2.5), z: d.z + rnd(-2.5, 2.5), yaw: b.rot + rnd(-1, 1), speed: 0, phase: Math.random() * 6, state: 'idle', timer: rnd(0.5, 6), path: [], waveCd: rnd(0, 8), walkSpeed: rnd(1.15, 1.45), hidden: false, t: Math.random() * 10 };
+    let sx = d.x + rnd(-2.5, 2.5), sz = d.z + rnd(-2.5, 2.5); if (!canStand(sx, sz)) { sx = d.x; sz = d.z; }
+    const v = { h, home: b, x: sx, z: sz, yaw: b.rot + rnd(-1, 1), speed: 0, phase: Math.random() * 6, state: 'idle', timer: rnd(0.5, 6), path: [], waveCd: rnd(0, 8), walkSpeed: rnd(1.15, 1.45), hidden: false, t: Math.random() * 10 };
     h.g.position.set(v.x, 0, v.z); scene.add(h.g); villagers.push(v);
   }
   function stepVillager(v, dt) {
@@ -2251,13 +2366,14 @@
         if (dd < 0.6 && dd > 1e-4) { p.x += ex / dd * (0.6 - dd) * 0.5; p.z += ez / dd * (0.6 - dd) * 0.5; }
       }
       if (pd < 0.9) { p.x -= pdx / pd * (0.9 - pd); p.z -= pdz / pd * (0.9 - pd); }
-      collide(p, 0.28); v.x = p.x; v.z = p.z;
+      collide(p, 0.28);
+      if (canStand(p.x, p.z)) { v.x = p.x; v.z = p.z; } // derin suya girmez
     }
     // animasyon
     const h = v.h;
     v.phase += v.speed * dt * 5.2;
     animateHuman(h, v.phase, Math.min(v.speed / 1.3, 1), dt);
-    h.g.position.set(v.x, 0, v.z); h.g.rotation.y = v.yaw;
+    h.g.position.set(v.x, groundY(v.x, v.z), v.z); h.g.rotation.y = v.yaw;
     h.head.rotation.set(0, 0, 0);
     if (v.state === 'idle' && !v.partner) h.head.rotation.y = Math.sin(v.t * 0.6) * 0.6;           // etrafa bakınma
     if (v.state === 'chat') {
@@ -2280,8 +2396,8 @@
     return { hw: (swap ? def.d : def.w) / 2, hd: (swap ? def.w : def.d) / 2 };
   }
   function addBuilding(id, x, z, rot, fresh, chest) {
-    const def = BMAP[id], g = def.make();
-    g.position.set(x, 0, z); g.rotation.y = rot;
+    const def = BMAP[id], g = def.make(), fp0 = footprint(def, rot), ft = footTiles(x, z, fp0.hw, fp0.hd);
+    g.position.set(x, ft.allPlank ? DECK_Y : 0, z); g.rotation.y = rot; // kalas üstündeyse güverte yüksekliğinde
     scene.add(g);
     const b = { id, x, z, rot, group: g, ...footprint(def, rot), chimneys: [], smokeT: Math.random(), chest: chest || [] };
     g.updateMatrixWorld(true);
@@ -2296,6 +2412,8 @@
   function startGame(data) {
     broken = new Set(data ? data.broken : []);
     roads.clear(); if (data && data.roads) for (const k of data.roads) roads.add(k);
+    planks.clear(); if (data && data.planks) for (const k of data.planks) planks.add(k);
+    refreshPlanks();
     refreshRoads();
     S.wood = data ? data.wood : 0; S.stone = data ? data.stone || 0 : 0; S.seen = new Set(data ? data.seen || [] : []);
     S.quest = data && data.quest ? data.quest : { given: {}, total: 0, done: false };
@@ -2324,10 +2442,11 @@
     if (ghost) { scene.remove(ghost); ghost = null; }
     S.sel = i; S.extraRot = 0; ghostValid = null;
     if (i >= 0) {
-      ghost = BUILDS[i].road ? new THREE.Mesh(new THREE.BoxGeometry(TILE, 0.06, TILE), ghostOk) : BUILDS[i].make();
+      ghost = BUILDS[i].road || BUILDS[i].plank ? new THREE.Mesh(new THREE.BoxGeometry(TILE, 0.06, TILE), ghostOk) : BUILDS[i].make();
       ghost.traverse(o => { if (o.isMesh || o.isSprite) { o.castShadow = false; o.material = ghostOk; } });
       scene.add(ghost);
       if (BUILDS[i].road) flash('E tuşunu basılı tutup yürü: yol döşenir', 2200);
+      if (BUILDS[i].plank) flash('Kıyıya git, E\'yi basılı tutup denize doğru yürü: kalas döşenir', 2600);
     }
     updateHUD();
   }
@@ -2337,12 +2456,45 @@
     const x0 = i * TILE, z0 = j * TILE;
     let ok = S.stone >= 1, reason = ok ? '' : 'Yeterli taş yok — kayaları kır';
     if (roads.has(tkey(i, j))) { ok = false; reason = ''; }
+    if (ok && (isWater(x0 + 1, z0 + 1) || planks.has(tkey(i, j)))) { ok = false; reason = 'Denize yol olmaz — 9 ile kalas döşe'; }
     if (ok) for (const t of nearThings(x0 + 1, z0 + 1)) {
       const qx = Math.max(x0, Math.min(t.x, x0 + TILE)), qz = Math.max(z0, Math.min(t.z, z0 + TILE));
       if (Math.hypot(t.x - qx, t.z - qz) < t.r * 0.8) { ok = false; reason = t.kind === 'rock' ? 'Önce kayayı kır' : 'Önce ağacı kır'; break; }
     }
     if (ok) for (const b of buildings) if (Math.abs(x0 + 1 - b.x) < b.hw + 0.9 && Math.abs(z0 + 1 - b.z) < b.hd + 0.9) { ok = false; reason = 'Yapının üstüne yol olmaz'; break; }
     return { i, j, x: x0 + 1, z: z0 + 1, ok, reason };
+  }
+  function plankPlacement() {
+    const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw);
+    const i = Math.floor((S.x + fx * 1.6) / TILE), j = Math.floor((S.z + fz * 1.6) / TILE);
+    const cx = i * TILE + 1, cz = j * TILE + 1, k = tkey(i, j);
+    let ok = S.wood >= BMAP.kalas.wood, reason = ok ? '' : 'Yeterli tahta yok';
+    if (planks.has(k)) { ok = false; reason = ''; }
+    if (ok && !isBeach(cx, cz)) { ok = false; reason = 'Kalas sadece kıyıya ve denize döşenir'; }
+    if (ok && roads.has(k)) { ok = false; reason = 'Yolun üstüne kalas olmaz'; }
+    if (ok) { // kıyıdan ya da başka bir kalastan devam etmeli
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => planks.has(tkey(i + a, j + b)) || !isWater((i + a) * TILE + 1, (j + b) * TILE + 1));
+      if (!nb && isWater(cx, cz)) { ok = false; reason = 'Kalası kıyıdan ya da başka bir kalastan devam ettir'; }
+    }
+    if (ok) for (const b of buildings) if (Math.abs(cx - b.x) < b.hw + 0.9 && Math.abs(cz - b.z) < b.hd + 0.9) { ok = false; reason = 'Yapının altına sonradan kalas olmaz'; break; }
+    return { i, j, x: cx, z: cz, ok, reason };
+  }
+  function placePlank(silent) {
+    const p = plankPlacement();
+    if (!p.ok) { if (!silent && p.reason) flash(p.reason, 1500); return; }
+    S.wood -= BMAP.kalas.wood; planks.add(tkey(p.i, p.j)); refreshPlanks();
+    sfx('build'); dirty = true; updateHUD();
+    if (S.wood < BMAP.kalas.wood) flash('Tahta bitti — ağaç kır', 1500);
+  }
+  // yapının altındaki karolar: su var mı, hepsi kalaslı mı?
+  function footTiles(x, z, hw, hd) {
+    let anyWater = false, allPlank = true;
+    for (let i = Math.floor((x - hw) / TILE); i <= Math.floor((x + hw - 0.01) / TILE); i++)
+      for (let j = Math.floor((z - hd) / TILE); j <= Math.floor((z + hd - 0.01) / TILE); j++) {
+        if (isWater(i * TILE + 1, j * TILE + 1)) anyWater = true;
+        if (!planks.has(tkey(i, j))) allPlank = false;
+      }
+    return { anyWater, allPlank };
   }
   function ghostPlacement() {
     const def = BUILDS[S.sel], q = Math.PI / 2;
@@ -2359,7 +2511,13 @@
       const m = def.id === 'cit' || b.id === 'cit' ? -0.05 : 0.2;
       if (Math.abs(x - b.x) < hw + b.hw + m && Math.abs(z - b.z) < hd + b.hd + m) { ok = false; reason = 'Başka yapıya çok yakın'; break; }
     }
-    return { x, z, rot, ok, reason };
+    const ft = footTiles(x, z, hw, hd);
+    if (ok && ft.anyWater && !ft.allPlank) { ok = false; reason = 'Denizin üstüne kurmak için önce altını kalasla döşe (9)'; }
+    if (ok && ft.anyWater) { // kapının önü de basılabilir olmalı
+      const dd = def.d / 2 + 0.9, dx = x + Math.sin(rot) * dd, dz = z + Math.cos(rot) * dd;
+      if (!canStand(dx, dz)) { ok = false; reason = 'Kapının önüne de kalas döşe'; }
+    }
+    return { x, z, rot, ok, reason, y: ft.allPlank ? DECK_Y : 0 };
   }
   function placeRoad(silent) {
     const p = roadPlacement();
@@ -2369,9 +2527,10 @@
     if (S.stone < 1) { flash('Taş bitti — kayaları kır', 1500); }
   }
   function placeBuild() {
-    if (S.sel < 0) { flash('Önce 1-8 ile bir yapı seç', 1400); return; }
+    if (S.sel < 0) { flash('Önce 1-9 ile bir yapı seç', 1400); return; }
     const def = BUILDS[S.sel];
     if (def.road) { placeRoad(false); return; }
+    if (def.plank) { placePlank(false); return; }
     const p = ghostPlacement();
     if (!p.ok) { flash(p.reason, 1300); return; }
     S.wood -= def.wood; S.stone -= def.stone;
@@ -2524,13 +2683,13 @@
       else if (k === 't') giveWood();
       return;
     }
-    if (k === 'a' && S.y <= 0.001) { S.vy = JUMP; sfx('jump'); }
+    if (k === 'a' && S.y <= groundY(S.x, S.z) + 0.001) { S.vy = JUMP; sfx('jump'); }
     else if (k === 's') punch();
     else if (k === 'e') placeBuild();
     else if (k === 'r') { if (S.sel > 0) S.extraRot = (S.extraRot + 1) % 4; }
     else if (k === 'q' || k === 'Escape') selectBuild(-1);
     else if (k === 't') giveWood();
-    else if (k >= '1' && k <= '8') { const i = +k - 1; selectBuild(S.sel === i ? -1 : i); }
+    else if (k >= '1' && k <= '9') { const i = +k - 1; selectBuild(S.sel === i ? -1 : i); }
   });
   addEventListener('keyup', e => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
   for (const b of document.querySelectorAll('#touch .tb')) {
@@ -2569,6 +2728,7 @@
       }
     }
     else if (!S.playing) { const t = performance.now() / 5000; camera.position.set(Math.sin(t) * 12, 7, Math.cos(t) * 12); camera.lookAt(0, 2, 0); }
+    if (!S.inside) stepSea(performance.now() / 1000);
     sky.position.copy(camera.position);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     for (const c of clouds.children) { c.position.x += dt * 1.2; if (c.position.x > 170) c.position.x = -170; }
@@ -2702,7 +2862,7 @@
     const Pl = player;
     Pl.g.rotation.y = S.yaw;
     if (moving) S.walkT += dt * 9;
-    const sw = moving && S.y === 0 ? Math.sin(S.walkT) * 0.6 : 0;
+    const sw = moving && (S.inside ? S.y === 0 : S.grounded) ? Math.sin(S.walkT) * 0.6 : 0;
     Pl.legs[0].rotation.x = sw; Pl.legs[1].rotation.x = -sw;
     Pl.legs[0].userData.knee.rotation.x = Math.max(0, -sw) * 0.9; Pl.legs[1].userData.knee.rotation.x = Math.max(0, sw) * 0.9;
     Pl.arms[0].rotation.x = -sw * 0.7;
@@ -2719,13 +2879,22 @@
     const f = ctl ? (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) : 0;
     const moving = !!f, roadBoost = onRoad(S.x, S.z) ? 1.3 : 1;
     if (f) {
-      const p = { x: S.x + Math.sin(S.yaw) * WALK * roadBoost * f * dt, z: S.z + Math.cos(S.yaw) * WALK * roadBoost * f * dt };
-      collide(p, 0.4); S.x = p.x; S.z = p.z;
+      const wade = isWater(S.x, S.z) && !onPlank(S.x, S.z) ? 0.55 : 1;
+      const p = { x: S.x + Math.sin(S.yaw) * WALK * roadBoost * wade * f * dt, z: S.z + Math.cos(S.yaw) * WALK * roadBoost * wade * f * dt };
+      collide(p, 0.4);
+      if (!canStand(p.x, p.z)) { // derin su: kenar boyunca kay, olmazsa dur
+        if (canStand(p.x, S.z)) p.z = S.z; else if (canStand(S.x, p.z)) p.x = S.x; else { p.x = S.x; p.z = S.z; }
+        if (!S.deepMsg || performance.now() - S.deepMsg > 5000) { S.deepMsg = performance.now(); flash('Derin su! İlerlemek için kalas döşe (9)', 2000); }
+      }
+      S.x = p.x; S.z = p.z;
     }
-    S.vy -= GRAV * dt; S.y += S.vy * dt; if (S.y < 0) { S.y = 0; S.vy = 0; }
-    Pl.g.position.set(S.x, S.y, S.z);
+    const floor = groundY(S.x, S.z);
+    S.vy -= GRAV * dt; S.y += S.vy * dt; if (S.y < floor) { S.y = floor; S.vy = 0; }
+    S.grounded = S.y <= floor + 0.001;
+    Pl.g.position.set(S.x, S.y - (isWater(S.x, S.z) && !onPlank(S.x, S.z) ? 0.12 : 0), S.z);
     animatePlayer(moving, dt);
     if (S.sel === ROAD_IDX && keys.e) placeRoad(true); // basılı tutarak yol döşeme
+    if (S.sel >= 0 && BUILDS[S.sel].plank && keys.e) placePlank(true); // basılı tutarak kalas döşeme
 
     // ev kapısı: kapıya doğru yürüyünce içeri gir
     let doorHint = null;
@@ -2802,9 +2971,13 @@
         const p = roadPlacement(); ghost.position.set(p.x, 0.04, p.z); ghost.rotation.y = 0;
         const ok = p.ok || roads.has(tkey(p.i, p.j));
         if (ok !== ghostValid) { ghostValid = ok; ghost.material = ok ? ghostOk : ghostBad; }
+      } else if (BUILDS[S.sel].plank) {
+        const p = plankPlacement(); ghost.position.set(p.x, DECK_Y - 0.03, p.z); ghost.rotation.y = 0;
+        const ok = p.ok || planks.has(tkey(p.i, p.j));
+        if (ok !== ghostValid) { ghostValid = ok; ghost.material = ok ? ghostOk : ghostBad; }
       } else {
         const p = ghostPlacement();
-        ghost.position.set(p.x, 0, p.z); ghost.rotation.y = p.rot;
+        ghost.position.set(p.x, p.y, p.z); ghost.rotation.y = p.rot;
         if (p.ok !== ghostValid) { ghostValid = p.ok; ghost.traverse(o => { if (o.isMesh) o.material = p.ok ? ghostOk : ghostBad; }); }
       }
     }
@@ -2868,6 +3041,7 @@
       if (a.speed > 0.02) {
         const p = { x: a.x + Math.sin(a.yaw) * a.speed * dt, z: a.z + Math.cos(a.yaw) * a.speed * dt };
         collide(p, 0.4);
+        if (isBeach(p.x, p.z)) { p.x = a.x; p.z = a.z; a.want = a.yaw + Math.PI; } // denize gitmez
         if (Math.hypot(p.x - a.x, p.z - a.z) < a.speed * dt * 0.3) a.want = a.yaw + 1.6; // engel: yön değiştir
         a.x = p.x; a.z = p.z;
       }
