@@ -361,6 +361,7 @@ select.of-input{cursor:pointer;font-size:13px}
     <div class="page-tabs hidden" id="page-tabs">
       <button class="page-tab-btn active" id="tab-dashboard" onclick="switchTechPage('dashboard')">📋 İşlerim</button>
       <button class="page-tab-btn" id="tab-orderform" onclick="switchTechPage('orderform')">📝 Sipariş Formu</button>
+      <button class="page-tab-btn" id="tab-textcad" onclick="switchTechPage('textcad')">🧊 Text → CAD</button>
     </div>
 
     <!-- SAYFA 1: İŞLERİM (tüm teknisyenler) -->
@@ -526,6 +527,21 @@ select.of-input{cursor:pointer;font-size:13px}
       <div class="card">
         <div class="card-title">🕒 Son Gönderdiğim Formlar</div>
         <div id="of-history-container"></div>
+      </div>
+    </div>
+
+    <!-- SAYFA 3: TEXT → CAD (sadece İç Teknisyen) -->
+    <div id="view-textcad" class="hidden">
+      <div class="card">
+        <div class="card-title"><div class="card-title-left">🧊 Text → CAD</div></div>
+        <p style="font-size:11.5px;color:var(--text-soft);margin-bottom:12px">Restorasyonu yazıyla tarif edin; parametrik bir kron taslağı üretilir ve STL olarak indirilir. Örn: <i>"36 numara zirkonyum kron, genişlik 11 mm, yükseklik 7 mm, 4 tüberkül"</i></p>
+        <div class="field"><textarea id="tc-text" class="inp" rows="3" placeholder="Restorasyonu tarif edin..."></textarea></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-bottom:10px">
+          <button class="btn btn-primary" onclick="tcGenerate()">⚙️ Oluştur</button>
+          <button class="btn btn-outline" id="tc-dl" onclick="tcDownload()" disabled>⬇️ STL İndir</button>
+        </div>
+        <div id="tc-info" style="font-size:12px;color:var(--text-soft);margin-bottom:8px"></div>
+        <canvas id="tc-canvas" width="640" height="420" style="width:100%;max-width:640px;background:#0c1a2e;border-radius:12px;touch-action:none;display:block"></canvas>
       </div>
     </div>
 
@@ -726,11 +742,13 @@ function applyTechTypeUI() {
 }
 
 function switchTechPage(page) {
-  if (page === 'orderform' && techType !== 'ic') return; // dış teknisyen erişemez
+  if ((page === 'orderform' || page === 'textcad') && techType !== 'ic') return; // dış teknisyen erişemez
   document.getElementById('tab-dashboard').classList.toggle('active', page === 'dashboard');
   document.getElementById('tab-orderform').classList.toggle('active', page === 'orderform');
   document.getElementById('view-dashboard').classList.toggle('hidden', page !== 'dashboard');
   document.getElementById('view-orderform').classList.toggle('hidden', page !== 'orderform');
+  document.getElementById('tab-textcad').classList.toggle('active', page === 'textcad');
+  document.getElementById('view-textcad').classList.toggle('hidden', page !== 'textcad');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1901,6 +1919,105 @@ function renderOrderHistory() {
     })
     .catch(() => { el.innerHTML = ''; });
 }
+</script>
+<script>
+// ═══════════════════════════════════════════════════════
+//  TEXT → CAD — yazıdan parametrik kron (STL) üretici (tarayıcıda, API'siz)
+// ═══════════════════════════════════════════════════════
+let _tcTris = [], _tcRot = {x:-0.9, z:0.6}, _tcSpec = null;
+function tcParse(t) {
+  t = (t || '').toLowerCase().replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c');
+  const fdi = (t.match(/\b([1-4][1-8])\b/) || [])[1];
+  const n = fdi ? +fdi[1] : 6;
+  const kind = n >= 6 ? 'molar' : n >= 4 ? 'premolar' : n === 3 ? 'kanin' : 'kesici';
+  const base = {molar:{w:10.5,d:10,h:7,c:4}, premolar:{w:7.5,d:9,h:7.5,c:2}, kanin:{w:7.5,d:8,h:10,c:1}, kesici:{w:8,d:7,h:10,c:1}}[kind];
+  const num = re => { const m = t.match(re); return m ? parseFloat(m[1].replace(',','.')) : null; };
+  const w = num(/(?:genislik|mezio\S*|width)\D{0,6}(\d+[.,]?\d*)/) ?? num(/(\d+[.,]?\d*)\s*mm\s*genislik/) ?? base.w;
+  const h = num(/(?:yukseklik|boy|height)\D{0,6}(\d+[.,]?\d*)/) ?? num(/(\d+[.,]?\d*)\s*mm\s*yukseklik/) ?? base.h;
+  const d = num(/(?:derinlik|bukkal\S*|depth)\D{0,6}(\d+[.,]?\d*)/) ?? base.d;
+  const c = num(/(\d)\s*(?:tuberkul|cusp)/) ?? base.c;
+  const mat = /zirkon/.test(t) ? 'Zirkonyum' : /porselen|pfm/.test(t) ? 'Porselen' : /emax|e\.max/.test(t) ? 'E.max' : /metal/.test(t) ? 'Metal' : 'Belirtilmedi';
+  return {fdi: fdi || '—', kind, w, d, h, cusps: Math.max(1, Math.min(5, Math.round(c))), mat};
+}
+function tcBuild(s) {
+  const R = 40, S = 36, tris = [], rings = [];
+  for (let i = 0; i <= R; i++) {
+    const u = i / R, ring = [];
+    const taper = 0.78 + 0.22 * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2) ;  // boyun daha dar, ekvatör geniş
+    const z = u * s.h;
+    for (let j = 0; j < S; j++) {
+      const a = j / S * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+      const e = 2.6, rx = s.w / 2 * taper, ry = s.d / 2 * taper;
+      const sup = p => Math.sign(p) * Math.pow(Math.abs(p), 2 / e);
+      let x = rx * sup(ca), y = ry * sup(sa), zz = z;
+      if (u > 0.82 && s.cusps > 1) { // oklüzal tüberkül/oluk modülasyonu
+        const k = (u - 0.82) / 0.18, r = Math.hypot(x / rx, y / ry);
+        zz += Math.cos(a * s.cusps) * 0.45 * k * (0.4 + r) * (s.h / 7) - 0.5 * k * (1 - r);
+        const sh = 1 - 0.18 * k; x *= sh; y *= sh;
+      }
+      ring.push([x, y, zz]);
+    }
+    rings.push(ring);
+  }
+  for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) {
+    const j2 = (j + 1) % S, a = rings[i][j], b = rings[i][j2], c = rings[i+1][j2], d = rings[i+1][j];
+    tris.push([a, b, c], [a, c, d]);
+  }
+  const top = rings[R].reduce((p, q) => [p[0]+q[0]/S, p[1]+q[1]/S, p[2]+q[2]/S], [0,0,0]);
+  const bot = [0, 0, 0];
+  for (let j = 0; j < S; j++) { const j2 = (j+1) % S;
+    tris.push([top, rings[R][j], rings[R][j2]]);
+    tris.push([bot, rings[0][j2], rings[0][j]]); }
+  return tris;
+}
+function tcGenerate() {
+  const s = _tcSpec = tcParse(document.getElementById('tc-text').value);
+  _tcTris = tcBuild(s);
+  document.getElementById('tc-dl').disabled = false;
+  document.getElementById('tc-info').textContent =
+    `Diş: ${s.fdi} (${s.kind}) · ${s.w}×${s.d}×${s.h} mm · ${s.cusps} tüberkül · Materyal: ${s.mat} · ${_tcTris.length} üçgen`;
+  tcDraw();
+}
+function tcDraw() {
+  const cv = document.getElementById('tc-canvas'), g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (!_tcTris.length) return;
+  const cx = Math.cos(_tcRot.x), sx = Math.sin(_tcRot.x), cz = Math.cos(_tcRot.z), sz = Math.sin(_tcRot.z);
+  const sc = cv.height / (Math.max(_tcSpec.w, _tcSpec.d, _tcSpec.h) * 1.7);
+  const P = p => { const x = p[0]*cz - p[1]*sz, y = p[0]*sz + p[1]*cz, z = p[2] - _tcSpec.h/2;
+    return [cv.width/2 + x*sc, cv.height/2 - (y*sx + z*cx)*sc, y*cx - z*sx]; };
+  const L = _tcTris.map(t => { const q = t.map(P);
+    const ux = q[1][0]-q[0][0], uy = q[1][1]-q[0][1], vx = q[2][0]-q[0][0], vy = q[2][1]-q[0][1];
+    return {q, z: (q[0][2]+q[1][2]+q[2][2])/3, f: ux*vy - uy*vx}; }).sort((a, b) => a.z - b.z);
+  for (const t of L) { const sh = Math.min(1, 0.35 + Math.abs(t.f) / 40);
+    g.fillStyle = `rgb(${Math.round(210*sh)},${Math.round(225*sh)},${Math.round(240*sh)})`;
+    g.strokeStyle = 'rgba(12,26,46,.25)'; g.beginPath(); g.moveTo(t.q[0][0], t.q[0][1]);
+    g.lineTo(t.q[1][0], t.q[1][1]); g.lineTo(t.q[2][0], t.q[2][1]); g.closePath(); g.fill(); g.stroke(); }
+}
+function tcDownload() {
+  if (!_tcTris.length) return;
+  let o = 'solid textcad\n';
+  for (const [a, b, c] of _tcTris) {
+    const u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+    const l = Math.hypot(...n) || 1; n = n.map(x => x / l);
+    o += `facet normal ${n.join(' ')}\n outer loop\n`;
+    for (const p of [a, b, c]) o += `  vertex ${p[0].toFixed(4)} ${p[1].toFixed(4)} ${p[2].toFixed(4)}\n`;
+    o += ' endloop\nendfacet\n';
+  }
+  o += 'endsolid textcad\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([o], {type: 'model/stl'}));
+  a.download = `kron_${_tcSpec.fdi}.stl`; a.click(); URL.revokeObjectURL(a.href);
+}
+(function () {
+  const cv = document.getElementById('tc-canvas'); let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointerup', () => drag = null);
+  cv.addEventListener('pointermove', e => { if (!drag) return;
+    _tcRot.z += (e.clientX - drag[0]) * 0.01; _tcRot.x = Math.max(-1.57, Math.min(0.3, _tcRot.x + (e.clientY - drag[1]) * 0.01));
+    drag = [e.clientX, e.clientY]; tcDraw(); });
+})();
 </script>
 </body>
 </html>
